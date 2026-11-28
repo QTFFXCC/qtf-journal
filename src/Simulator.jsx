@@ -100,7 +100,8 @@ export default function Simulator({ trades, settings, setSettings }) {
   const savePreset = () => { const name = prompt('Preset name (e.g. "Topstep 150K")'); if (!name) return; const p = { ...presets, [name]: Object.fromEntries(RULE_KEYS.map(k => [k, c[k]])) }; setPresets(p); localStorage.setItem(PKEY, JSON.stringify(p)) }
   const delPreset = name => { const p = { ...presets }; delete p[name]; setPresets(p); localStorage.setItem(PKEY, JSON.stringify(p)) }
   const fromJournal = () => { if (!js.n) return; const perDay = Math.max(1, Math.round(js.n / Math.max(1, nDays))), risk = Math.round(Math.abs(js.avgLoss) || c.eRisk)
-    setC(p => ({ ...p, winrate: +js.winrate.toFixed(1), rr: +(js.avgLoss ? js.avgWin / Math.abs(js.avgLoss) : 2).toFixed(2), eRisk: risk, fRisk: risk, ePerDay: perDay, fPerDay: perDay })) }
+    const wr = +js.winrate.toFixed(1), rr = +(js.avgLoss ? js.avgWin / Math.abs(js.avgLoss) : 2).toFixed(2)
+    setC(p => ({ ...p, eWinrate: wr, fWinrate: wr, eRr: rr, fRr: rr, eRisk: risk, fRisk: risk, ePerDay: perDay, fPerDay: perDay })) }
   const chart = useMemo(() => { if (!r) return []; const len = Math.max(...r.paths.map(x => x.path.length)); return Array.from({ length: len }, (_, i) => { const o = { d: i }; r.paths.forEach((x, j) => { o['p' + j] = x.path[Math.min(i, x.path.length - 1)] }); return o }) }, [r])
   const dh = useMemo(() => { if (!r) return []; const h = {}; r.passDays.forEach(x => { const b = Math.ceil(x / 5) * 5; h[b] = (h[b] || 0) + 1 }); return Object.entries(h).map(([k, v]) => ({ name: k + 'd', n: v, k: +k })).sort((a, b) => a.k - b.k) }, [r])
 
@@ -161,14 +162,18 @@ export default function Simulator({ trades, settings, setSettings }) {
                 <div className="full note">{c.payoutMode === 'fixed' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw ${plain(c.payoutAmount)} (× ${c.split}% split).` : c.payoutMode === 'buffer' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw everything above ${plain(c.payoutBuffer)} (× ${c.split}% split).` : `Each time profit reaches ${plain(c.payoutAt)}, you withdraw all of it (× ${c.split}% split).`} {c.afterPayout === 'close' ? 'Then the account is closed.' : `Then you keep trading — up to ${c.maxPayouts} payouts. If a withdrawal drops the balance to the liquidation level, the account ends.`}</div></>}</>}
             {sec === 'tr' && <>
               <div className="full"><Seg small value={c.source} onChange={v => set('source', v)} items={[['params', 'Parameters'], ['journal', 'Replay my journal days']]} /></div>
-              {params ? <><Num {...P} k="winrate" label="Win rate %" max={100} /><Num {...P} k="rr" label="Avg win / avg loss" />
-                <div className="full"><button className="btn sm" onClick={fromJournal} disabled={!js.n}>↧ Fill from journal ({js.n} trades)</button></div></>
-                : <div className="full note">Resamples whole days from your {nDays} real trading days (period selected at the top).{!nDays && ' No trades yet.'}</div>}
-              <div className="full note" style={{ fontWeight: 600, color: 'var(--tx)', marginTop: 4 }}>Sizing</div>
-              {params ? <><Num {...P} k="eRisk" label="Challenge risk / trade $" min={1} /><Num {...P} k="ePerDay" label="Challenge trades / day" min={1} max={20} />
-                <Num {...P} k="fRisk" label="Funded risk / trade $" min={1} /><Num {...P} k="fPerDay" label="Funded trades / day" min={1} max={20} /></>
-                : <><Num {...P} k="eScale" label="Challenge size ×" min={0.05} /><Num {...P} k="fScale" label="Funded size ×" min={0.05} /></>}
-              <div className="full"><button className="btn sm" onClick={() => setC(p => ({ ...p, fRisk: p.eRisk, fPerDay: p.ePerDay, fScale: p.eScale }))}>Copy challenge sizing → funded</button></div></>}
+              {params ? <>
+                <div className="full"><button className="btn sm" onClick={fromJournal} disabled={!js.n}>↧ Fill both from journal ({js.n} trades)</button></div>
+                {c.steps !== 0 && <><div className="full note" style={{ fontWeight: 600, color: 'var(--tx)', marginTop: 2 }}>Challenge</div>
+                  <Num {...P} k="eWinrate" label="Win rate %" max={100} /><Num {...P} k="eRr" label="Avg win / avg loss" />
+                  <Num {...P} k="eRisk" label="Risk / trade $" min={1} /><Num {...P} k="ePerDay" label="Trades / day" min={1} max={20} /></>}
+                <div className="full note" style={{ fontWeight: 600, color: 'var(--tx)', marginTop: 2 }}>Funded</div>
+                <Num {...P} k="fWinrate" label="Win rate %" max={100} /><Num {...P} k="fRr" label="Avg win / avg loss" />
+                <Num {...P} k="fRisk" label="Risk / trade $" min={1} /><Num {...P} k="fPerDay" label="Trades / day" min={1} max={20} />
+                {c.steps !== 0 && <div className="full"><button className="btn sm" onClick={() => setC(p => ({ ...p, fWinrate: p.eWinrate, fRr: p.eRr, fRisk: p.eRisk, fPerDay: p.ePerDay }))}>Copy challenge → funded</button></div>}</>
+                : <><div className="full note">Resamples whole days from your {nDays} real trading days (period selected at the top).{!nDays && ' No trades yet.'}</div>
+                  {c.steps !== 0 && <Num {...P} k="eScale" label="Challenge size ×" min={0.05} />}<Num {...P} k="fScale" label="Funded size ×" min={0.05} />
+                  {c.steps !== 0 && <div className="full"><button className="btn sm" onClick={() => setC(p => ({ ...p, fScale: p.eScale }))}>Copy challenge → funded</button></div>}</>}</>}
             {sec === 'bu' && <>
               <Num {...P} k="fee" label="Evaluation fee $" /><Num {...P} k="activation" label="Activation fee $" />
               <Num {...P} k="bankroll" label="Bankroll for ruin $" min={1} /><Num {...P} k="horizon" label="Ruin horizon (attempts)" min={1} max={1000} />

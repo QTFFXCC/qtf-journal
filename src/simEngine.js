@@ -7,7 +7,8 @@ export const DEFAULTS = {
   // payouts: request when profit ≥ payoutAt; withdraw a fixed amount / everything above a buffer / all profit
   payoutAt: 3000, payoutMode: 'fixed', payoutAmount: 2000, payoutBuffer: 1000, afterPayout: 'continue', maxPayouts: 3, fMinDays: 5,
   split: 90, payoutCap: 0, activation: 0,
-  source: 'params', winrate: 45, rr: 2,
+  source: 'params',
+  eWinrate: 45, eRr: 2, fWinrate: 45, fRr: 2,     // trading stats per phase (e.g. 1.5R on the challenge, 1:1 on funded)
   eRisk: 450, ePerDay: 2, eScale: 1,      // challenge sizing
   fRisk: 300, fPerDay: 2, fScale: 1,      // funded sizing
   budget: 1000, sims: 3000,
@@ -15,6 +16,9 @@ export const DEFAULTS = {
 }
 export function migrate(s = {}) {
   const c = { ...DEFAULTS, ...s }
+  if (s.winrate != null && s.eWinrate == null) { c.eWinrate = s.winrate; c.fWinrate = s.winrate }
+  if (s.rr != null && s.eRr == null) { c.eRr = s.rr; c.fRr = s.rr }
+  delete c.winrate; delete c.rr
   if (s.risk != null && s.eRisk == null) { c.eRisk = s.risk; c.fRisk = s.risk }
   if (s.perDay != null && s.ePerDay == null) { c.ePerDay = s.perDay; c.fPerDay = s.perDay }
   if (s.scale != null && s.eScale == null) { c.eScale = s.scale; c.fScale = s.scale }
@@ -34,8 +38,8 @@ export function dayBlocksOf(trades) {
 function makeGen(c, blocks, phaseKey, rnd) {
   const risk = phaseKey === 'e' ? c.eRisk : c.fRisk, perDay = phaseKey === 'e' ? c.ePerDay : c.fPerDay, scale = phaseKey === 'e' ? c.eScale : c.fScale
   if (c.source === 'journal' && blocks.length) return () => blocks[Math.floor(rnd() * blocks.length)].map(p => p * scale)   // replay whole real days
-  const n = Math.max(1, Math.round(perDay)), w = c.winrate / 100
-  return () => { const out = new Array(n); for (let i = 0; i < n; i++) out[i] = rnd() < w ? risk * c.rr : -risk; return out }
+  const n = Math.max(1, Math.round(perDay)), w = c[phaseKey + 'Winrate'] / 100, rr = c[phaseKey + 'Rr']
+  return () => { const out = new Array(n); for (let i = 0; i < n; i++) out[i] = rnd() < w ? risk * rr : -risk; return out }
 }
 
 // one phase; returns outcome, trading days used, final profit, equity path
@@ -157,16 +161,21 @@ export function findAlpha(c, blocks = [], N = 2000) {
   const out = { base: baseCheck, eS, fS, eBest, fBest, best, bestRun, journal, recommend, gain, profitableAny: maxEv > 0, currentProfitable: baseCheck.evAttempt > 0,
     eOver: c.steps !== 0 && !cur('e')?.ok, fOver: !cur('f')?.ok, limitNote: journal ? 'scaled worst real day ≤ ½ of max drawdown' : 'risk per trade ≤ ⅓ of max drawdown' }
   if (!journal) {
+    const clampW = v => Math.max(1, Math.min(99, v)), shiftWr = d => ({ ...c, eWinrate: clampW(c.eWinrate + d), fWinrate: clampW(c.fWinrate + d) })
     const sig = ev => ev - baseCheck.evAttempt
     out.perDay = [1, 2, 3, 4].map(n => ({ n, ev: run({ ...c, ePerDay: n, fPerDay: n }, C2, seed2).evAttempt }))
     out.levers = [
-      { l: 'Win rate +5 pp', ev: run({ ...c, winrate: Math.min(99, c.winrate + 5) }, C2, seed2).evAttempt },
-      { l: 'Avg win/loss +0.25', ev: run({ ...c, rr: c.rr + 0.25 }, C2, seed2).evAttempt },
-      { l: 'Win rate −5 pp', ev: run({ ...c, winrate: Math.max(1, c.winrate - 5) }, C2, seed2).evAttempt },
+      { l: 'Win rate +5 pp', ev: run(shiftWr(5), C2, seed2).evAttempt },
+      { l: 'Avg win/loss +0.25', ev: run({ ...c, eRr: c.eRr + 0.25, fRr: c.fRr + 0.25 }, C2, seed2).evAttempt },
+      { l: 'Win rate −5 pp', ev: run(shiftWr(-5), C2, seed2).evAttempt },
+      ...(c.steps !== 0 ? [{ l: 'Challenge win rate +5', ev: run({ ...c, eWinrate: Math.min(99, c.eWinrate + 5) }, C2, seed2).evAttempt }] : []),
+      { l: 'Funded win rate +5', ev: run({ ...c, fWinrate: Math.min(99, c.fWinrate + 5) }, C2, seed2).evAttempt },
     ].map(x => ({ ...x, d: sig(x.ev) }))
-    let lo = 1, hi = 99
-    if (run({ ...c, winrate: hi }).evAttempt < 0) out.breakeven = null
-    else { for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (run({ ...c, winrate: mid }).evAttempt >= 0) hi = mid; else lo = mid } out.breakeven = hi }
+    // how many pp both win rates can fall (or must rise) before EV per attempt hits zero
+    let lo = -98, hi = 98
+    if (run(shiftWr(hi)).evAttempt < 0) out.breakeven = null
+    else if (run(shiftWr(lo)).evAttempt >= 0) out.breakeven = lo
+    else { for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (run(shiftWr(mid)).evAttempt >= 0) hi = mid; else lo = mid } out.breakeven = hi }
   }
   return out
 }
