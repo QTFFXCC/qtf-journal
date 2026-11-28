@@ -3,6 +3,7 @@ import { INSTRUMENTS } from './config'
 import { demoData } from './demo'
 import { DEFAULT_DIMS, DIM_LABEL } from './setup'
 import { DEFAULT_RISK, DEFAULT_RULES } from './risk'
+import { NumInput } from './ui'
 import { accName, downloadFile, parseCSV, todayStr, uid } from './utils'
 
 const COLS = ['date', 'time', 'instr', 'side', 'account', 'onPlan', 'sT', 'sM', 'sI', 'sTarget', 'sRR', 'entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'mae', 'mfe', 'holdMin', 'tags', 'rating', 'emotion', 'mistake', 'note']
@@ -87,7 +88,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
 
       <div className="card"><h3>Commissions (round turn, per contract)</h3><p className="note">Used by “Auto-calc” to turn gross into net P&L. Enter your broker / firm rates.</p>
         <div className="form" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>{Object.entries(INSTRUMENTS).map(([k, o]) =>
-          <div key={k}><label>{o.label}</label><input className="inp" type="number" step="0.01" value={settings.comm[k] ?? 0} onChange={e => S('comm', { ...settings.comm, [k]: +e.target.value })} /></div>)}</div></div>
+          <div key={k}><label>{o.label}</label><NumInput min={0} value={settings.comm[k] ?? 0} onChange={v => S('comm', { ...settings.comm, [k]: v })} /></div>)}</div></div>
 
       <div className="card"><h3>Preferences</h3>
         <div className="form">
@@ -102,7 +103,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
         <p className="note">Shown as a bar on Dashboard, Trades and Journal, and as warnings when you log a trade. 0 = off.</p>
         <div className="form">
           {[['maxRisk', 'Max risk per trade $'], ['dailyLoss', 'Daily loss limit $'], ['maxTrades', 'Max trades per day'], ['maxLossStreak', 'Stop after N losses in a row'], ['liqWarn', 'Warn when room to liquidation ≤ %']].map(([k, l]) =>
-            <div key={k}><label>{l}</label><input className="inp" type="number" min="0" value={(settings.risk || DEFAULT_RISK)[k]} onChange={e => S('risk', { ...DEFAULT_RISK, ...settings.risk, [k]: Math.max(0, +e.target.value || 0) })} /></div>)}
+            <div key={k}><label>{l}</label><NumInput min={0} value={(settings.risk || DEFAULT_RISK)[k]} onChange={v => S('risk', { ...DEFAULT_RISK, ...settings.risk, [k]: v })} /></div>)}
         </div></div>
 
       <div className="card"><h3>My rules — daily checklist</h3>

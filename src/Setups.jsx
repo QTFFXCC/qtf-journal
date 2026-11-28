@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { C } from './theme'
-import { fadeUp } from './ui'
+import { fadeUp, NumInput } from './ui'
 import { comboStats, DIM_LABEL, hasSetup, setupCode } from './setup'
 import { money, plain, tone } from './utils'
 
@@ -65,7 +65,7 @@ export default function Setups({ trades, settings }) {
             {PRESETS.map(([l, ds]) => <button key={l} className="btn sm" onClick={() => setDims(ds)}>{l}</button>)}</div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}><span className="note" style={{ width: 90 }}>Rank by</span>
             <select className="sel" style={{ width: 'auto' }} value={metric} onChange={e => setM(e.target.value)}>{Object.entries(METRICS).map(([k, o]) => <option key={k} value={k}>{o.l}</option>)}</select>
-            <span className="note">Min trades</span><input className="inp" type="number" min="1" style={{ width: 80 }} value={minN} onChange={e => setMinN(Math.max(1, +e.target.value || 1))} />
+            <span className="note">Min trades</span><NumInput min={1} style={{ width: 80 }} value={minN} onChange={v => setMinN(Math.max(1, Math.round(v)))} />
             <span className="note">Time bucket</span><select className="sel" style={{ width: 'auto' }} value={mins} onChange={e => setMins(+e.target.value)}>{[15, 30, 60].map(x => <option key={x} value={x}>{x} min (NY)</option>)}</select>
             <span className="note">{withSetup.length} trades with setups · {rows.length} combinations · {ok.length} with ≥ {minN} trades</span></div>
         </div></motion.div>

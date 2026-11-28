@@ -22,3 +22,22 @@ export const Tip = ({ active, payload, label, f = money }) => active && payload?
   <div className="rc-tip"><div style={{ color: '#8b8b94' }}>{label ?? payload[0].payload.name}</div>
     {payload.map((p, i) => <div key={i} className={tone(p.value)}>{f(p.value)}</div>)}</div>) : null
 export { money, plain }
+
+// Number field that lets you clear it, type decimals ("1.", "0.5") and negative signs.
+// Keeps its own text while focused and reports a number upward only when the text is a valid number.
+export function NumInput({ value, onChange, min, max, step = 'any', className = 'inp', ...rest }) {
+  const [txt, setTxt] = useState(value ?? '')
+  const [focus, setFocus] = useState(false)
+  useEffect(() => { if (!focus) setTxt(value ?? '') }, [value, focus])
+  const commit = s => {
+    if (s === '' || s === '-' || s === '.' || /[.,]$/.test(s)) return
+    let n = +String(s).replace(',', '.'); if (!isFinite(n)) return
+    if (min != null && n < min) return
+    if (max != null && n > max) return
+    onChange(n)
+  }
+  return <input {...rest} className={className} type="text" inputMode="decimal" value={txt}
+    onFocus={() => setFocus(true)}
+    onChange={e => { const s = e.target.value.replace(/[^\d.,-]/g, ''); setTxt(s); commit(s) }}
+    onBlur={() => { setFocus(false); let n = +String(txt).replace(',', '.'); if (txt === '' || !isFinite(n)) n = min ?? 0; if (min != null) n = Math.max(min, n); if (max != null) n = Math.min(max, n); onChange(n); setTxt(n) }} />
+}
