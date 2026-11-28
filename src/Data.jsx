@@ -97,6 +97,8 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
             <div className="note" style={{ marginTop: 6 }}>Default is New York — log times like “NQ 9:50” as exchange time. If you enter local times, pick your zone and analytics will convert to New York.</div></div>
           <div className="full"><label>Appearance</label>
             <div className="seg">{[[false, 'Glass'], [true, 'Solid (faster)']].map(([v, l]) => <button key={l} style={{ background: settings.noBlur === v ? 'rgba(255,255,255,.14)' : undefined, color: settings.noBlur === v ? '#fff' : undefined }} onClick={() => S('noBlur', v)}>{l}</button>)}</div></div>
+          <div><label>Font</label>
+            <div className="seg">{[['manrope', 'Manrope'], ['geist', 'Geist'], ['instrument', 'Instrument'], ['onest', 'Onest']].map(([v, l]) => <button key={v} data-f={v} style={{ background: (settings.font || 'manrope') === v ? 'rgba(255,255,255,.14)' : undefined, color: (settings.font || 'manrope') === v ? '#fff' : undefined }} onClick={() => S('font', v)}>{l}</button>)}</div></div>
         </div></div>
 
       <div className="card"><h3>Risk rules — live alerts</h3>

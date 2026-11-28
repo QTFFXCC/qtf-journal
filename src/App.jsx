@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { Field } from './Figures'
+import { Logo } from './ui'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { idbSet, loadKey } from './db'
@@ -63,6 +64,7 @@ export default function App() {
   const cloud = useCloud({ trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, ready: r1 && r2 && r3 })
   const [range, setRange] = useState({ k: 'all', from: '', to: todayStr() })
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur) }, [settings.noBlur])
+  useEffect(() => { document.body.dataset.font = settings.font || 'manrope' }, [settings.font])
   // migrate name-linked trades to account ids
   useEffect(() => {
     if (!r1 || !r2 || !accounts.length) return
@@ -84,7 +86,7 @@ export default function App() {
     <MotionConfig reducedMotion="user"><div className="layout">
       <div className="bgfx"><i /><i /><Field /></div><div className="grain" />
       <aside className="side">
-        <div className="brand"><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8" /></svg></i>QTF Journal</div>
+        <div className="brand"><Logo /><span className="wordmark">QTF<em>Journal</em></span></div>
         {TABS.map(([k, l]) => <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
           {tab === k && <div className="pill" />}
           <span><Icon d={I[k]} /><em className="full">{l}</em><em className="short">{SHORT[k]}</em></span></button>)}

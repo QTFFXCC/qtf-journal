@@ -39,3 +39,14 @@ export function NumInput({ value, onChange, min, max, step = 'any', className = 
     onChange={e => { const s = e.target.value.replace(/[^\d.,-]/g, ''); setTxt(s); commit(s) }}
     onBlur={() => { setFocus(false); let n = +String(txt).replace(',', '.'); if (txt === '' || !isFinite(n)) n = min ?? 0; if (min != null) n = Math.max(min, n); if (max != null) n = Math.min(max, n); onChange(n); setTxt(n) }} />
 }
+
+// Brand mark: a Q whose tail breaks out of the ring as a rising equity line.
+export function Logo({ size = 30 }) {
+  return <svg className="logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+    <defs><linearGradient id="lg-t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3f3f46" /><stop offset="1" stopColor="#111113" /></linearGradient>
+      <linearGradient id="lg-s" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#a1a1aa" /><stop offset="1" stopColor="#fff" /></linearGradient></defs>
+    <rect x="1" y="1" width="62" height="62" rx="18" fill="url(#lg-t)" stroke="rgba(255,255,255,.16)" />
+    <path d="M41.5 41.5A14 14 0 1 1 46 31" fill="none" stroke="url(#lg-s)" strokeWidth="5" strokeLinecap="round" />
+    <path className="logo-tail" d="M33 37l6-6 4 4 9-11" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
+  </svg>
+}
