@@ -6,6 +6,7 @@ export const DEFAULTS = {
   eRisk: 450, ePerDay: 2, eScale: 1,      // challenge sizing
   fRisk: 300, fPerDay: 2, fScale: 1,      // funded sizing
   budget: 1000, sims: 3000,
+  bankroll: 1000, horizon: 50,          // risk of ruin
 }
 export function migrate(s = {}) {
   const c = { ...DEFAULTS, ...s }
@@ -55,16 +56,18 @@ export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 *
   const ge = makeGen(c, blocks, 'e', rnd), gf = makeGen(c, blocks, 'f', rnd)
   const ev = { dd: c.maxDD, type: c.ddType, daily: c.dailyLimit, hardDaily: c.hardDaily, goal: c.target, minDays: c.minDays, cons: c.consistency, maxDays: c.maxDays }
   const fu = { dd: c.fDD, type: c.fDdType, daily: c.fDailyLimit, hardDaily: c.fHardDaily, goal: c.payoutAt, minDays: c.fMinDays, cons: c.fConsistency, maxDays: c.fMaxDays }
-  let pass = 0, blow = 0, payouts = 0, payoutSum = 0, fBlow = 0; const passDays = [], paths = []
+  let pass = 0, blow = 0, payouts = 0, payoutSum = 0, fBlow = 0; const passDays = [], paths = [], nets = new Float64Array(sims)
   for (let s = 0; s < sims; s++) {
     const e = phase(ev, ge, s < keep)
     if (s < keep) paths.push({ path: e.path, res: e.res })
+    let net = -c.fee
     if (e.res === 'pass') {
-      pass++; passDays.push(e.days)
+      pass++; passDays.push(e.days); net -= c.activation
       const f = phase(fu, gf, false)
-      if (f.res === 'pass') { payouts++; const amt = (c.payoutMode === 'all' ? f.profit : c.payoutAt) * c.split / 100; payoutSum += c.payoutCap ? Math.min(c.payoutCap, amt) : amt }
+      if (f.res === 'pass') { payouts++; let amt = (c.payoutMode === 'all' ? f.profit : c.payoutAt) * c.split / 100; if (c.payoutCap) amt = Math.min(c.payoutCap, amt); payoutSum += amt; net += amt }
       else if (f.res === 'blow') fBlow++
     } else if (e.res === 'blow') blow++
+    nets[s] = net
   }
   const pPass = pass / sims, pPayout = payouts / sims, avgPayout = payouts ? payoutSum / payouts : 0
   const evAttempt = pPayout * avgPayout - c.fee - pPass * c.activation
@@ -72,7 +75,8 @@ export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 *
   return {
     pPass, pBlow: blow / sims, pTimeout: Math.max(0, 1 - pPass - blow / sims), avgDays: passDays.length ? passDays.reduce((a, b) => a + b, 0) / passDays.length : 0,
     pPayGivenPass: pass ? payouts / pass : 0, pFundedBlow: pass ? fBlow / pass : 0, pPayout, avgPayout, evAttempt, attempts, evBudget: attempts * evAttempt,
-    pAnyPayout: 1 - Math.pow(1 - pPayout, attempts), costPerPayout: pPayout ? (c.fee + pPass * c.activation) / pPayout : Infinity, passDays, paths,
+    pAnyPayout: 1 - Math.pow(1 - pPayout, attempts), costPerPayout: pPayout ? (c.fee + pPass * c.activation) / pPayout : Infinity, passDays, paths, nets,
+    roi: c.fee ? evAttempt / c.fee : 0,
   }
 }
 
@@ -111,4 +115,23 @@ export function findAlpha(c, blocks, N = 1200) {
     else { for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (run({ ...c, winrate: mid }).evAttempt >= 0) hi = mid; else lo = mid } out.breakeven = hi }
   }
   return out
+}
+
+// Risk of ruin: start with `bankroll`, keep buying attempts (fee, + activation when passed), add first payouts.
+// Ruin = can't afford the next evaluation within `horizon` attempts. Attempt outcomes are resampled from the simulation.
+export function riskOfRuin(nets, { bankroll, fee, horizon = 50, runs = 5000, seed = 99 }) {
+  if (!nets?.length || !(fee > 0)) return null
+  const rnd = rng(seed), ends = new Float64Array(runs), n = nets.length
+  let ruined = 0, doubled = 0, profit = 0, attemptsSum = 0
+  for (let r = 0; r < runs; r++) {
+    let B = bankroll, k = 0
+    for (; k < horizon; k++) { if (B < fee) break; B += nets[Math.floor(rnd() * n)] }
+    if (B < fee) ruined++                       // can't buy the next evaluation
+    if (B >= bankroll * 2) doubled++
+    if (B > bankroll) profit++
+    ends[r] = B; attemptsSum += k
+  }
+  const sorted = Array.from(ends).sort((a, b) => a - b), q = p => sorted[Math.min(runs - 1, Math.floor(p * runs))]
+  return { pRuin: ruined / runs, pDouble: doubled / runs, pProfit: profit / runs, median: q(.5), p10: q(.1), p90: q(.9), avgAttempts: attemptsSum / runs,
+    affordable: Math.floor(bankroll / fee), pNoPayoutAffordable: Math.pow(1 - nets.filter(x => x > 0).length / n, Math.floor(bankroll / fee)) }
 }

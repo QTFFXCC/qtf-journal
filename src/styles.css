@@ -58,6 +58,7 @@ tbody tr{cursor:pointer;transition:background .12s}tbody tr:hover{background:rgb
 .seg{display:flex;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:10px;padding:3px;gap:2px}
 .seg button{flex:1;border:0;background:none;padding:6px 12px;border-radius:8px;cursor:pointer;color:var(--mut);font-size:13px;transition:background .15s,color .15s}
 .seg button:hover{color:var(--tx)}
+.seg button{white-space:nowrap}
 .seg button.on.l{background:var(--win);color:#06140d;font-weight:600}.seg button.on.s{background:var(--loss);color:#1a0607;font-weight:600}
 .stars button{background:none;border:0;font-size:20px;cursor:pointer;color:rgba(255,255,255,.15);padding:0 2px;transition:transform .12s}
 .stars button.on{color:#f4f4f5}.stars button:hover{transform:scale(1.2)}
@@ -109,6 +110,11 @@ body.noblur .btn,body.noblur .inp,body.noblur .sel{backdrop-filter:none}
   .cal{grid-template-columns:repeat(7,1fr);gap:3px}.cal .wk,.cal .h:nth-child(8){display:none}
   .day{min-height:58px;padding:5px;border-radius:8px}.day b{font-size:10px}.day .c{display:none}
   td,th{padding:9px 10px}
-  .grid[style*="minmax(300px"]{grid-template-columns:1fr!important}
 }
 @media(max-width:420px){.g4{grid-template-columns:1fr 1fr}.form{grid-template-columns:1fr}}
+.simgrid{grid-template-columns:minmax(300px,380px) 1fr}
+.simpanel{position:sticky;top:12px}
+.form.compact{gap:10px 10px}.form.compact label{font-size:11px;margin-bottom:4px}.form.compact .inp,.form.compact .sel{padding:7px 10px}
+@media(max-width:1000px){.simgrid{grid-template-columns:1fr}.simpanel{position:static}}
+.edgegrid{display:grid;grid-template-columns:1.3fr 1fr;gap:28px;align-items:center;margin-top:6px}
+@media(max-width:820px){.edgegrid{grid-template-columns:1fr;gap:18px}}

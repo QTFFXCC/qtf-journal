@@ -14,6 +14,37 @@ const PnlBars = ({ data, h = 200 }) => (
         {data.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? C.win : C.loss} />)}</Bar>
     </BarChart></ResponsiveContainer>)
 
+function Edge({ trades, s }) {
+  const p = trades.map(t => +t.pnl || 0), n = p.length
+  const mean = s.expectancy, sd = n > 1 ? Math.sqrt(p.reduce((a, x) => a + (x - mean) ** 2, 0) / (n - 1)) : 0
+  const t = sd ? mean / (sd / Math.sqrt(n)) : 0
+  const payoff = s.avgLoss ? s.avgWin / Math.abs(s.avgLoss) : 0
+  const be = payoff ? 100 / (1 + payoff) : 100, edge = s.winrate - be
+  const rs = trades.map(x => x.r).filter(v => v !== '' && v != null && isFinite(+v)).map(Number)
+  const need = mean > 0 && sd ? Math.ceil((2 * sd / mean) ** 2) : null
+  const verdict = n < 20 ? ['Too few trades to judge', C.mut] : t >= 2 ? ['Edge is statistically solid', C.win] : t >= 1 ? ['Promising — not proven yet', '#e4e4e7'] : mean > 0 ? ['Positive but could be luck', '#e4e4e7'] : ['No edge in this sample', C.loss]
+  return <motion.div className="card mt" {...fadeUp(4)}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}><h3 style={{ margin: 0 }}>Your edge vs break-even</h3><b style={{ color: verdict[1], fontSize: 14, fontWeight: 600 }}>{verdict[0]}</b></div>
+    <div className="edgegrid">
+      <div>
+        <div style={{ position: 'relative', height: 44, marginTop: 18 }}>
+          <div style={{ position: 'absolute', left: 0, right: 0, top: 18, height: 8, borderRadius: 8, background: 'linear-gradient(90deg, rgba(248,113,113,.35), rgba(255,255,255,.08) 50%, rgba(74,222,128,.35))' }} />
+          <motion.div initial={{ left: '0%' }} animate={{ left: be + '%' }} transition={{ duration: 1 }} style={{ position: 'absolute', top: 6, width: 2, height: 32, background: 'rgba(255,255,255,.6)', transform: 'translateX(-1px)' }}>
+            <span className="note" style={{ position: 'absolute', top: -16, left: 6, whiteSpace: 'nowrap', fontSize: 11 }}>break-even {be.toFixed(1)}%</span></motion.div>
+          <motion.div initial={{ left: '0%' }} animate={{ left: Math.min(100, s.winrate) + '%' }} transition={{ duration: 1.2, ease: [.16, 1, .3, 1] }} style={{ position: 'absolute', top: 13, width: 18, height: 18, borderRadius: 18, background: edge >= 0 ? C.win : C.loss, transform: 'translateX(-9px)', boxShadow: '0 0 0 4px rgba(0,0,0,.35)' }}>
+            <span style={{ position: 'absolute', top: 22, left: -10, whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600, color: edge >= 0 ? C.win : C.loss }}>you {s.winrate.toFixed(1)}%</span></motion.div>
+        </div>
+        <div className="note" style={{ marginTop: 18 }}>With your average win / loss of {payoff.toFixed(2)} you need {be.toFixed(1)}% winners to break even. You're <b className={edge >= 0 ? 'pos' : 'neg'}>{edge >= 0 ? '+' : ''}{edge.toFixed(1)} pp</b> {edge >= 0 ? 'above' : 'below'} it.</div>
+      </div>
+      <div className="grid" style={{ gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+        <div><div className="note">EV per trade</div><b className={mean >= 0 ? 'pos' : 'neg'} style={{ fontSize: 22, fontWeight: 600 }}>{money(mean)}</b><div className="note">{rs.length ? `${(rs.reduce((a, b) => a + b, 0) / rs.length).toFixed(2)}R avg` : 'fill R for EV in R'}</div></div>
+        <div><div className="note">Edge per $1 risked</div><b className={mean >= 0 ? 'pos' : 'neg'} style={{ fontSize: 22, fontWeight: 600 }}>{s.avgLoss ? (mean / Math.abs(s.avgLoss)).toFixed(2) : '—'}</b><div className="note">EV ÷ avg loss</div></div>
+        <div><div className="note">Confidence (t-stat)</div><b style={{ fontSize: 22, fontWeight: 600 }}>{t.toFixed(2)}</b><div className="note">≥ 2 ≈ not luck</div></div>
+        <div><div className="note">Trades to prove it</div><b style={{ fontSize: 22, fontWeight: 600 }}>{need == null ? '—' : need <= n ? '✓' : need}</b><div className="note">{need == null ? 'needs positive EV' : need <= n ? `proven with ${n}` : `you have ${n}`}</div></div>
+      </div>
+    </div></motion.div>
+}
+
 export default function Dashboard({ trades }) {
   const s = stats(trades)
   if (!trades.length) return <div className="card empty">No trades yet. Add your first trade or load demo data in Data.</div>
@@ -31,6 +62,7 @@ export default function Dashboard({ trades }) {
         <Tile i={2} label="Profit factor" value={isFinite(s.pf) ? s.pf : 99} fmt={v => v >= 99 ? '∞' : v.toFixed(2)} sub={`Avg + ${plain(s.avgWin)} / − ${plain(s.avgLoss)}`} />
         <Tile i={3} label="Expectancy / trade" value={s.expectancy} fmt={v => money(v)} color={s.expectancy >= 0 ? 'pos' : 'neg'} sub={`Avg R: ${s.avgR.toFixed(2)}`} />
       </div>
+      <Edge trades={trades} s={s} />
       <div className="grid g21 mt">
         <motion.div className="card" {...fadeUp(4)}><h3>Equity curve</h3>
           <ResponsiveContainer width="100%" height={280}>
