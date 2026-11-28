@@ -9,7 +9,23 @@ import { money, plain, stats, uid } from './utils'
 
 const DD_TYPES = [['eod', 'Trailing EOD'], ['intraday', 'Trailing intraday'], ['static', 'Static']]
 const PKEY = 'qtf-sim-presets', HKEY = 'qtf-sim-history'
-const RULE_KEYS = ['target', 'maxDD', 'ddType', 'dailyLimit', 'hardDaily', 'minDays', 'consistency', 'maxDays', 'fee', 'fDD', 'fDdType', 'fDailyLimit', 'fHardDaily', 'payoutAt', 'fMinDays', 'fConsistency', 'split', 'payoutCap', 'payoutMode', 'activation', 'fMaxDays']
+const RULE_KEYS = ['market', 'steps', 'size', 'target', 'maxDD', 'ddType', 'dailyLimit', 'hardDaily', 'minDays', 'consistency', 'maxDays', 'target2', 'maxDD2', 'ddType2', 'dailyLimit2', 'minDays2', 'consistency2', 'maxDays2', 'fee',
+  'fDD', 'fDdType', 'fDailyLimit', 'fHardDaily', 'fConsistency', 'fMaxDays', 'payoutAt', 'payoutMode', 'payoutAmount', 'payoutBuffer', 'afterPayout', 'maxPayouts', 'fMinDays', 'split', 'payoutCap', 'activation']
+const MARKETS = [['futures', 'Futures'], ['cfd', 'CFD'], ['perps', 'Perps']]
+const STEPS = [[0, 'Instant'], [1, '1-step'], [2, '2-step']]
+const MLABEL = Object.fromEntries(MARKETS), SLABEL = Object.fromEntries(STEPS)
+// starting templates (structure typical for the market) — numbers are % of account size; always edit to your firm's rules
+const TEMPLATES = {
+  futures: z => ({ steps: 1, target: z * .06, maxDD: z * .03, ddType: 'eod', dailyLimit: 0, hardDaily: false, minDays: 2, consistency: 0, maxDays: 60,
+    fDD: z * .03, fDdType: 'eod', fDailyLimit: 0, fHardDaily: false, fConsistency: 0, payoutAt: z * .02, payoutMode: 'fixed', payoutAmount: z * .01, afterPayout: 'continue', maxPayouts: 3, fMinDays: 5, split: 90 }),
+  cfd: z => ({ steps: 2, target: z * .10, maxDD: z * .10, ddType: 'static', dailyLimit: z * .05, hardDaily: true, minDays: 4, consistency: 0, maxDays: 60,
+    target2: z * .05, maxDD2: z * .10, ddType2: 'static', dailyLimit2: z * .05, minDays2: 4, consistency2: 0, maxDays2: 60,
+    fDD: z * .10, fDdType: 'static', fDailyLimit: z * .05, fHardDaily: true, fConsistency: 0, payoutAt: z * .01, payoutMode: 'all', afterPayout: 'continue', maxPayouts: 3, fMinDays: 10, split: 80 }),
+  perps: z => ({ steps: 2, target: z * .10, maxDD: z * .08, ddType: 'static', dailyLimit: z * .04, hardDaily: true, minDays: 0, consistency: 0, maxDays: 60,
+    target2: z * .05, maxDD2: z * .08, ddType2: 'static', dailyLimit2: z * .04, minDays2: 0, consistency2: 0, maxDays2: 60,
+    fDD: z * .08, fDdType: 'static', fDailyLimit: z * .04, fHardDaily: true, fConsistency: 0, payoutAt: z * .01, payoutMode: 'all', afterPayout: 'continue', maxPayouts: 3, fMinDays: 7, split: 80 }),
+}
+const round = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' && v > 50 ? Math.round(v) : v]))
 const pct = v => (v * 100).toFixed(1) + '%'
 const tip = { contentStyle: { background: 'rgba(24,24,27,.92)', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, fontSize: 12 }, cursor: { fill: 'rgba(255,255,255,.04)' } }
 const loadLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
@@ -24,25 +40,28 @@ function Seg({ items, value, onChange, small }) {
 }
 
 // what we keep about a run (small, synced)
-const summarize = (c, r, ror) => ({ pPass: r.pPass, pPay: r.pPayGivenPass, pPayout: r.pPayout, avgPayout: r.avgPayout, ev: r.evAttempt, roi: r.roi, costPerPayout: isFinite(r.costPerPayout) ? r.costPerPayout : null,
+const summarize = (c, r, ror) => ({ market: c.market, steps: c.steps, payoutsPer: r.avgPayoutCount, pPass: r.pPass, pPay: r.pPayGivenPass, pPayout: r.pPayout, avgPayout: r.avgPayout, ev: r.evAttempt, roi: r.roi, costPerPayout: isFinite(r.costPerPayout) ? r.costPerPayout : null,
   avgDays: r.avgDays, pBlow: r.pBlow, ror: ror?.pRuin ?? null, rorMedian: ror?.median ?? null, bankroll: c.bankroll, horizon: c.horizon, fee: c.fee, source: c.source })
-const autoLabel = c => `${plain(c.target)} target · ${plain(c.maxDD)} DD · ${plain(c.fee)}`
+const autoLabel = c => `${MLABEL[c.market] || 'Futures'} ${SLABEL[c.steps ?? 1]} · ${c.steps === 0 ? '' : plain(c.target) + ' target · '}${plain(c.steps === 0 ? c.fDD : c.maxDD)} DD · ${plain(c.fee)}`
 
-const COLS = [['name', 'Account type'], ['ev', 'EV / attempt'], ['roi', 'ROI / fee'], ['pPayout', 'Eval → payout'], ['pPass', 'Pass'], ['pPay', 'Payout after pass'], ['costPerPayout', 'Fees / payout'], ['ror', 'Risk of ruin'], ['avgDays', 'Days to pass']]
-const fmtCol = (k, v) => v == null ? '—' : ['pPass', 'pPay', 'pPayout', 'ror'].includes(k) ? pct(v) : k === 'roi' ? (v * 100).toFixed(0) + '%' : k === 'avgDays' ? v.toFixed(1) : ['ev'].includes(k) ? money(v) : k === 'costPerPayout' ? plain(v) : v
+const COLS = [['name', 'Account type'], ['ev', 'EV / attempt'], ['roi', 'ROI / fee'], ['pPayout', 'Gets paid'], ['avgPayout', 'Avg total payout'], ['pPass', 'Pass'], ['payoutsPer', 'Payouts / acct'], ['costPerPayout', 'Fees / paid acct'], ['ror', 'Risk of ruin'], ['avgDays', 'Days to pass']]
+const fmtCol = (k, v) => v == null ? '—' : ['pPass', 'pPay', 'pPayout', 'ror'].includes(k) ? pct(v) : k === 'roi' ? (v * 100).toFixed(0) + '%' : k === 'avgDays' || k === 'payoutsPer' ? v.toFixed(1) : ['ev'].includes(k) ? money(v) : ['costPerPayout', 'avgPayout'].includes(k) ? plain(v) : v
 
-function Board({ rows, onLoad, onDelete, title, empty, saved }) {
-  const [sort, setSort] = useState({ k: 'ev', d: -1 })
+function Board({ rows: all, onLoad, onDelete, title, empty, saved }) {
+  const [sort, setSort] = useState({ k: 'ev', d: -1 }), [mk, setMk] = useState('all')
+  const rows = all.filter(r => mk === 'all' || (r.res.market || 'futures') === mk)
   const sorted = [...rows].sort((a, b) => { const x = sort.k === 'name' ? a.name : a.res[sort.k], y = sort.k === 'name' ? b.name : b.res[sort.k]
     if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.d })
   const maxEv = Math.max(1, ...rows.map(r => Math.abs(r.res.ev)))
-  if (!rows.length) return <div className="card empty">{empty}</div>
+  if (!all.length) return <div className="card empty">{empty}</div>
   return <motion.div className="card" style={{ padding: 4 }} {...fadeUp(0)}>
-    <div style={{ padding: '12px 14px 2px' }}><h3 style={{ margin: 0 }}>{title}</h3></div>
+    <div style={{ padding: '10px 14px 4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><h3 style={{ margin: 0 }}>{title}</h3>
+      <div style={{ width: 300 }}><Seg small value={mk} onChange={setMk} items={[['all', 'All'], ...MARKETS]} /></div></div>
+    {!rows.length && <div className="empty" style={{ padding: 24 }}>Nothing saved for this market yet.</div>}
     <div style={{ overflowX: 'auto' }}><table><thead><tr><th style={{ width: 28 }}>#</th>{COLS.map(([k, l]) => <th key={k} onClick={() => setSort(s => ({ k, d: s.k === k ? -s.d : (k === 'ror' || k === 'costPerPayout' || k === 'avgDays' ? 1 : -1) }))}>{l}{sort.k === k ? (sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>)}<th></th></tr></thead>
       <tbody><AnimatePresence initial={false}>{sorted.map((r, i) => <motion.tr key={r.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ cursor: 'default' }}>
         <td className="note">{i === 0 && sort.k === 'ev' && sort.d < 0 ? '🏆' : i + 1}</td>
-        <td><b style={{ fontWeight: 600 }}>{r.name}</b><div className="note">{saved ? new Date(r.at).toLocaleDateString() : new Date(r.at).toLocaleString()}{r.res.source === 'journal' ? ' · journal replay' : ''}</div></td>
+        <td><b style={{ fontWeight: 600 }}>{r.name}</b><div className="note"><span className="tag" style={{ fontSize: 10, padding: '0 6px', marginRight: 4 }}>{MLABEL[r.res.market] || 'Futures'} · {SLABEL[r.res.steps ?? 1]}</span>{saved ? new Date(r.at).toLocaleDateString() : new Date(r.at).toLocaleString()}{r.res.source === 'journal' ? ' · journal' : ''}</div></td>
         <td><b className={r.res.ev >= 0 ? 'pos' : 'neg'}>{money(r.res.ev)}</b><div className="bar" style={{ height: 3, marginTop: 4, width: 90 }}><div style={{ width: Math.abs(r.res.ev) / maxEv * 100 + '%', background: r.res.ev >= 0 ? C.win : C.loss }} /></div></td>
         {COLS.slice(2).map(([k]) => <td key={k} className={k === 'ror' ? (r.res.ror > .3 ? 'neg' : r.res.ror < .1 ? 'pos' : '') : k === 'roi' ? (r.res.roi >= 0 ? 'pos' : 'neg') : ''}>{fmtCol(k, r.res[k])}{k === 'ror' && r.res.bankroll ? <div className="note">{plain(r.res.bankroll)}</div> : null}</td>)}
         <td style={{ whiteSpace: 'nowrap' }}><button className="btn sm" onClick={() => onLoad(r)}>Load</button> {onDelete && <button className="btn sm" title="Delete" onClick={() => confirm(`Delete “${r.name}”?`) && onDelete(r.id)}>×</button>}</td>
@@ -53,7 +72,7 @@ export default function Simulator({ trades, settings, setSettings }) {
   const [c, setC] = useState(() => migrate(loadLS('qtf-sim', {})))
   const [presets, setPresets] = useState(() => loadLS(PKEY, {}))
   const [history, setHistory] = useState(() => loadLS(HKEY, []))
-  const [view, setView] = useState('sim'), [sec, setSec] = useState('ch')
+  const [view, setView] = useState('sim'), [sec, setSec] = useState('ch'), [ph, setPh] = useState(1), [fsec, setFsec] = useState('pay')
   const [r, setR] = useState(null), [ror, setRor] = useState(null), [alpha, setAlpha] = useState(null), [busy, setBusy] = useState(false)
   const [saveName, setSaveName] = useState(''), [savedMsg, setSavedMsg] = useState('')
   const types = settings?.simTypes || []
@@ -67,7 +86,7 @@ export default function Simulator({ trades, settings, setSettings }) {
     setBusy(true); setAlpha(null); setSavedMsg(''); setView('sim')
     setTimeout(() => {
       const res = simulate(cc, blocks, { keep: 40 }), rr = riskOfRuin(res.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon })
-      setR(res); setRor(rr)
+      setR({ ...res, cfg: cc }); setRor(rr)
       const h = [{ id: uid(), name: autoLabel(cc), at: Date.now(), config: cc, res: summarize(cc, res, rr) }, ...history].slice(0, 30)
       setHistory(h); try { localStorage.setItem(HKEY, JSON.stringify(h)) } catch {}
       setTimeout(() => { setAlpha(findAlpha(cc, blocks)); setBusy(false) }, 20)
@@ -85,6 +104,7 @@ export default function Simulator({ trades, settings, setSettings }) {
   const chart = useMemo(() => { if (!r) return []; const len = Math.max(...r.paths.map(x => x.path.length)); return Array.from({ length: len }, (_, i) => { const o = { d: i }; r.paths.forEach((x, j) => { o['p' + j] = x.path[Math.min(i, x.path.length - 1)] }); return o }) }, [r])
   const dh = useMemo(() => { if (!r) return []; const h = {}; r.passDays.forEach(x => { const b = Math.ceil(x / 5) * 5; h[b] = (h[b] || 0) + 1 }); return Object.entries(h).map(([k, v]) => ({ name: k + 'd', n: v, k: +k })).sort((a, b) => a.k - b.k) }, [r])
 
+  const rc = r?.cfg || c
   const SECTIONS = [['ch', 'Challenge'], ['fu', 'Funded'], ['tr', 'Trading'], ['bu', 'Budget']]
   return (
     <div>
@@ -108,17 +128,37 @@ export default function Simulator({ trades, settings, setSettings }) {
           <Seg small value={sec} onChange={setSec} items={SECTIONS} />
           <AnimatePresence mode="wait"><motion.div key={sec} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .15 }} className="form compact" style={{ marginTop: 12 }}>
             {sec === 'ch' && <>
-              <Num {...P} k="target" label="Profit target $" /><Num {...P} k="maxDD" label="Max drawdown $" />
-              <Pick {...P} k="ddType" label="Drawdown type" opts={DD_TYPES} /><Num {...P} k="dailyLimit" label="Daily limit $ (0 off)" />
-              <Pick {...P} k="hardDaily" label="On daily limit" opts={[[false, 'Stop the day'], [true, 'Fail account']]} /><Num {...P} k="minDays" label="Min trading days" />
-              <Num {...P} k="consistency" label="Consistency % (0 off)" max={100} /><Num {...P} k="maxDays" label="Max days" min={1} /></>}
+              <div className="full"><label>Market</label><Seg small value={c.market} onChange={v => set('market', v)} items={MARKETS} /></div>
+              <div className="full"><label>Challenge type</label><Seg small value={c.steps} onChange={v => { set('steps', v); setPh(1) }} items={STEPS} /></div>
+              <Num {...P} k="size" label="Account size $" min={1} />
+              <div style={{ display: 'flex', alignItems: 'flex-end' }}><button className="btn sm" style={{ width: '100%' }} title="Fills typical rules for this market as % of account size — edit to your firm" onClick={() => setC(p => ({ ...p, ...round(TEMPLATES[p.market](p.size)) }))}>Typical {MLABEL[c.market]} template</button></div>
+              {c.steps === 0 && <div className="full note">Instant funding: no evaluation — you pay the fee and go straight to the funded rules (Funded tab).</div>}
+              {c.steps === 2 && <div className="full"><Seg small value={ph} onChange={setPh} items={[[1, 'Phase 1'], [2, 'Phase 2']]} /></div>}
+              {c.steps >= 1 && (c.steps === 1 || ph === 1) && <>
+                <Num {...P} k="target" label="Profit target $" /><Num {...P} k="maxDD" label="Max drawdown $" />
+                <Pick {...P} k="ddType" label="Drawdown type" opts={DD_TYPES} /><Num {...P} k="dailyLimit" label="Daily limit $ (0 off)" />
+                <Pick {...P} k="hardDaily" label="On daily limit" opts={[[false, 'Stop the day'], [true, 'Fail account']]} /><Num {...P} k="minDays" label="Min trading days" />
+                <Num {...P} k="consistency" label="Consistency % (0 off)" max={100} /><Num {...P} k="maxDays" label="Max days" min={1} /></>}
+              {c.steps === 2 && ph === 2 && <>
+                <Num {...P} k="target2" label="Phase 2 target $" /><Num {...P} k="maxDD2" label="Max drawdown $" />
+                <Pick {...P} k="ddType2" label="Drawdown type" opts={DD_TYPES} /><Num {...P} k="dailyLimit2" label="Daily limit $ (0 off)" />
+                <Num {...P} k="minDays2" label="Min trading days" /><Num {...P} k="maxDays2" label="Max days" min={1} />
+                <Num {...P} k="consistency2" label="Consistency % (0 off)" max={100} /></>}</>}
             {sec === 'fu' && <>
-              <Num {...P} k="payoutAt" label="Profit for payout $" /><Num {...P} k="fDD" label="Max drawdown $" />
-              <Pick {...P} k="fDdType" label="Drawdown type" opts={DD_TYPES} /><Num {...P} k="fDailyLimit" label="Daily limit $ (0 off)" />
-              <Pick {...P} k="fHardDaily" label="On daily limit" opts={[[false, 'Stop the day'], [true, 'Fail account']]} /><Num {...P} k="fMinDays" label="Min funded days" />
-              <Num {...P} k="fConsistency" label="Consistency % (0 off)" max={100} /><Num {...P} k="fMaxDays" label="Max days" min={1} />
-              <Num {...P} k="split" label="Profit split %" max={100} /><Num {...P} k="payoutCap" label="Payout cap $ (0 none)" />
-              <Pick full {...P} k="payoutMode" label="Payout amount" opts={[['target', 'Withdraw the threshold (keeps buffer)'], ['all', 'Withdraw all profit at request']]} /></>}
+              <div className="full"><Seg small value={fsec} onChange={setFsec} items={[['pay', 'Payouts'], ['rules', 'Funded rules']]} /></div>
+              {fsec === 'rules' && <>
+                <Num {...P} k="fDD" label="Max drawdown $" /><Pick {...P} k="fDdType" label="Drawdown type" opts={DD_TYPES} />
+                <Num {...P} k="fDailyLimit" label="Daily limit $ (0 off)" /><Pick {...P} k="fHardDaily" label="On daily limit" opts={[[false, 'Stop the day'], [true, 'Fail account']]} />
+                <Num {...P} k="fConsistency" label="Consistency % (0 off)" max={100} /><Num {...P} k="fMaxDays" label="Max funded days" min={1} /></>}
+              {fsec === 'pay' && <>
+                <Num {...P} k="payoutAt" label="Profit needed to request $" /><Num {...P} k="fMinDays" label="Min trading days / payout" />
+                <Pick full {...P} k="payoutMode" label="How much you withdraw" opts={[['fixed', 'A fixed amount each time'], ['buffer', 'Everything above a buffer'], ['all', 'All profit']]} />
+                {c.payoutMode === 'fixed' && <Num {...P} k="payoutAmount" label="Amount per payout $" min={1} />}
+                {c.payoutMode === 'buffer' && <Num {...P} k="payoutBuffer" label="Buffer that stays $" />}
+                <Pick {...P} k="afterPayout" label="After a payout" opts={[['continue', 'Keep trading'], ['close', 'Account closes']]} />
+                <Num {...P} k="maxPayouts" label="Payouts to simulate" min={1} max={50} />
+                <Num {...P} k="split" label="Profit split %" max={100} /><Num {...P} k="payoutCap" label="Cap per payout $ (0 none)" />
+                <div className="full note">{c.payoutMode === 'fixed' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw ${plain(c.payoutAmount)} (× ${c.split}% split).` : c.payoutMode === 'buffer' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw everything above ${plain(c.payoutBuffer)} (× ${c.split}% split).` : `Each time profit reaches ${plain(c.payoutAt)}, you withdraw all of it (× ${c.split}% split).`} {c.afterPayout === 'close' ? 'Then the account is closed.' : `Then you keep trading — up to ${c.maxPayouts} payouts. If a withdrawal drops the balance to the liquidation level, the account ends.`}</div></>}</>}
             {sec === 'tr' && <>
               <div className="full"><Seg small value={c.source} onChange={v => set('source', v)} items={[['params', 'Parameters'], ['journal', 'Replay my journal days']]} /></div>
               {params ? <><Num {...P} k="winrate" label="Win rate %" max={100} /><Num {...P} k="rr" label="Avg win / avg loss" />
@@ -147,23 +187,24 @@ export default function Simulator({ trades, settings, setSettings }) {
               {savedMsg && <span className="note" style={{ color: C.win }}>{savedMsg} · <a style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setView('board')}>open</a></span>}
             </motion.div>
             <div className="grid g4">
-              <Tile i={0} label="Pass challenge" value={r.pPass * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPass > .5 ? 'pos' : r.pPass < .25 ? 'neg' : ''} sub={`blow ${pct(r.pBlow)} · timeout ${pct(r.pTimeout)}`} />
-              <Tile i={1} label="Payout after pass" value={r.pPayGivenPass * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPayGivenPass > .5 ? 'pos' : 'neg'} sub={`funded blown ${pct(r.pFundedBlow)}`} />
+              {rc.steps === 0 ? <Tile i={0} label="Gets paid per purchase" value={r.pPayout * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPayout > .5 ? 'pos' : 'neg'} sub="instant funding — no evaluation" />
+                : <Tile i={0} label={rc.steps === 2 ? 'Pass both phases' : 'Pass challenge'} value={r.pPass * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPass > .5 ? 'pos' : r.pPass < .25 ? 'neg' : ''} sub={rc.steps === 2 ? `phase 1 ${pct(r.pPhase1)} · blow ${pct(r.pBlow)}` : `blow ${pct(r.pBlow)} · timeout ${pct(r.pTimeout)}`} />}
+              <Tile i={1} label={rc.steps === 0 ? 'Gets paid' : 'Gets paid after pass'} value={r.pPayGivenPass * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPayGivenPass > .5 ? 'pos' : 'neg'} sub={`${r.avgPayoutCount.toFixed(1)} payouts / paid account · lost ${pct(r.pFundedBlow)}`} />
               <Tile i={2} label="EV per attempt" value={r.evAttempt} fmt={v => money(v)} color={r.evAttempt >= 0 ? 'pos' : 'neg'} sub={`ROI ${(r.roi * 100).toFixed(0)}% of the fee`} />
-              <Tile i={3} label="Fees per payout" value={isFinite(r.costPerPayout) ? r.costPerPayout : 0} fmt={v => isFinite(r.costPerPayout) ? plain(v) : '∞'} sub={`avg first payout ${plain(r.avgPayout)}`} />
+              <Tile i={3} label="Avg total payout" value={r.avgPayout} fmt={v => plain(v)} sub={`per paid account · fees per paid account ${isFinite(r.costPerPayout) ? plain(r.costPerPayout) : '∞'}`} />
             </div>
             {ror && <div className="grid g4 mt">
-              <Tile i={4} label={`Risk of ruin · ${plain(c.bankroll)}`} value={ror.pRuin * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pRuin > .3 ? 'neg' : ror.pRuin < .1 ? 'pos' : ''} sub={`${ror.affordable} evals affordable · ${c.horizon} attempt horizon`} />
+              <Tile i={4} label={`Risk of ruin · ${plain(rc.bankroll)}`} value={ror.pRuin * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pRuin > .3 ? 'neg' : ror.pRuin < .1 ? 'pos' : ''} sub={`${ror.affordable} evals affordable · ${rc.horizon} attempt horizon`} />
               <Tile i={5} label="No payout before money runs out" value={ror.pNoPayoutAffordable * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pNoPayoutAffordable > .3 ? 'neg' : ''} sub="if you just buy until the bankroll is gone" />
-              <Tile i={6} label={`Bankroll after ${c.horizon} attempts`} value={ror.median} fmt={v => plain(v)} color={ror.median >= c.bankroll ? 'pos' : 'neg'} sub={`10–90%: ${plain(ror.p10)} – ${plain(ror.p90)}`} />
+              <Tile i={6} label={`Bankroll after ${rc.horizon} attempts`} value={ror.median} fmt={v => plain(v)} color={ror.median >= rc.bankroll ? 'pos' : 'neg'} sub={`10–90%: ${plain(ror.p10)} – ${plain(ror.p90)}`} />
               <Tile i={7} label="Ends in profit / doubles" value={ror.pProfit * 100} fmt={v => v.toFixed(0) + '%'} sub={`doubles bankroll ${pct(ror.pDouble)}`} />
             </div>}
-            {alpha ? <Alpha a={alpha} c={c} apply={apply} /> : <div className="card mt empty" style={{ padding: 24 }}>Searching for better sizing…</div>}
+            {alpha ? <Alpha a={alpha} c={rc} apply={apply} /> : <div className="card mt empty" style={{ padding: 24 }}>Searching for better sizing…</div>}
             <div className="grid g21 mt">
               <motion.div className="card" {...fadeUp(8)}><h3>40 challenge paths · avg {r.avgDays.toFixed(1)} days to pass</h3>
                 <ResponsiveContainer width="100%" height={240}><LineChart data={chart}><CartesianGrid stroke={C.grid} vertical={false} />
                   <XAxis dataKey="d" stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} /><YAxis stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} width={50} tickFormatter={v => plain(v)} />
-                  <ReferenceLine y={c.target} stroke={C.win} strokeDasharray="5 4" /><ReferenceLine y={-c.maxDD} stroke={C.loss} strokeDasharray="5 4" />
+                  <ReferenceLine y={rc.target} stroke={C.win} strokeDasharray="5 4" /><ReferenceLine y={-rc.maxDD} stroke={C.loss} strokeDasharray="5 4" />
                   {r.paths.map((x, j) => <Line key={j} type="linear" dataKey={'p' + j} dot={false} strokeWidth={1.2} animationDuration={1400} stroke={x.res === 'pass' ? C.win : x.res === 'blow' ? C.loss : C.mut} strokeOpacity={.55} />)}
                 </LineChart></ResponsiveContainer></motion.div>
               <motion.div className="card" {...fadeUp(9)}><h3>Days to pass</h3>

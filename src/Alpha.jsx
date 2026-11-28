@@ -13,24 +13,26 @@ export default function Alpha({ a, c, apply }) {
   const cur = k => journal ? `×${c[k + 'Scale']}` : `$${c[k + 'Risk']}`
   const gain = bestRun.evAttempt - base.evAttempt
   const items = []
+  if (!a.profitableAny) items.push(`No sizing makes this account profitable with these stats — EV is negative at every tested size. Skip it, or improve win rate / RR first.`)
+  else if (!a.currentProfitable && !a.recommend) items.push(`Your current setup loses money here, and no safe sizing change fixes it reliably.`)
   if (a.eOver) items.push(`Your challenge sizing ${cur('e')} breaks the safety limit (${a.limitNote}) — it's a coin-flip on the account.`)
   if (a.fOver) items.push(`Your funded sizing ${cur('f')} breaks the safety limit (${a.limitNote}) — one bad trade ends the account.`)
-  items.push(eBest.m === 1 ? `Challenge sizing ${cur('e')} is already about optimal (pass ${pct(eBest.pPass)}).`
-    : `Challenge: use ${lbl('e', eBest.v)} instead of ${cur('e')} per trade → pass ${pct(eBest.pPass)} (now ${pct(a.eS.find(x => x.m === 1).pPass)}).`)
-  items.push(fBest.m === 1 ? `Funded sizing ${cur('f')} is already about optimal (reach payout ${pct(fBest.pPay)}).`
-    : `Funded: use ${lbl('f', fBest.v)} instead of ${cur('f')} → reach first payout ${pct(fBest.pPay)} of the time (now ${pct(a.fS.find(x => x.m === 1).pPay)}).`)
-  if (!journal && a.perDay) { const b = a.perDay.reduce((x, y) => y.ev > x.ev ? y : x); items.push(b.n === Math.round(c.ePerDay) ? `${b.n} trade(s) per day is the best of 1–4.` : `${b.n} trade(s) per day beats your ${c.ePerDay}: EV ${money(b.ev)} vs ${money(a.perDay.find(x => x.n === Math.round(c.ePerDay))?.ev ?? base.evAttempt)} per attempt — only if your extra trades keep the same win rate and RR.`) }
+  if (c.steps !== 0 && a.eS.length) items.push(eBest.m === 1 ? `Challenge sizing ${cur('e')} is already about optimal (pass ${pct(eBest.pPass)}).`
+    : `Challenge: use ${lbl('e', eBest.v)} instead of ${cur('e')} per trade → pass ${pct(eBest.pPass)} (now ${pct(a.eS.find(x => x.m === 1)?.pPass ?? 0)}).`)
+  items.push(fBest.m === 1 ? `Funded sizing ${cur('f')} is already about optimal (gets paid ${pct(fBest.pPay)} of the time).`
+    : `Funded: use ${lbl('f', fBest.v)} instead of ${cur('f')} → gets paid ${pct(fBest.pPay)} of the time (now ${pct(a.fS.find(x => x.m === 1)?.pPay ?? 0)}).`)
+  if (!journal && a.perDay && a.profitableAny) { const b0 = a.perDay.reduce((x, y) => y.ev > x.ev ? y : x), curPD = a.perDay.find(x => x.n === Math.round(c.ePerDay)), b = curPD && b0.ev - curPD.ev < Math.max(15, Math.abs(curPD.ev) * .03) ? curPD : b0; items.push(b.n === Math.round(c.ePerDay) ? `${b.n} trade(s) per day is the best of 1–4.` : `${b.n} trade(s) per day beats your ${c.ePerDay}: EV ${money(b.ev)} vs ${money(a.perDay.find(x => x.n === Math.round(c.ePerDay))?.ev ?? base.evAttempt)} per attempt — only if your extra trades keep the same win rate and RR.`) }
   if (!journal && a.levers) { const top = [...a.levers.slice(0, 2)].sort((x, y) => y.d - x.d)[0]; items.push(`Biggest lever: ${top.l.toLowerCase()} adds ${money(top.d)} EV per attempt. Losing 5 pp of win rate costs ${money(a.levers[2].d)}.`) }
   if (!journal) items.push(a.breakeven == null ? 'No win rate makes this challenge profitable with these rules and RR.' : `Break-even win rate at ${c.rr}:1 is ${a.breakeven.toFixed(1)}% — you are ${(c.winrate - a.breakeven) >= 0 ? (c.winrate - a.breakeven).toFixed(1) + ' pp above' : (a.breakeven - c.winrate).toFixed(1) + ' pp below'} it.`)
   const ms = [...new Set([...a.eS, ...a.fS].map(x => x.m))].sort((x, y) => x - y)
   const chart = ms.map(m => ({ m: '×' + m, challenge: a.eS.find(x => x.m === m) ? Math.round(a.eS.find(x => x.m === m).ev) : null, funded: a.fS.find(x => x.m === m) ? Math.round(a.fS.find(x => x.m === m).ev) : null }))
   const leverData = !journal && a.levers ? [...a.levers, ...(a.perDay || []).map(x => ({ l: `${x.n} trade${x.n > 1 ? 's' : ''}/day`, d: x.ev - base.evAttempt }))] : []
-  return <motion.div className="card mt" {...fadeUp(10)} style={{ borderColor: 'rgba(74,222,128,.28)' }}>
+  return <motion.div className="card mt" {...fadeUp(10)} style={{ borderColor: a.profitableAny ? 'rgba(74,222,128,.28)' : 'rgba(248,113,113,.35)' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
       <h3 style={{ margin: 0, color: 'var(--tx)', fontSize: 15, fontWeight: 600 }}>Alpha — what to change</h3>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-        {eBest.m === 1 && fBest.m === 1 ? <span className="note">Your sizing is already the best of the tested options · EV {money(base.evAttempt)} per attempt</span> : <span className="note">Same random paths: EV per attempt now {money(base.evAttempt)} → optimal <b className={bestRun.evAttempt >= 0 ? 'pos' : 'neg'}>{money(bestRun.evAttempt)}</b> ({money(gain)})</span>}
-        {(eBest.m !== 1 || fBest.m !== 1) && <button className="btn primary sm" onClick={() => apply({ ...eBest.v, ...fBest.v })}>Apply optimal sizing</button>}</div></div>
+        {!a.recommend ? <span className="note">{a.profitableAny ? 'Your sizing is already the best of the tested options' : 'No profitable sizing found'} · EV {money(base.evAttempt)} per attempt</span> : <span className="note">Same random paths: EV per attempt now {money(base.evAttempt)} → optimal <b className={bestRun.evAttempt >= 0 ? 'pos' : 'neg'}>{money(bestRun.evAttempt)}</b> ({money(gain)})</span>}
+        {a.recommend && <button className="btn primary sm" onClick={() => apply({ ...eBest.v, ...fBest.v })}>Apply optimal sizing</button>}</div></div>
     <div style={{ display: 'grid', gap: 8 }}>{items.map((t, i) => <motion.div key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * .06 }} style={{ display: 'flex', gap: 10, fontSize: 14 }}><span style={{ color: C.win }}>→</span><span>{t}</span></motion.div>)}</div>
     <div className="grid g2 mt">
       <div><div className="note" style={{ marginBottom: 6 }}>EV per attempt vs sizing (× your current {journal ? 'size multiplier' : 'risk'})</div>
@@ -50,7 +52,7 @@ export default function Alpha({ a, c, apply }) {
             <b className={x.d >= 0 ? 'pos' : 'neg'} style={{ textAlign: 'right', fontWeight: 600 }}>{Math.abs(x.d) < 0.5 ? '—' : money(x.d)}</b></div> })}</div></div>
         : <div className="note" style={{ alignSelf: 'center' }}>In “Replay my journal days” mode sizing is a multiplier on your real P&L. Switch to Parameters to see win-rate / RR levers and the break-even win rate.</div>}
     </div>
-    <div className="note" style={{ marginTop: 8 }}>Search runs {a.eS.length + a.fS.length + 1} scenarios on the same random paths, limited to {a.limitNote}. Results are model estimates: never size above what your stop distance and the firm's contract limits allow.</div>
+    <div className="note" style={{ marginTop: 8 }}>Searched {a.eS.length + a.fS.length} sizings on shared random paths (limited to {a.limitNote}), then re-checked on fresh paths — a change is suggested only if it is clearly better and profitable. Results are model estimates: never size above what your stop distance and the firm's contract limits allow.</div>
   </motion.div>
 }
 

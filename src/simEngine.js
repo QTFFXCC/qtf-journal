@@ -1,7 +1,12 @@
 // Monte Carlo engine for prop challenges: evaluation → funded → first payout.
 export const DEFAULTS = {
   target: 9000, maxDD: 4500, ddType: 'eod', dailyLimit: 0, hardDaily: false, minDays: 0, consistency: 0, maxDays: 60, fee: 165,
-  fDD: 4500, fDdType: 'eod', fDailyLimit: 0, fHardDaily: false, payoutAt: 3000, fMinDays: 5, fConsistency: 0, split: 90, payoutCap: 0, payoutMode: 'target', activation: 0, fMaxDays: 90,
+  market: 'futures', steps: 1, size: 150000,
+  target2: 5000, maxDD2: 4500, ddType2: 'eod', dailyLimit2: 0, minDays2: 0, consistency2: 0, maxDays2: 60,   // phase 2 (2-step)
+  fDD: 4500, fDdType: 'eod', fDailyLimit: 0, fHardDaily: false, fConsistency: 0, fMaxDays: 120,
+  // payouts: request when profit ≥ payoutAt; withdraw a fixed amount / everything above a buffer / all profit
+  payoutAt: 3000, payoutMode: 'fixed', payoutAmount: 2000, payoutBuffer: 1000, afterPayout: 'continue', maxPayouts: 3, fMinDays: 5,
+  split: 90, payoutCap: 0, activation: 0,
   source: 'params', winrate: 45, rr: 2,
   eRisk: 450, ePerDay: 2, eScale: 1,      // challenge sizing
   fRisk: 300, fPerDay: 2, fScale: 1,      // funded sizing
@@ -13,6 +18,8 @@ export function migrate(s = {}) {
   if (s.risk != null && s.eRisk == null) { c.eRisk = s.risk; c.fRisk = s.risk }
   if (s.perDay != null && s.ePerDay == null) { c.ePerDay = s.perDay; c.fPerDay = s.perDay }
   if (s.scale != null && s.eScale == null) { c.eScale = s.scale; c.fScale = s.scale }
+  if (s.payoutMode === 'target') { c.payoutMode = 'fixed'; c.payoutAmount = s.payoutAt ?? c.payoutAt }
+  if (s.payoutMode && s.maxPayouts == null && s.afterPayout == null) c.maxPayouts = 1      // older runs counted the first payout only
   delete c.risk; delete c.perDay; delete c.scale
   return c
 }
@@ -51,30 +58,66 @@ export function phase(r, nextDay, keepPath) {
   return { res: res || 'timeout', days: d, profit: eq, path }
 }
 
+// funded account: repeated payout cycles until it blows, closes, hits maxPayouts or runs out of days
+export function fundedPhase(c, nextDay) {
+  const dd = c.fDD, type = c.fDdType
+  let eq = 0, peak = 0, thr = -dd, d = 0, cycleDays = 0, best = 0, cycleProfit0 = 0, res = null
+  const pays = []
+  while (!res && d < c.fMaxDays && pays.length < c.maxPayouts) {
+    d++; cycleDays++; let day = 0
+    for (const p of nextDay()) {
+      eq += p; day += p
+      if (type === 'intraday') { peak = Math.max(peak, eq); thr = Math.min(0, Math.max(thr, peak - dd)) }
+      if (eq <= thr) { res = 'blow'; break }
+      if (c.fDailyLimit && day <= -c.fDailyLimit) { if (c.fHardDaily) res = 'blow'; break }
+    }
+    if (res) break
+    best = Math.max(best, day)
+    if (type === 'eod') { peak = Math.max(peak, eq); thr = Math.min(0, Math.max(thr, peak - dd)) }
+    const cycleProfit = eq - cycleProfit0
+    if (eq >= c.payoutAt && cycleDays >= c.fMinDays && (!c.fConsistency || best <= cycleProfit * c.fConsistency / 100)) {
+      let gross = c.payoutMode === 'all' ? eq : c.payoutMode === 'buffer' ? eq - c.payoutBuffer : Math.min(c.payoutAmount, eq)
+      if (gross <= 0) continue
+      let net = gross * c.split / 100; if (c.payoutCap) net = Math.min(c.payoutCap, net)
+      pays.push(net); eq -= gross; cycleProfit0 = eq; cycleDays = 0; best = 0
+      if (c.afterPayout === 'close') { res = 'closed'; break }
+      if (eq <= thr) { res = 'breached-after-payout'; break }   // withdrawal took the balance to the liquidation level
+    }
+  }
+  return { res: res || (pays.length >= c.maxPayouts ? 'done' : 'timeout'), pays, days: d }
+}
+
 export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 ** 31) | 0, keep = 0 } = {}) {
   const rnd = rng(seed)
   const ge = makeGen(c, blocks, 'e', rnd), gf = makeGen(c, blocks, 'f', rnd)
+  const steps = c.steps ?? 1
   const ev = { dd: c.maxDD, type: c.ddType, daily: c.dailyLimit, hardDaily: c.hardDaily, goal: c.target, minDays: c.minDays, cons: c.consistency, maxDays: c.maxDays }
-  const fu = { dd: c.fDD, type: c.fDdType, daily: c.fDailyLimit, hardDaily: c.fHardDaily, goal: c.payoutAt, minDays: c.fMinDays, cons: c.fConsistency, maxDays: c.fMaxDays }
-  let pass = 0, blow = 0, payouts = 0, payoutSum = 0, fBlow = 0; const passDays = [], paths = [], nets = new Float64Array(sims)
+  const ev2 = { dd: c.maxDD2, type: c.ddType2, daily: c.dailyLimit2, hardDaily: c.hardDaily, goal: c.target2, minDays: c.minDays2, cons: c.consistency2, maxDays: c.maxDays2 }
+  let pass = 0, blow = 0, payouts = 0, payoutSum = 0, payoutCount = 0, fBlow = 0, p1pass = 0; const passDays = [], paths = [], nets = new Float64Array(sims)
   for (let s = 0; s < sims; s++) {
-    const e = phase(ev, ge, s < keep)
-    if (s < keep) paths.push({ path: e.path, res: e.res })
-    let net = -c.fee
-    if (e.res === 'pass') {
-      pass++; passDays.push(e.days); net -= c.activation
-      const f = phase(fu, gf, false)
-      if (f.res === 'pass') { payouts++; let amt = (c.payoutMode === 'all' ? f.profit : c.payoutAt) * c.split / 100; if (c.payoutCap) amt = Math.min(c.payoutCap, amt); payoutSum += amt; net += amt }
-      else if (f.res === 'blow') fBlow++
-    } else if (e.res === 'blow') blow++
+    let net = -c.fee, passed = true, days = 0
+    if (steps >= 1) {
+      const e = phase(ev, ge, s < keep)
+      if (s < keep) paths.push({ path: e.path, res: e.res })
+      days = e.days; passed = e.res === 'pass'
+      if (!passed && e.res === 'blow') blow++
+      if (passed && steps === 2) { p1pass++; const e2 = phase(ev2, ge, false); days += e2.days; passed = e2.res === 'pass'; if (!passed && e2.res === 'blow') blow++ }
+    }
+    if (passed) {
+      pass++; passDays.push(days); net -= c.activation
+      const f = fundedPhase(c, gf)
+      if (f.pays.length) { payouts++; const sum = f.pays.reduce((a, b) => a + b, 0); payoutSum += sum; payoutCount += f.pays.length; net += sum }
+      if (f.res === 'blow' || f.res === 'breached-after-payout') fBlow++
+    }
     nets[s] = net
   }
   const pPass = pass / sims, pPayout = payouts / sims, avgPayout = payouts ? payoutSum / payouts : 0
-  const evAttempt = pPayout * avgPayout - c.fee - pPass * c.activation
+  const evAttempt = (payoutSum / sims) - c.fee - pPass * c.activation
   const attempts = c.fee > 0 ? Math.floor(c.budget / c.fee) : 0
   return {
     pPass, pBlow: blow / sims, pTimeout: Math.max(0, 1 - pPass - blow / sims), avgDays: passDays.length ? passDays.reduce((a, b) => a + b, 0) / passDays.length : 0,
     pPayGivenPass: pass ? payouts / pass : 0, pFundedBlow: pass ? fBlow / pass : 0, pPayout, avgPayout, evAttempt, attempts, evBudget: attempts * evAttempt,
+    avgPayoutCount: payouts ? payoutCount / payouts : 0, pPhase1: steps === 2 ? p1pass / sims : null,
     pAnyPayout: 1 - Math.pow(1 - pPayout, attempts), costPerPayout: pPayout ? (c.fee + pPass * c.activation) / pPayout : Infinity, passDays, paths, nets,
     roi: c.fee ? evAttempt / c.fee : 0,
   }
@@ -83,33 +126,44 @@ export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 *
 const MULTS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3]
 const roundRisk = v => v >= 100 ? Math.round(v / 25) * 25 : Math.round(v / 5) * 5
 
-// "Alpha": search for better sizing and show which lever matters most. Same seed everywhere = fair comparison.
-export function findAlpha(c, blocks, N = 1200) {
+// "Alpha": search for better sizing and show which lever matters most.
+// Coordinate search on common random paths, then an independent large check: a change is recommended only if it
+// is clearly better than the current sizing AND has positive EV. Otherwise we say so instead of suggesting a loser.
+export function findAlpha(c, blocks = [], N = 2000) {
   const seed = 424242, journal = c.source === 'journal' && blocks.length
-  const run = cc => simulate(cc, blocks, { sims: N, seed })
+  const run = (cc, n = N, sd = seed) => simulate(cc, blocks, { sims: n, seed: sd })
   const base = run(c)
-  const variant = (phaseKey, m) => journal ? { [phaseKey + 'Scale']: +(c[phaseKey + 'Scale'] * m).toFixed(2) } : { [phaseKey + 'Risk']: Math.max(5, roundRisk(c[phaseKey + 'Risk'] * m)) }
-  // sanity limits so the search never recommends all-or-nothing bets
+  const variant = (phaseKey, m, from) => journal ? { [phaseKey + 'Scale']: +(from[phaseKey + 'Scale'] * m).toFixed(2) } : { [phaseKey + 'Risk']: Math.max(5, roundRisk(from[phaseKey + 'Risk'] * m)) }
   const worstDay = blocks.length ? Math.max(1, ...blocks.map(b => Math.abs(Math.min(0, b.reduce((x, y) => x + y, 0))))) : 1
-  const allowed = (phaseKey, v) => {
-    const dd = phaseKey === 'e' ? c.maxDD : c.fDD
-    return journal ? v[phaseKey + 'Scale'] * worstDay <= dd / 2 + 1e-9 : v[phaseKey + 'Risk'] <= dd / 3 + 1e-9
-  }
-  const sweep = phaseKey => MULTS.map(m => { const v = variant(phaseKey, m), ok = allowed(phaseKey, v); if (!ok && m !== 1) return null
-    const r = run({ ...c, ...v }); return { m, v, ok, label: journal ? `×${v[phaseKey + 'Scale']}` : `$${v[phaseKey + 'Risk']}`, ev: r.evAttempt, pPass: r.pPass, pPay: r.pPayGivenPass } }).filter(Boolean)
-  const eS = sweep('e'), fS = sweep('f')
+  const ddOf = k => k === 'e' ? Math.min(c.maxDD, c.steps === 2 ? (c.maxDD2 || c.maxDD) : c.maxDD) : c.fDD
+  const allowed = (k, v) => journal ? v[k + 'Scale'] * worstDay <= ddOf(k) / 2 + 1e-9 : v[k + 'Risk'] <= ddOf(k) / 3 + 1e-9
+  const sweep = (k, from) => MULTS.map(m => { const v = variant(k, m, c), ok = allowed(k, v); if (!ok && m !== 1) return null
+    if (c.steps === 0 && k === 'e') return null                 // instant funding has no evaluation
+    const r = run({ ...from, ...v }); return { m, v, ok, label: journal ? `×${v[k + 'Scale']}` : `$${v[k + 'Risk']}`, ev: r.evAttempt, pPass: r.pPass, pPay: r.pPayGivenPass } }).filter(Boolean)
   const pick = arr => { const pool = arr.filter(x => x.ok); return (pool.length ? pool : arr).reduce((a, b) => b.ev > a.ev ? b : a) }
-  const eBest = pick(eS), fBest = pick(fS)
-  const best = { ...c, ...eBest.v, ...fBest.v }
-  const bestRun = simulate(best, blocks, { sims: Math.max(3000, N * 2), seed })
-  const out = { base, eS, fS, eBest, fBest, best, bestRun, journal, eOver: !eS.find(x => x.m === 1).ok, fOver: !fS.find(x => x.m === 1).ok, limitNote: journal ? 'scaled worst real day ≤ ½ of max drawdown' : 'risk per trade ≤ ⅓ of max drawdown' }
+  const eS = sweep('e', c), eBest0 = eS.length ? pick(eS) : { m: 1, v: {}, ok: true }
+  const fS = sweep('f', { ...c, ...eBest0.v }), fBest0 = pick(fS)
+  const cand = { ...c, ...eBest0.v, ...fBest0.v }
+  // independent confirmation with fresh random paths and more simulations
+  const C2 = Math.max(4000, N * 2), seed2 = 1337
+  const baseCheck = run(c, C2, seed2), candCheck = run(cand, C2, seed2)
+  const gain = candCheck.evAttempt - baseCheck.evAttempt
+  const margin = Math.max(15, 0.03 * Math.abs(baseCheck.evAttempt))
+  const recommend = (eBest0.m !== 1 || fBest0.m !== 1) && gain > margin && candCheck.evAttempt > 0
+  const eBest = recommend ? eBest0 : (eS.find(x => x.m === 1) || eBest0), fBest = recommend ? fBest0 : fS.find(x => x.m === 1)
+  const best = recommend ? cand : c, bestRun = recommend ? candCheck : baseCheck
+  const maxEv = Math.max(...eS.map(x => x.ev), ...fS.map(x => x.ev))
+  const cur = k => (k === 'e' ? eS : fS).find(x => x.m === 1)
+  const out = { base: baseCheck, eS, fS, eBest, fBest, best, bestRun, journal, recommend, gain, profitableAny: maxEv > 0, currentProfitable: baseCheck.evAttempt > 0,
+    eOver: c.steps !== 0 && !cur('e')?.ok, fOver: !cur('f')?.ok, limitNote: journal ? 'scaled worst real day ≤ ½ of max drawdown' : 'risk per trade ≤ ⅓ of max drawdown' }
   if (!journal) {
-    out.perDay = [1, 2, 3, 4].map(n => ({ n, ev: run({ ...c, ePerDay: n, fPerDay: n }).evAttempt }))
+    const sig = ev => ev - baseCheck.evAttempt
+    out.perDay = [1, 2, 3, 4].map(n => ({ n, ev: run({ ...c, ePerDay: n, fPerDay: n }, C2, seed2).evAttempt }))
     out.levers = [
-      { l: 'Win rate +5 pp', ev: run({ ...c, winrate: Math.min(99, c.winrate + 5) }).evAttempt },
-      { l: 'Avg win/loss +0.25', ev: run({ ...c, rr: c.rr + 0.25 }).evAttempt },
-      { l: 'Win rate −5 pp', ev: run({ ...c, winrate: Math.max(1, c.winrate - 5) }).evAttempt },
-    ].map(x => ({ ...x, d: x.ev - base.evAttempt }))
+      { l: 'Win rate +5 pp', ev: run({ ...c, winrate: Math.min(99, c.winrate + 5) }, C2, seed2).evAttempt },
+      { l: 'Avg win/loss +0.25', ev: run({ ...c, rr: c.rr + 0.25 }, C2, seed2).evAttempt },
+      { l: 'Win rate −5 pp', ev: run({ ...c, winrate: Math.max(1, c.winrate - 5) }, C2, seed2).evAttempt },
+    ].map(x => ({ ...x, d: sig(x.ev) }))
     let lo = 1, hi = 99
     if (run({ ...c, winrate: hi }).evAttempt < 0) out.breakeven = null
     else { for (let i = 0; i < 9; i++) { const mid = (lo + hi) / 2; if (run({ ...c, winrate: mid }).evAttempt >= 0) hi = mid; else lo = mid } out.breakeven = hi }
@@ -117,7 +171,7 @@ export function findAlpha(c, blocks, N = 1200) {
   return out
 }
 
-// Risk of ruin: start with `bankroll`, keep buying attempts (fee, + activation when passed), add first payouts.
+// Risk of ruin: start with `bankroll`, keep buying attempts (fee, + activation when passed), add payouts back.
 // Ruin = can't afford the next evaluation within `horizon` attempts. Attempt outcomes are resampled from the simulation.
 export function riskOfRuin(nets, { bankroll, fee, horizon = 50, runs = 5000, seed = 99 }) {
   if (!nets?.length || !(fee > 0)) return null
