@@ -1,0 +1,74 @@
+import { expect, test } from '@playwright/test'
+
+const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', 'Data & settings': 'Settings' }
+// desktop shows full labels, the phone's bottom bar short ones
+const nav = async (page, label) => {
+  const full = page.locator('aside button', { has: page.locator('em.full', { hasText: new RegExp(`^${label.replace(/[&]/g, '\\$&')}$`) }) })
+  if (await full.locator('em.full').isVisible()) return full.click()
+  return page.locator('aside button', { has: page.locator('em.short', { hasText: new RegExp(`^${SHORT[label]}$`) }) }).click()
+}
+
+test.beforeEach(async ({ page }, info) => {
+  info.errors = []
+  page.on('pageerror', e => info.errors.push(e.message))
+  page.on('console', m => { if (m.type() === 'error' && !/supabase|fetch|ERR_/i.test(m.text())) info.errors.push(m.text()) })
+  page.on('dialog', d => d.accept())
+  await page.goto('/')
+  await page.evaluate(() => { localStorage.clear(); indexedDB.deleteDatabase('qtf-journal') })
+  await page.reload()
+})
+test.afterEach(async ({}, info) => { expect(info.errors, 'no runtime errors').toEqual([]) })
+
+test('every tab opens with demo data', async ({ page }) => {
+  await nav(page, 'Data & settings')
+  await page.getByRole('button', { name: 'Load demo' }).click()
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Setups', 'Analytics', 'Simulator', 'Accounts']) {
+    await nav(page, tab)
+    await expect(page.locator('h1')).toHaveText(tab)
+  }
+  await nav(page, 'Dashboard')
+  await expect(page.getByText('Your edge vs break-even')).toBeVisible()
+})
+
+test('number fields accept decimals and clearing', async ({ page }) => {
+  await nav(page, 'Simulator')
+  await page.getByRole('button', { name: 'Trading', exact: true }).click()
+  const rr = page.locator('label:text-is("Avg win / avg loss") + input').first()
+  await rr.fill(''); await rr.pressSequentially('1.5')
+  await expect(rr).toHaveValue('1.5')
+  await rr.fill(''); await rr.blur()
+  await expect(rr).toHaveValue('0')
+})
+
+test('simulator runs, explains the math and saves to the leaderboard', async ({ page }) => {
+  await nav(page, 'Simulator')
+  await page.getByRole('button', { name: '▶ Run simulation' }).click()
+  await expect(page.getByText('How it adds up:')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByText(/Alpha — what to change/)).toBeVisible({ timeout: 20_000 })
+  await page.getByPlaceholder(/Name this account type/).fill('Smoke 50K')
+  await page.getByRole('button', { name: 'Save to leaderboard' }).click()
+  await page.getByRole('button', { name: /^Leaderboard/ }).click()
+  const row = page.locator('table.board tbody tr', { hasText: 'Smoke 50K' })
+  await expect(row).toBeVisible()
+  const box = await row.getByRole('button', { name: 'Load' }).boundingBox()
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize().width)
+})
+
+test('trade with setup code is parsed and listed', async ({ page }) => {
+  await nav(page, 'Trades')
+  await page.getByRole('button', { name: '+ Trade' }).click()
+  const code = page.getByPlaceholder(/Paste code/)
+  await code.fill('T1+M2+I1+0.5+1:1/NQ 9:50'); await code.press('Enter')
+  await page.locator('.drawer').getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('tbody')).toContainText('T1+M2+I1+0.5+1:1/NQ 9:50')
+})
+
+test('no sideways scroll on the main tabs', async ({ page }) => {
+  await nav(page, 'Data & settings')
+  await page.getByRole('button', { name: 'Load demo' }).click()
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Setups', 'Analytics', 'Simulator', 'Accounts', 'Data & settings']) {
+    await nav(page, tab)
+    const [sw, vw] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
+    expect(sw, `${tab} fits the viewport`).toBeLessThanOrEqual(vw)
+  }
+})

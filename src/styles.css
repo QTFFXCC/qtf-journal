@@ -124,3 +124,4 @@ table.board td.nm{white-space:normal;min-width:260px;max-width:340px}table.board
 table.board .act{position:sticky;right:0;z-index:1;white-space:nowrap;background:#151517;box-shadow:-12px 0 12px -10px rgba(0,0,0,.6)}
 table.board thead .act{background:#151517}
 table.board tbody tr:hover .act{background:#1b1b1e}
+.grid>*{min-width:0}
