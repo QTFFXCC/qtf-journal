@@ -16,7 +16,7 @@ export default function Alpha({ a, c, apply }) {
   if (!a.profitableAny) items.push(`No sizing makes this account profitable with these stats — EV is negative at every tested size. Skip it, or improve win rate / RR first.`)
   else if (!a.currentProfitable && !a.recommend) items.push(`Your current setup loses money here, and no safe sizing change fixes it reliably.`)
   if (a.eOver) items.push(`Your challenge sizing ${cur('e')} breaks the safety limit (${a.limitNote}) — it's a coin-flip on the account.`)
-  if (a.fOver) items.push(`Your funded sizing ${cur('f')} breaks the safety limit (${a.limitNote}) — one bad trade ends the account.`)
+  if (a.fOver) items.push(`Your funded sizing ${cur('f')} risks more than ⅓ of the funded drawdown per trade — a short losing streak ends the account.`)
   if (c.steps !== 0 && a.eS.length) items.push(eBest.m === 1 ? `Challenge sizing ${cur('e')} is already about optimal (pass ${pct(eBest.pPass)}).`
     : `Challenge: use ${lbl('e', eBest.v)} instead of ${cur('e')} per trade → pass ${pct(eBest.pPass)} (now ${pct(a.eS.find(x => x.m === 1)?.pPass ?? 0)}).`)
   items.push(fBest.m === 1 ? `Funded sizing ${cur('f')} is already about optimal (gets paid ${pct(fBest.pPay)} of the time).`

@@ -40,12 +40,12 @@ function Seg({ items, value, onChange, small }) {
 }
 
 // what we keep about a run (small, synced)
-const summarize = (c, r, ror) => ({ market: c.market, steps: c.steps, payoutsPer: r.avgPayoutCount, pPass: r.pPass, pPay: r.pPayGivenPass, pPayout: r.pPayout, avgPayout: r.avgPayout, ev: r.evAttempt, roi: r.roi, costPerPayout: isFinite(r.costPerPayout) ? r.costPerPayout : null,
+const summarize = (c, r, ror) => ({ edgePaid: isFinite(r.costPerPayout) ? r.avgPayout - r.costPerPayout : null, market: c.market, steps: c.steps, payoutsPer: r.avgPayoutCount, pPass: r.pPass, pPay: r.pPayGivenPass, pPayout: r.pPayout, avgPayout: r.avgPayout, ev: r.evAttempt, roi: r.roi, costPerPayout: isFinite(r.costPerPayout) ? r.costPerPayout : null,
   avgDays: r.avgDays, pBlow: r.pBlow, ror: ror?.pRuin ?? null, rorMedian: ror?.median ?? null, bankroll: c.bankroll, horizon: c.horizon, fee: c.fee, source: c.source })
 const autoLabel = c => `${MLABEL[c.market] || 'Futures'} ${SLABEL[c.steps ?? 1]} · ${c.steps === 0 ? '' : plain(c.target) + ' target · '}${plain(c.steps === 0 ? c.fDD : c.maxDD)} DD · ${plain(c.fee)}`
 
-const COLS = [['name', 'Account type'], ['ev', 'EV / attempt'], ['roi', 'ROI / fee'], ['pPayout', 'Gets paid'], ['avgPayout', 'Avg total payout'], ['pPass', 'Pass'], ['payoutsPer', 'Payouts / acct'], ['costPerPayout', 'Fees / paid acct'], ['ror', 'Risk of ruin'], ['avgDays', 'Days to pass']]
-const fmtCol = (k, v) => v == null ? '—' : ['pPass', 'pPay', 'pPayout', 'ror'].includes(k) ? pct(v) : k === 'roi' ? (v * 100).toFixed(0) + '%' : k === 'avgDays' || k === 'payoutsPer' ? v.toFixed(1) : ['ev'].includes(k) ? money(v) : ['costPerPayout', 'avgPayout'].includes(k) ? plain(v) : v
+const COLS = [['name', 'Account type'], ['ev', 'EV / attempt'], ['roi', 'ROI / fee'], ['pPayout', 'Gets paid'], ['avgPayout', 'Avg total payout'], ['pPass', 'Pass'], ['payoutsPer', 'Payouts / acct'], ['costPerPayout', 'Fees / paid acct'], ['edgePaid', 'Edge / paid acct'], ['ror', 'Risk of ruin'], ['avgDays', 'Days to pass']]
+const fmtCol = (k, v) => v == null ? '—' : ['pPass', 'pPay', 'pPayout', 'ror'].includes(k) ? pct(v) : k === 'roi' ? (v * 100).toFixed(0) + '%' : k === 'avgDays' || k === 'payoutsPer' ? v.toFixed(1) : ['ev', 'edgePaid'].includes(k) ? money(v) : ['costPerPayout', 'avgPayout'].includes(k) ? plain(v) : v
 
 function Board({ rows: all, onLoad, onDelete, title, empty, saved }) {
   const [sort, setSort] = useState({ k: 'ev', d: -1 }), [mk, setMk] = useState('all')
@@ -196,8 +196,20 @@ export default function Simulator({ trades, settings, setSettings }) {
                 : <Tile i={0} label={rc.steps === 2 ? 'Pass both phases' : 'Pass challenge'} value={r.pPass * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPass > .5 ? 'pos' : r.pPass < .25 ? 'neg' : ''} sub={rc.steps === 2 ? `phase 1 ${pct(r.pPhase1)} · blow ${pct(r.pBlow)}` : `blow ${pct(r.pBlow)} · timeout ${pct(r.pTimeout)}`} />}
               <Tile i={1} label={rc.steps === 0 ? 'Gets paid' : 'Gets paid after pass'} value={r.pPayGivenPass * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPayGivenPass > .5 ? 'pos' : 'neg'} sub={`${r.avgPayoutCount.toFixed(1)} payouts / paid account · lost ${pct(r.pFundedBlow)}`} />
               <Tile i={2} label="EV per attempt" value={r.evAttempt} fmt={v => money(v)} color={r.evAttempt >= 0 ? 'pos' : 'neg'} sub={`ROI ${(r.roi * 100).toFixed(0)}% of the fee`} />
-              <Tile i={3} label="Avg total payout" value={r.avgPayout} fmt={v => plain(v)} sub={`per paid account · fees per paid account ${isFinite(r.costPerPayout) ? plain(r.costPerPayout) : '∞'}`} />
+              <Tile i={3} label="Edge per paid account" value={isFinite(r.costPerPayout) ? r.avgPayout - r.costPerPayout : 0} fmt={v => isFinite(r.costPerPayout) ? money(v) : '—'} color={r.avgPayout - r.costPerPayout >= 0 ? 'pos' : 'neg'} sub={`payout ${plain(r.avgPayout)} − fees ${isFinite(r.costPerPayout) ? plain(r.costPerPayout) : '∞'}`} />
             </div>
+            {(() => { const perFunded = rc.steps === 0 ? rc.fee : rc.fee / Math.max(r.pPass, 1e-9) + rc.activation, perPaid = r.costPerPayout, edge = r.avgPayout - perPaid
+              const dd = { eod: 'trailing EOD', intraday: 'trailing intraday', static: 'static' }
+              return <motion.div className="card mt" {...fadeUp(4)} style={{ padding: '14px 18px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 10px', alignItems: 'center', fontSize: 14 }}>
+                  <span className="note">How it adds up:</span>
+                  {rc.steps !== 0 && <><span>fee {plain(rc.fee)} ÷ pass {pct(r.pPass)}{rc.activation ? ` + activation ${plain(rc.activation)}` : ''} = <b>{plain(perFunded)}</b> per funded account</span><span className="note">→</span></>}
+                  <span>÷ gets paid {pct(r.pPayGivenPass)} = <b>{isFinite(perPaid) ? plain(perPaid) : '∞'}</b> per paid account</span><span className="note">→</span>
+                  <span>payout {plain(r.avgPayout)}{r.avgPayoutCount > 1.05 ? ` (${r.avgPayoutCount.toFixed(1)} payouts)` : ''} − {isFinite(perPaid) ? plain(perPaid) : '∞'} = <b className={edge >= 0 ? 'pos' : 'neg'}>{isFinite(perPaid) ? money(edge) : '—'}</b> per paid account</span><span className="note">→</span>
+                  <span>× {pct(r.pPayout)} of attempts get paid = <b className={r.evAttempt >= 0 ? 'pos' : 'neg'}>{money(r.evAttempt)}</b> per attempt</span>
+                </div>
+                <div className="note" style={{ marginTop: 8 }}>Funded rules used: {plain(rc.fDD)} {dd[rc.fDdType]} drawdown{rc.fDailyLimit ? `, ${plain(rc.fDailyLimit)} daily limit` : ''}{rc.fMinDays ? `, min ${rc.fMinDays} trading days before each payout` : ''}, max {rc.fMaxDays} days{rc.fConsistency ? `, consistency ${rc.fConsistency}%` : ''}. {rc.fDdType !== 'static' ? 'Trailing drawdown follows your profit, so it pays out less often than a static one.' : ''}</div>
+              </motion.div> })()}
             {ror && <div className="grid g4 mt">
               <Tile i={4} label={`Risk of ruin · ${plain(rc.bankroll)}`} value={ror.pRuin * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pRuin > .3 ? 'neg' : ror.pRuin < .1 ? 'pos' : ''} sub={`${ror.affordable} evals affordable · ${rc.horizon} attempt horizon`} />
               <Tile i={5} label="No payout before money runs out" value={ror.pNoPayoutAffordable * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pNoPayoutAffordable > .3 ? 'neg' : ''} sub="if you just buy until the bankroll is gone" />

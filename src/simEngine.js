@@ -140,7 +140,11 @@ export function findAlpha(c, blocks = [], N = 2000) {
   const variant = (phaseKey, m, from) => journal ? { [phaseKey + 'Scale']: +(from[phaseKey + 'Scale'] * m).toFixed(2) } : { [phaseKey + 'Risk']: Math.max(5, roundRisk(from[phaseKey + 'Risk'] * m)) }
   const worstDay = blocks.length ? Math.max(1, ...blocks.map(b => Math.abs(Math.min(0, b.reduce((x, y) => x + y, 0))))) : 1
   const ddOf = k => k === 'e' ? Math.min(c.maxDD, c.steps === 2 ? (c.maxDD2 || c.maxDD) : c.maxDD) : c.fDD
-  const allowed = (k, v) => journal ? v[k + 'Scale'] * worstDay <= ddOf(k) / 2 + 1e-9 : v[k + 'Risk'] <= ddOf(k) / 3 + 1e-9
+  // funded: never risk more than ⅓ of the drawdown per trade (the account itself is at stake).
+  // challenge: losing it only costs the fee, so any size up to the full drawdown is a legitimate strategy.
+  const allowed = (k, v) => k === 'e'
+    ? (journal ? v.eScale * worstDay <= ddOf('e') + 1e-9 : v.eRisk <= ddOf('e') + 1e-9)
+    : (journal ? v.fScale * worstDay <= ddOf('f') / 2 + 1e-9 : v.fRisk <= ddOf('f') / 3 + 1e-9)
   const sweep = (k, from) => MULTS.map(m => { const v = variant(k, m, c), ok = allowed(k, v); if (!ok && m !== 1) return null
     if (c.steps === 0 && k === 'e') return null                 // instant funding has no evaluation
     const r = run({ ...from, ...v }); return { m, v, ok, label: journal ? `×${v[k + 'Scale']}` : `$${v[k + 'Risk']}`, ev: r.evAttempt, pPass: r.pPass, pPay: r.pPayGivenPass } }).filter(Boolean)
@@ -159,7 +163,7 @@ export function findAlpha(c, blocks = [], N = 2000) {
   const maxEv = Math.max(...eS.map(x => x.ev), ...fS.map(x => x.ev))
   const cur = k => (k === 'e' ? eS : fS).find(x => x.m === 1)
   const out = { base: baseCheck, eS, fS, eBest, fBest, best, bestRun, journal, recommend, gain, profitableAny: maxEv > 0, currentProfitable: baseCheck.evAttempt > 0,
-    eOver: c.steps !== 0 && !cur('e')?.ok, fOver: !cur('f')?.ok, limitNote: journal ? 'scaled worst real day ≤ ½ of max drawdown' : 'risk per trade ≤ ⅓ of max drawdown' }
+    eOver: false, fOver: !cur('f')?.ok, limitNote: journal ? 'funded: scaled worst real day ≤ ½ of drawdown' : 'funded risk per trade ≤ ⅓ of drawdown; challenge up to the full drawdown' }
   if (!journal) {
     const clampW = v => Math.max(1, Math.min(99, v)), shiftWr = d => ({ ...c, eWinrate: clampW(c.eWinrate + d), fWinrate: clampW(c.fWinrate + d) })
     const sig = ev => ev - baseCheck.evAttempt
