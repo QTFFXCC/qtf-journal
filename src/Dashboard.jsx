@@ -2,6 +2,7 @@ import { motion } from 'framer-motion'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from 'recharts'
 import { Tile, Tip, fadeUp } from './ui'
 import { C } from './theme'
+import { Orb } from './Figures'
 import { dow, groupSum, money, plain, stats, WD } from './utils'
 
 const axis = { stroke: C.axis, fontSize: 10, tickLine: false, axisLine: false }
@@ -45,6 +46,39 @@ function Edge({ trades, s }) {
     </div></motion.div>
 }
 
+function Spark({ curve }) {
+  const v = curve.map(c => c.v); if (v.length < 2) return null
+  const lo = Math.min(0, ...v), hi = Math.max(...v), W = 100, H = 30
+  const pts = v.map((y, i) => [(i / (v.length - 1)) * W, H - ((y - lo) / (hi - lo || 1)) * H])
+  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join(' ')
+  return <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
+    <defs><linearGradient id="sp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".16" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient></defs>
+    <path d={d + ` L${W} ${H} L0 ${H} Z`} fill="url(#sp)" /><path d={d} fill="none" stroke="rgba(255,255,255,.85)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" /></svg>
+}
+
+function Hero({ s }) {
+  let peak = 0, dd = 0
+  for (const c of s.curve) { peak = Math.max(peak, c.v); dd = Math.max(dd, peak - c.v) }
+  const rough = dd / (Math.abs(s.total) + dd || 1) * 0.3
+  const up = s.total >= 0
+  const chips = [
+    ['Win rate', s.winrate.toFixed(1) + '%', `${s.wins}W · ${s.losses}L`],
+    ['Profit factor', isFinite(s.pf) ? s.pf.toFixed(2) : '∞', `+${plain(s.avgWin)} / −${plain(s.avgLoss)}`],
+    ['Expectancy', money(s.expectancy), `avg R ${s.avgR.toFixed(2)}`],
+    ['Max drawdown', money(-dd), `${s.n} trades`],
+  ]
+  return <div className="card hero">
+    <div className="hero-l">
+      <div className="eyebrow"><i className={up ? 'dot pos' : 'dot neg'} />Net P&L</div>
+      <div className={'big ' + (up ? 'pos' : 'neg')}>{money(s.total)}</div>
+      <Spark curve={s.curve} />
+      <div className="chips">{chips.map(([l, v, sub]) => <div key={l} className="chip"><small>{l}</small><b className={l === 'Expectancy' ? (s.expectancy >= 0 ? 'pos' : 'neg') : l === 'Max drawdown' ? 'neg' : ''}>{v}</b><span>{sub}</span></div>)}</div>
+    </div>
+    <div className="hero-r"><Orb positive={s.expectancy >= 0} winrate={s.winrate} rough={rough} />
+      <div className="orb-cap">{s.expectancy >= 0 ? 'Positive edge' : 'Negative edge'} · ripple = drawdown</div></div>
+  </div>
+}
+
 export default function Dashboard({ trades }) {
   const s = stats(trades)
   if (!trades.length) return <div className="card empty">No trades yet. Add your first trade or load demo data in Data.</div>
@@ -56,12 +90,7 @@ export default function Dashboard({ trades }) {
   const mistakes = groupSum(trades.filter(t => t.mistake && t.mistake !== 'None'), t => t.mistake).sort((a, b) => a.pnl - b.pnl)
   return (
     <div>
-      <div className="grid g4">
-        <Tile i={0} label="Net P&L" value={s.total} fmt={v => money(v)} color={up ? 'pos' : 'neg'} sub={`${s.n} trades`} />
-        <Tile i={1} label="Win rate" value={s.winrate} fmt={v => v.toFixed(1) + '%'} sub={`${s.wins}W / ${s.losses}L`} />
-        <Tile i={2} label="Profit factor" value={isFinite(s.pf) ? s.pf : 99} fmt={v => v >= 99 ? '∞' : v.toFixed(2)} sub={`Avg + ${plain(s.avgWin)} / − ${plain(s.avgLoss)}`} />
-        <Tile i={3} label="Expectancy / trade" value={s.expectancy} fmt={v => money(v)} color={s.expectancy >= 0 ? 'pos' : 'neg'} sub={`Avg R: ${s.avgR.toFixed(2)}`} />
-      </div>
+      <Hero s={s} />
       <Edge trades={trades} s={s} />
       <div className="grid g21 mt">
         <motion.div className="card"><h3>Equity curve</h3>

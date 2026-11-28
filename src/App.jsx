@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
+import { Field } from './Figures'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { idbSet, loadKey } from './db'
@@ -38,7 +39,23 @@ function usePersisted(key, init) {
 }
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
 
+function useSpotlight() {
+  useEffect(() => {
+    if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return
+    let last = null
+    const on = e => {
+      const c = e.target.closest?.('.card')
+      if (last && last !== c) last.style.removeProperty('--mx')
+      last = c; if (!c) return
+      const r = c.getBoundingClientRect()
+      c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px')
+    }
+    addEventListener('pointermove', on, { passive: true }); return () => removeEventListener('pointermove', on)
+  }, [])
+}
+
 export default function App() {
+  useSpotlight()
   const [tab, setTab] = useState('dash')
   const [trades, setTrades, r1] = usePersisted('qtf-trades', []), [accounts, setAccounts, r2] = usePersisted('qtf-accounts', []), [days, setDays, r3] = usePersisted('qtf-days', [])
   const [settings, setSettingsS] = useState(loadSettings)
@@ -65,7 +82,7 @@ export default function App() {
   const props = { trades: view, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud }
   return (
     <MotionConfig reducedMotion="user"><div className="layout">
-      <div className="bgfx"><i /><i /><i /></div>
+      <div className="bgfx"><i /><i /><Field /></div><div className="grain" />
       <aside className="side">
         <div className="brand"><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8" /></svg></i>QTF Journal</div>
         {TABS.map(([k, l]) => <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
