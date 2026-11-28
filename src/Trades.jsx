@@ -14,7 +14,7 @@ function TagPicker({ value, onChange, known }) {
   const all = [...new Set([...ARGUMENTS, ...known, ...value])]
   const tog = g => onChange(value.includes(g) ? value.filter(x => x !== g) : [...value, g])
   return <div>
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{all.map(g => <motion.button whileTap={{ scale: .93 }} key={g} onClick={() => tog(g)} className="tag"
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{all.map(g => <motion.button whileTap={{ scale: .97 }} key={g} onClick={() => tog(g)} className="tag"
       style={{ cursor: 'pointer', background: value.includes(g) ? 'rgba(255,255,255,.18)' : undefined, borderColor: value.includes(g) ? 'rgba(255,255,255,.35)' : undefined, color: value.includes(g) ? '#fff' : undefined }}>{g}</motion.button>)}</div>
     <input className="inp" style={{ marginTop: 8 }} placeholder="+ custom argument (Enter)" value={txt} onChange={e => setTxt(e.target.value)}
       onKeyDown={e => { if (e.key === 'Enter' && txt.trim()) { e.preventDefault(); if (!value.includes(txt.trim())) onChange([...value, txt.trim()]); setTxt('') } }} /></div>
@@ -23,7 +23,7 @@ function TagPicker({ value, onChange, known }) {
 function Chips({ items, value, multi, onChange }) {
   const on = c => multi ? (value || []).includes(c) : value === c
   const tog = c => multi ? onChange(on(c) ? (value || []).filter(x => x !== c) : [...(value || []), c].sort()) : onChange(on(c) ? '' : c)
-  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{items.map(it => <motion.button whileTap={{ scale: .93 }} key={it.code} title={it.name || ''} onClick={() => tog(it.code)} className="tag"
+  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{items.map(it => <motion.button whileTap={{ scale: .97 }} key={it.code} title={it.name || ''} onClick={() => tog(it.code)} className="tag"
     style={{ cursor: 'pointer', padding: '4px 11px', background: on(it.code) ? 'rgba(255,255,255,.9)' : undefined, color: on(it.code) ? '#0a0a0b' : undefined, fontWeight: on(it.code) ? 600 : 400 }}>
     {it.code}{it.name ? <span style={{ opacity: .6, marginLeft: 6, fontWeight: 400 }}>{it.name}</span> : null}</motion.button>)}</div>
 }
@@ -117,7 +117,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
       {view === 'table' && <div className="card" style={{ padding: 4, overflowX: 'auto' }}>
         {rows.length ? <table><thead><tr>{th('date', 'Date')}{th('instr', 'Instr.')}{th('side', 'Side')}{th('account', 'Account')}{th('sT', 'Setup')}{th('qty', 'Qty')}{th('pnl', 'P&L')}{th('r', 'R')}<th>Arguments</th>{th('rating', '★')}<th></th></tr></thead>
           <tbody><AnimatePresence initial={false}>{rows.map(t =>
-            <motion.tr key={t.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => open(t)}>
+            <motion.tr key={t.id} onClick={() => open(t)}>
               <td>{t.date} <span style={{ color: '#838994' }}>{t.time}</span></td><td>{t.instr}</td><td><span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></td>
               <td>{accName(accounts, t)}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}{t.onPlan === 'no' && <span className="tag" style={{ marginLeft: 6, color: '#f87171' }}>off-plan</span>}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
               <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(t.tags || []).map(g => <span key={g} className="tag" style={{ marginRight: 4 }}>{g}</span>)}</td>
@@ -126,7 +126,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
       </div>}
 
       {view === 'gallery' && (rows.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(250px,1fr))', gap: 14 }}>
-        {rows.map((t, i) => <motion.div key={t.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * .03 }} whileHover={{ y: -4 }} className="card" style={{ padding: 0, overflow: 'hidden', cursor: 'pointer' }} onClick={() => open(t)}>
+        {rows.map((t, i) => <motion.div key={t.id} className="card" style={{ padding: 0, overflow: 'hidden', cursor: 'pointer' }} onClick={() => open(t)}>
           <div style={{ height: 150, background: t.img ? `url(${t.img}) center/cover` : `linear-gradient(135deg, ${+t.pnl >= 0 ? 'rgba(63,207,142,.10)' : 'rgba(242,85,90,.10)'}, rgba(255,255,255,.015))`, display: 'grid', placeItems: 'center', position: 'relative' }}>
             {!t.img && <span style={{ fontSize: 30, fontWeight: 700, opacity: .35 }}>{t.instr}</span>}
             <b className={tone(+t.pnl)} style={{ position: 'absolute', right: 10, top: 10, background: 'rgba(0,0,0,.7)', padding: '3px 10px', borderRadius: 999 }}>{money(+t.pnl)}</b></div>
@@ -139,8 +139,8 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
       {view === 'cal' && <Calendar trades={rows} onOpen={id => open(trades.find(x => x.id === id))} />}
 
       <AnimatePresence>{edit && <>
-        <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setEdit(null)} />
-        <motion.div className="drawer" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 300 }}>
+        <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setEdit(null)} />
+        <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
           <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} settings={settings} allTrades={allTrades} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
         </motion.div></>}</AnimatePresence>
     </div>)

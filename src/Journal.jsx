@@ -11,7 +11,7 @@ const fmtDay = d => parseDay(d).toLocaleDateString('en-US', { weekday: 'short', 
 
 function Scale({ value, onChange, label }) {
   return <div><label>{label}</label><div style={{ display: 'flex', gap: 6 }}>{[1, 2, 3, 4, 5].map(n =>
-    <motion.button key={n} whileTap={{ scale: .9 }} className="tag" onClick={() => onChange(value === n ? 0 : n)}
+    <motion.button key={n} whileTap={{ scale: .97 }} className="tag" onClick={() => onChange(value === n ? 0 : n)}
       style={{ cursor: 'pointer', width: 34, textAlign: 'center', padding: '5px 0', background: n <= value ? 'rgba(255,255,255,.85)' : undefined, color: n <= value ? '#0a0a0b' : undefined }}>{n}</motion.button>)}</div></div>
 }
 
@@ -49,13 +49,13 @@ export default function Journal({ trades, allTrades, days, setDays, settings }) 
         <Tile i={3} label="Avg P&L — with written plan" value={avg(withPlan)} fmt={v => money(v)} color={tone(avg(withPlan))} sub={`vs ${money(avg(noPlan))} without (${noPlan.length} d)`} />
       </div>}
       <div className="grid journal" style={{ alignItems: 'start' }}>
-        <motion.div className="card" style={{ padding: 8, maxHeight: 640, overflow: 'auto' }} {...fadeUp(0)}>
+        <motion.div className="card" style={{ padding: 8, maxHeight: 640, overflow: 'auto' }}>
           {list.map(d => { const p = pnlOf(d), n = (byDate[d] || []).length, j = dayMap[d], done = j && rules.every(r => j.rules?.[r.id])
             return <button key={d} className={'nav' + (sel === d ? ' on' : '')} style={{ width: '100%', justifyContent: 'space-between', background: sel === d ? 'rgba(255,255,255,.08)' : undefined }} onClick={() => setSel(d)}>
               <span style={{ gap: 8 }}><i style={{ width: 7, height: 7, borderRadius: 7, background: j ? (done ? C.win : 'rgba(255,255,255,.55)') : 'rgba(255,255,255,.12)' }} />{d === todayStr() ? 'Today' : fmtDay(d)}</span>
               <span className={tone(p)} style={{ fontSize: 12 }}>{n ? money(p) : ''}</span></button> })}
         </motion.div>
-        <motion.div className="card" key={sel} {...fadeUp(1)}>
+        <motion.div className="card" key={sel}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{fmtDay(sel)}{sel === todayStr() ? ' · today' : ''}</h2>
             <span className="note">{dayTrades.length} trades · <b className={tone(dayPnl)}>{money(dayPnl)}</b></span></div>
@@ -65,7 +65,7 @@ export default function Journal({ trades, allTrades, days, setDays, settings }) 
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}><Scale label="Mood" value={cur.mood} onChange={v => upd({ mood: v })} /><Scale label="Focus" value={cur.focus} onChange={v => upd({ focus: v })} /></div>
             <div className="full"><label>Rules kept today</label>
               <div style={{ display: 'grid', gap: 6 }}>{rules.map(r => { const on = !!cur.rules?.[r.id]
-                return <motion.label key={r.id} whileTap={{ scale: .99 }} style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', padding: '8px 10px', borderRadius: 10, border: '1px solid var(--line)', background: on ? 'rgba(74,222,128,.08)' : 'transparent', color: 'var(--tx)', fontSize: 14, margin: 0 }}>
+                return <motion.label key={r.id} whileTap={{ scale: .97 }} style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', padding: '8px 10px', borderRadius: 10, border: '1px solid var(--line)', background: on ? 'rgba(74,222,128,.08)' : 'transparent', color: 'var(--tx)', fontSize: 14, margin: 0 }}>
                   <input type="checkbox" checked={on} onChange={() => upd({ rules: { ...cur.rules, [r.id]: !on } })} style={{ width: 16, height: 16, accentColor: '#4ade80' }} />{r.text}</motion.label> })}</div></div>
             <div className="full"><label>Post-session review — what happened, did I follow the plan</label><textarea className="inp" rows="4" value={cur.review} onChange={e => upd({ review: e.target.value })} /></div>
             <div className="full"><label>Lesson for tomorrow</label><textarea className="inp" rows="2" value={cur.lessons} onChange={e => upd({ lessons: e.target.value })} /></div>
@@ -77,9 +77,9 @@ export default function Journal({ trades, allTrades, days, setDays, settings }) 
               <b className={tone(+t.pnl)} style={{ width: 80, textAlign: 'right' }}>{money(+t.pnl)}</b></div>)}</div></div>}
         </motion.div>
       </div>
-      {filled.length > 0 && <motion.div className="card mt" {...fadeUp(2)}><h3>Rule adherence</h3>
+      {filled.length > 0 && <motion.div className="card mt"><h3>Rule adherence</h3>
         <div style={{ display: 'grid', gap: 10 }}>{adherence.map(r => <div key={r.id}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>{r.text}</span><b>{r.pct.toFixed(0)}%</b></div>
-          <div className="bar" style={{ height: 5, marginTop: 4 }}><motion.div initial={{ width: 0 }} animate={{ width: r.pct + '%' }} transition={{ duration: .9 }} style={{ background: r.pct >= 80 ? C.win : r.pct >= 50 ? C.warn : C.loss }} /></div></div>)}</div></motion.div>}
+          <div className="bar" style={{ height: 5, marginTop: 4 }}><div style={{ width: r.pct + '%', background: r.pct >= 80 ? C.win : r.pct >= 50 ? C.warn : C.loss }} /></div></div>)}</div></motion.div>}
     </div>)
 }

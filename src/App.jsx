@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { motion } from 'framer-motion'
+import { MotionConfig } from 'framer-motion'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { idbSet, loadKey } from './db'
@@ -64,12 +64,12 @@ export default function App() {
   const s = stats(view), cur = TABS.find(t => t[0] === tab)
   const props = { trades: view, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud }
   return (
-    <div className="layout">
+    <MotionConfig reducedMotion="user"><div className="layout">
       <div className="bgfx"><i /><i /><i /></div>
       <aside className="side">
         <div className="brand"><i><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="M3 17l6-6 4 4 8-8" /></svg></i>QTF Journal</div>
         {TABS.map(([k, l]) => <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
-          {tab === k && <motion.div layoutId="pill" className="pill" transition={{ type: 'spring', stiffness: 500, damping: 38 }} />}
+          {tab === k && <div className="pill" />}
           <span><Icon d={I[k]} /><em className="full">{l}</em><em className="short">{SHORT[k]}</em></span></button>)}
         <button className="nav syncbtn" style={{ marginTop: 'auto', fontSize: 12 }} onClick={() => setTab('data')} title={cloud.status.msg || ''}>
           <span><i style={{ width: 8, height: 8, borderRadius: 9, background: { synced: '#4ade80', syncing: '#a1a1aa', error: '#f87171', offline: '#a1a1aa', local: '#52525b' }[cloud.status.state] }} />
@@ -84,7 +84,7 @@ export default function App() {
             <select className="sel" style={{ width: 'auto' }} value={range.k} onChange={e => setRange({ ...range, k: e.target.value })}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>}
         </div>
         {!(r1 && r2 && r3) ? <div className="app"><div className="card empty">Loading…</div></div> :
-          <motion.div key={tab} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: .25, ease: 'easeOut' }}>
+          <div key={tab}>
             <div className="app">{['dash', 'trades', 'journal'].includes(tab) && <RiskBar trades={trades} accounts={accounts} settings={settings} goSettings={() => setTab('data')} />}<Suspense fallback={<div className="card empty">Loading…</div>}>
               {tab === 'dash' && <Dashboard {...props} />}
               {tab === 'trades' && <Trades {...props} />}
@@ -95,7 +95,7 @@ export default function App() {
               {tab === 'acc' && <Accounts {...props} trades={trades} />}
               {tab === 'data' && <Data {...props} trades={trades} />}
             </Suspense></div>
-          </motion.div>}
+          </div>}
       </main>
-    </div>)
+    </div></MotionConfig>)
 }

@@ -27,7 +27,7 @@ export default function Calendar({ trades, onOpen }) {
         <b className={tone(monthTotal)} style={{ fontSize: 18 }}>{money(monthTotal)}</b>
       </div>
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div key={ym.y + '-' + ym.m} initial={{ opacity: 0, x: 30 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -30 * dir }} transition={{ duration: .22 }}>
+        <motion.div key={ym.y + '-' + ym.m} initial={{ opacity: 0, x: 12 * dir }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -12 * dir, transition: { duration: .12 } }} transition={{ duration: .2, ease: [.23, 1, .32, 1] }}>
           <div className="cal">
             {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(d => <div className="h" key={d}>{d}</div>)}<div className="h">Week</div>
             {weeks.map((w, wi) => { const wt = w.reduce((a, d) => a + (d ? (byDay[key(d)]?.pnl || 0) : 0), 0); const wn = w.reduce((a, d) => a + (d ? (byDay[key(d)]?.n || 0) : 0), 0)
@@ -37,7 +37,7 @@ export default function Calendar({ trades, onOpen }) {
                 <div key={'w' + wi} className="wk"><b className={tone(wt)}>{wn ? money(wt) : '—'}</b><small style={{ color: '#838994' }}>{wn ? wn + (wn === 1 ? ' trade' : ' trades') : ''}</small></div>] })}
           </div>
         </motion.div></AnimatePresence>
-      {sel && trades.some(t => t.date === sel) && <motion.div key={sel} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} style={{ marginTop: 18 }}>
+      {sel && trades.some(t => t.date === sel) && <motion.div key={sel} style={{ marginTop: 18 }}>
         <h3 style={{ margin: '0 0 10px', fontSize: 10, color: '#838994' }}>Trades · {sel}</h3>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(210px,1fr))', gap: 10 }}>
           {trades.filter(t => t.date === sel).map(t => <div key={t.id} className="card hover" style={{ padding: 12, cursor: 'pointer' }} onClick={() => onOpen?.(t.id)}>

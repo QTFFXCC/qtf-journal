@@ -2,16 +2,14 @@ import { useEffect, useState } from 'react'
 import { animate, motion } from 'framer-motion'
 import { money, plain, tone } from './utils'
 
-export function CountUp({ value, fmt = v => v.toFixed(0), dur = 1.1 }) {
-  const [v, setV] = useState(0)
-  useEffect(() => { const c = animate(0, value, { duration: dur, ease: [.16, 1, .3, 1], onUpdate: setV }); return () => c.stop() }, [value])
-  return <>{fmt(isFinite(v) ? v : value)}</>
-}
-export const fadeUp = i => ({ initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { delay: i * 0.04, duration: .45, ease: [.16, 1, .3, 1] } })
+// Numbers are data the user reads: render the value, never count up from zero on mount.
+export function CountUp({ value, fmt = v => v.toFixed(0) }) { return <>{fmt(value)}</> }
+// Card entrances removed: tabs are switched many times a day, a stagger there reads as delay.
+export const fadeUp = () => ({})
 
 export function Tile({ label, value, fmt, color, sub, i = 0 }) {
   return (
-    <motion.div className="card tile hover" {...fadeUp(i)}>
+    <motion.div className="card tile hover">
       <small>{label}</small>
       <b className={color}>{typeof value === 'number' ? <CountUp value={value} fmt={fmt} /> : value}</b>
       {sub && <div><span>{sub}</span></div>}

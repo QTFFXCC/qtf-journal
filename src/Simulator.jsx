@@ -54,12 +54,12 @@ function Board({ rows: all, onLoad, onDelete, title, empty, saved }) {
     if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.d })
   const maxEv = Math.max(1, ...rows.map(r => Math.abs(r.res.ev)))
   if (!all.length) return <div className="card empty">{empty}</div>
-  return <motion.div className="card" style={{ padding: 4 }} {...fadeUp(0)}>
+  return <motion.div className="card" style={{ padding: 4 }}>
     <div style={{ padding: '10px 14px 4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><h3 style={{ margin: 0 }}>{title}</h3>
       <div style={{ width: 300 }}><Seg small value={mk} onChange={setMk} items={[['all', 'All'], ...MARKETS]} /></div></div>
     {!rows.length && <div className="empty" style={{ padding: 24 }}>Nothing saved for this market yet.</div>}
     <div style={{ overflowX: 'auto' }}><table className="board"><thead><tr><th style={{ width: 28 }}>#</th>{COLS.map(([k, l]) => <th key={k} onClick={() => setSort(s => ({ k, d: s.k === k ? -s.d : (k === 'ror' || k === 'costPerPayout' || k === 'avgDays' ? 1 : -1) }))}>{l}{sort.k === k ? (sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>)}<th className="act"></th></tr></thead>
-      <tbody><AnimatePresence initial={false}>{sorted.map((r, i) => <motion.tr key={r.id} layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} style={{ cursor: 'default' }}>
+      <tbody><AnimatePresence initial={false}>{sorted.map((r, i) => <motion.tr key={r.id} style={{ cursor: 'default' }}>
         <td className="note">{i === 0 && sort.k === 'ev' && sort.d < 0 ? '🏆' : i + 1}</td>
         <td className="nm"><b style={{ fontWeight: 600 }}>{r.name}</b><div className="note"><span className="tag" style={{ fontSize: 10, padding: '0 6px', marginRight: 4 }}>{MLABEL[r.res.market] || 'Futures'} · {SLABEL[r.res.steps ?? 1]}</span>{saved ? new Date(r.at).toLocaleDateString() : new Date(r.at).toLocaleString()}{r.res.source === 'journal' ? ' · journal' : ''}</div></td>
         <td><b className={r.res.ev >= 0 ? 'pos' : 'neg'}>{money(r.res.ev)}</b><div className="bar" style={{ height: 3, marginTop: 4, width: 90 }}><div style={{ width: Math.abs(r.res.ev) / maxEv * 100 + '%', background: r.res.ev >= 0 ? C.win : C.loss }} /></div></td>
@@ -118,7 +118,7 @@ export default function Simulator({ trades, settings, setSettings }) {
         <Board rows={history} title="Recent runs (last 30, this browser)" onLoad={load} empty="Run a simulation — every run is kept here so you can come back to it." /></div>}
 
       {view === 'sim' && <div className="grid simgrid" style={{ alignItems: 'start' }}>
-        <motion.div className="card simpanel" {...fadeUp(0)}>
+        <motion.div className="card simpanel">
           <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
             <select className="sel" value="" onChange={e => { const v = e.target.value; if (!v) return; if (v.startsWith('t:')) load(types.find(t => t.id === v.slice(2))); else setC(p => ({ ...p, ...presets[v] })) }}>
               <option value="">Load rules…</option>
@@ -127,7 +127,7 @@ export default function Simulator({ trades, settings, setSettings }) {
             <button className="btn sm" onClick={savePreset}>Save rules</button></div>
           {Object.keys(presets).length > 0 && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5, marginBottom: 10 }}>{Object.keys(presets).map(k => <span key={k} className="tag" style={{ fontSize: 11 }}>{k} <a style={{ cursor: 'pointer', marginLeft: 3, color: 'var(--mut)' }} onClick={() => confirm(`Delete preset "${k}"?`) && delPreset(k)}>×</a></span>)}</div>}
           <Seg small value={sec} onChange={setSec} items={SECTIONS} />
-          <AnimatePresence mode="wait"><motion.div key={sec} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: .15 }} className="form compact" style={{ marginTop: 12 }}>
+          <AnimatePresence mode="wait"><motion.div key={sec} className="form compact" style={{ marginTop: 12 }}>
             {sec === 'ch' && <>
               <div className="full"><label>Market</label><Seg small value={c.market} onChange={v => set('market', v)} items={MARKETS} /></div>
               <div className="full"><label>Challenge type</label><Seg small value={c.steps} onChange={v => { set('steps', v); setPh(1) }} items={STEPS} /></div>
@@ -186,7 +186,7 @@ export default function Simulator({ trades, settings, setSettings }) {
 
         <div style={{ minWidth: 0 }}>
           {!r ? <div className="card empty">Set the rules on the left and run. Save the result as an account type to compare firms on the leaderboard.</div> : <>
-            <motion.div className="card" {...fadeUp(0)} style={{ padding: 12, marginBottom: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+            <motion.div className="card" style={{ padding: 12, marginBottom: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <input className="inp" style={{ flex: '1 1 220px' }} placeholder="Name this account type, e.g. FundedNext 100K Stellar" value={saveName} onChange={e => setSaveName(e.target.value)} onKeyDown={e => e.key === 'Enter' && saveType()} />
               <button className="btn primary" disabled={!saveName.trim()} onClick={saveType}>Save to leaderboard</button>
               {savedMsg && <span className="note" style={{ color: C.win }}>{savedMsg} · <a style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={() => setView('board')}>open</a></span>}
@@ -200,7 +200,7 @@ export default function Simulator({ trades, settings, setSettings }) {
             </div>
             {(() => { const perFunded = rc.steps === 0 ? rc.fee : rc.fee / Math.max(r.pPass, 1e-9) + rc.activation, perPaid = r.costPerPayout, edge = r.avgPayout - perPaid
               const dd = { eod: 'trailing EOD', intraday: 'trailing intraday', static: 'static' }
-              return <motion.div className="card mt" {...fadeUp(4)} style={{ padding: '14px 18px' }}>
+              return <motion.div className="card mt" style={{ padding: '14px 18px' }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 10px', alignItems: 'center', fontSize: 14 }}>
                   <span className="note">How it adds up:</span>
                   {rc.steps !== 0 && <><span>fee {plain(rc.fee)} ÷ pass {pct(r.pPass)}{rc.activation ? ` + activation ${plain(rc.activation)}` : ''} = <b>{plain(perFunded)}</b> per funded account</span><span className="note">→</span></>}
@@ -218,15 +218,15 @@ export default function Simulator({ trades, settings, setSettings }) {
             </div>}
             {alpha ? <Alpha a={alpha} c={rc} apply={apply} /> : <div className="card mt empty" style={{ padding: 24 }}>Searching for better sizing…</div>}
             <div className="grid g21 mt">
-              <motion.div className="card" {...fadeUp(8)}><h3>40 challenge paths · avg {r.avgDays.toFixed(1)} days to pass</h3>
+              <motion.div className="card"><h3>40 challenge paths · avg {r.avgDays.toFixed(1)} days to pass</h3>
                 <ResponsiveContainer width="100%" height={240}><LineChart data={chart}><CartesianGrid stroke={C.grid} vertical={false} />
                   <XAxis dataKey="d" stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} /><YAxis stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} width={50} tickFormatter={v => plain(v)} />
                   <ReferenceLine y={rc.target} stroke={C.win} strokeDasharray="5 4" /><ReferenceLine y={-rc.maxDD} stroke={C.loss} strokeDasharray="5 4" />
-                  {r.paths.map((x, j) => <Line key={j} type="linear" dataKey={'p' + j} dot={false} strokeWidth={1.2} animationDuration={1400} stroke={x.res === 'pass' ? C.win : x.res === 'blow' ? C.loss : C.mut} strokeOpacity={.55} />)}
+                  {r.paths.map((x, j) => <Line key={j} type="linear" dataKey={'p' + j} dot={false} strokeWidth={1.2} isAnimationActive={false} stroke={x.res === 'pass' ? C.win : x.res === 'blow' ? C.loss : C.mut} strokeOpacity={.55} />)}
                 </LineChart></ResponsiveContainer></motion.div>
-              <motion.div className="card" {...fadeUp(9)}><h3>Days to pass</h3>
+              <motion.div className="card"><h3>Days to pass</h3>
                 <ResponsiveContainer width="100%" height={240}><BarChart data={dh}><XAxis dataKey="name" stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} /><YAxis stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} width={30} />
-                  <Tooltip {...tip} /><Bar dataKey="n" fill={C.win} radius={[5, 5, 0, 0]} animationDuration={900} /></BarChart></ResponsiveContainer></motion.div>
+                  <Tooltip {...tip} /><Bar dataKey="n" fill={C.win} radius={[5, 5, 0, 0]} isAnimationActive={false} /></BarChart></ResponsiveContainer></motion.div>
             </div>
           </>}
         </div>
