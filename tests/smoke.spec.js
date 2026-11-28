@@ -72,3 +72,18 @@ test('no sideways scroll on the main tabs', async ({ page }) => {
     expect(sw, `${tab} fits the viewport`).toBeLessThanOrEqual(vw)
   }
 })
+
+test('screenshot can be pasted from the clipboard', async ({ page }) => {
+  await nav(page, 'Trades')
+  await page.getByRole('button', { name: '+ Trade' }).click()
+  await expect(page.getByText(/Paste a screenshot/)).toBeVisible()
+  await page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 300; c.height = 200
+    const x = c.getContext('2d'); x.fillStyle = '#4ade80'; x.fillRect(0, 0, 300, 200)
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'))
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'shot.png', { type: 'image/png' }))
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }))
+  })
+  await expect(page.locator('.drawer img.shot')).toBeVisible()
+  await expect(page.locator('.drawer img.shot')).toHaveAttribute('src', /^data:image\/jpeg/)
+})

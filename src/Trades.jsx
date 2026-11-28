@@ -42,6 +42,44 @@ function SetupBuilder({ t, setT, dims }) {
   </div>
 }
 
+// Screenshot input: paste (Ctrl/Cmd+V anywhere in the form), drag & drop, a clipboard button, or a file.
+function ShotDrop({ img, onImage, onRemove }) {
+  const [over, setOver] = useState(false), [msg, setMsg] = useState('')
+  const take = async f => { if (!f || !f.type?.startsWith('image/')) return false; onImage(await resizeImage(f, 1600)); setMsg(''); return true }
+  useEffect(() => {
+    const h = e => {
+      const f = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'))?.getAsFile()
+      if (f) { e.preventDefault(); take(f) } // text pastes pass through untouched
+    }
+    window.addEventListener('paste', h); return () => window.removeEventListener('paste', h)
+  }, [])
+  const fromClipboard = async () => {
+    try {
+      for (const item of await navigator.clipboard.read()) {
+        const type = item.types.find(x => x.startsWith('image/'))
+        if (type) { await take(new File([await item.getType(type)], 'clip', { type })); return }
+      }
+      setMsg('No image in the clipboard')
+    } catch { setMsg('Browser blocked clipboard access — press Ctrl/Cmd+V instead') }
+  }
+  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+  return <div>
+    {img ? <div className="shotwrap"><img className="shot" src={img} />
+      <div className="shotbar"><button type="button" className="btn sm" onClick={fromClipboard}>Replace from clipboard</button>
+        <button type="button" className="btn sm danger" onClick={onRemove}>Remove</button></div></div>
+      : <label className={'dropzone' + (over ? ' over' : '')}
+        onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+        onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]) }}>
+        <input type="file" accept="image/*" hidden onChange={e => take(e.target.files[0])} />
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="9" cy="9" r="2" /><path d="M21 15l-5-5L5 21" /></svg>
+        <b className="dz-title">Paste a screenshot <kbd>{isMac ? '⌘' : 'Ctrl'}</kbd><kbd>V</kbd></b>
+        <span>or drop an image here · click to choose a file</span>
+        <button type="button" className="btn sm" onClick={e => { e.preventDefault(); fromClipboard() }}>Paste from clipboard</button>
+      </label>}
+    {msg && <div className="note" style={{ marginTop: 6 }}>{msg}</div>}
+  </div>
+}
+
 function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, onDelete, onClose, isNew }) {
   const [t, setT] = useState({ tags: [], mae: '', mfe: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
   const set = (k, v) => setT(p => ({ ...p, [k]: v }))
@@ -77,8 +115,8 @@ function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, 
       <div><label>Mistake</label>{sel('mistake', MISTAKES)}</div>
       <div className="full"><label>Execution quality</label><div className="stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= t.rating ? 'on' : ''} onClick={() => set('rating', n)}>★</button>)}</div></div>
       <div className="full"><label>Notes / review</label><textarea className="inp" rows="4" value={t.note} onChange={e => set('note', e.target.value)} /></div>
-      <div className="full"><label>Screenshot</label><input type="file" accept="image/*" onChange={async e => { const f = e.target.files[0]; if (!f) return; const img = await resizeImage(f); setT(p => ({ ...p, img, imgPath: '' })) }} />
-        {t.img && <><img className="shot" src={t.img} /><button className="btn sm danger" style={{ marginTop: 6 }} onClick={() => setT(p => ({ ...p, img: '', imgPath: '' }))}>Remove</button></>}</div>
+      <div className="full"><label>Screenshot</label>
+        <ShotDrop img={t.img} onImage={img => setT(p => ({ ...p, img, imgPath: '' }))} onRemove={() => setT(p => ({ ...p, img: '', imgPath: '' }))} /></div>
     </div>
     {(() => { const w = tradeWarnings(t, allTrades || [], settings, isNew); const risk = tradeRisk(t)
       return <>{risk > 0 && <div className="note" style={{ marginTop: 14 }}>Risk on this trade: ${risk.toFixed(0)}</div>}
