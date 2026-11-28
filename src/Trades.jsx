@@ -1,0 +1,140 @@
+import { useEffect, useMemo, useState } from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
+import Calendar from './Calendar'
+import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS } from './config'
+import { hasSetup, parseSetupCode, setupCode } from './setup'
+import { accName, calcPnl, calcR, money, resizeImage, tone, todayStr, uid } from './utils'
+
+const blank = accounts => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', accountId: accounts[0]?.id || '', account: accounts[0]?.name || '', setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
+  entry: '', exit: '', stop: '', qty: 1, fees: '', pnl: '', r: '', mae: '', mfe: '', holdMin: '', tags: [], rating: 3, emotion: EMOTIONS[0], mistake: 'None', note: '', img: '' })
+
+function TagPicker({ value, onChange, known }) {
+  const [txt, setTxt] = useState('')
+  const all = [...new Set([...ARGUMENTS, ...known, ...value])]
+  const tog = g => onChange(value.includes(g) ? value.filter(x => x !== g) : [...value, g])
+  return <div>
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{all.map(g => <motion.button whileTap={{ scale: .93 }} key={g} onClick={() => tog(g)} className="tag"
+      style={{ cursor: 'pointer', background: value.includes(g) ? 'rgba(255,255,255,.18)' : undefined, borderColor: value.includes(g) ? 'rgba(255,255,255,.35)' : undefined, color: value.includes(g) ? '#fff' : undefined }}>{g}</motion.button>)}</div>
+    <input className="inp" style={{ marginTop: 8 }} placeholder="+ custom argument (Enter)" value={txt} onChange={e => setTxt(e.target.value)}
+      onKeyDown={e => { if (e.key === 'Enter' && txt.trim()) { e.preventDefault(); if (!value.includes(txt.trim())) onChange([...value, txt.trim()]); setTxt('') } }} /></div>
+}
+
+function Chips({ items, value, multi, onChange }) {
+  const on = c => multi ? (value || []).includes(c) : value === c
+  const tog = c => multi ? onChange(on(c) ? (value || []).filter(x => x !== c) : [...(value || []), c].sort()) : onChange(on(c) ? '' : c)
+  return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{items.map(it => <motion.button whileTap={{ scale: .93 }} key={it.code} title={it.name || ''} onClick={() => tog(it.code)} className="tag"
+    style={{ cursor: 'pointer', padding: '4px 11px', background: on(it.code) ? 'rgba(255,255,255,.9)' : undefined, color: on(it.code) ? '#0a0a0b' : undefined, fontWeight: on(it.code) ? 600 : 400 }}>
+    {it.code}{it.name ? <span style={{ opacity: .6, marginLeft: 6, fontWeight: 400 }}>{it.name}</span> : null}</motion.button>)}</div>
+}
+function SetupBuilder({ t, setT, dims }) {
+  const [txt, setTxt] = useState('')
+  const apply = () => { const p = parseSetupCode(txt); if (!p) return; setT(o => ({ ...o, ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k === 'sI' ? v.length : v)) })); setTxt('') }
+  const row = (k, field, multi) => <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: 10, alignItems: 'center' }}>
+    <span className="note">{({ T: 'Theory', M: 'Entry model', I: 'Tools', target: 'Target', rr: 'RR' })[k]}</span>
+    <Chips items={dims[k] || []} value={t[field]} multi={multi} onChange={v => setT(o => ({ ...o, [field]: v }))} /></div>
+  const code = setupCode(t)
+  return <div style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 14, display: 'grid', gap: 10, background: 'rgba(255,255,255,.02)' }}>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+      <b style={{ fontSize: 15, letterSpacing: '-.01em' }}>{hasSetup(t) ? code : <span className="note">Pick parts below or paste a code</span>}</b></div>
+    <input className="inp" placeholder="Paste code, e.g. T1+M2+I1+0.5+1:1/NQ 9:50 — Enter" value={txt} onChange={e => setTxt(e.target.value)} onBlur={apply} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); apply() } }} />
+    {row('T', 'sT')}{row('M', 'sM')}{row('I', 'sI', true)}{row('target', 'sTarget')}{row('rr', 'sRR')}
+  </div>
+}
+
+function Form({ init, accounts, known, comm, dims, onSave, onDelete, onClose, isNew }) {
+  const [t, setT] = useState({ tags: [], mae: '', mfe: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
+  const set = (k, v) => setT(p => ({ ...p, [k]: v }))
+  const auto = () => {
+    const gross = calcPnl(t); if (gross === null) return
+    const fees = t.fees !== '' ? +t.fees : +((comm?.[t.instr] || 0) * (+t.qty || 1)).toFixed(2)
+    const n = { ...t, fees, pnl: +(gross - fees).toFixed(2) }; const r = calcR(n); setT({ ...n, r: r ?? n.r })
+  }
+  const sel = (k, opts) => <select className="sel" value={t[k]} onChange={e => set(k, e.target.value)}>{opts.map(o => <option key={o.v ?? o} value={o.v ?? o}>{o.l ?? o}</option>)}</select>
+  const num = (k, l) => <div><label>{l}</label><input className="inp" type="number" step="any" value={t[k]} onChange={e => set(k, e.target.value)} /></div>
+  return <>
+    <h2>{isNew ? 'New trade' : 'Trade'}</h2>
+    <div className="form">
+      <div><label>Date</label><input className="inp" type="date" value={t.date} onChange={e => set('date', e.target.value)} /></div>
+      <div><label>Entry time</label><input className="inp" type="time" value={t.time} onChange={e => set('time', e.target.value)} /></div>
+      <div><label>Instrument</label>{sel('instr', Object.entries(INSTRUMENTS).map(([v, o]) => ({ v, l: o.label })))}</div>
+      <div><label>Side</label><div className="seg"><button className={'l' + (t.side === 'Long' ? ' on' : '')} onClick={() => set('side', 'Long')}>Long</button><button className={'s' + (t.side === 'Short' ? ' on' : '')} onClick={() => set('side', 'Short')}>Short</button></div></div>
+      <div><label>Account</label>{accounts.length ? <select className="sel" value={t.accountId} onChange={e => setT(p => ({ ...p, accountId: e.target.value, account: accounts.find(a => a.id === e.target.value)?.name || '' }))}><option value="">—</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>
+      <div />
+      <div className="full"><label>Setup</label><SetupBuilder t={t} setT={setT} dims={dims} /></div>
+      <div className="full"><label>Entry arguments (tags)</label><TagPicker value={t.tags || []} onChange={v => set('tags', v)} known={known} /></div>
+      {num('entry', 'Entry')}{num('exit', 'Exit')}{num('stop', 'Stop')}{num('qty', 'Contracts')}
+      <div><label>Commissions & fees $</label><input className="inp" type="number" step="any" placeholder={comm?.[t.instr] ? `auto: ${(comm[t.instr] * (+t.qty || 1)).toFixed(2)}` : '0'} value={t.fees} onChange={e => set('fees', e.target.value)} /></div><div />
+      <div><label>Net P&L $ (after fees)</label><input className="inp" type="number" step="any" value={t.pnl} onChange={e => set('pnl', e.target.value)} /></div>
+      <div><label>R</label><input className="inp" type="number" step="any" value={t.r} onChange={e => set('r', e.target.value)} /></div>
+      <div className="full"><button className="btn sm" onClick={auto}>⚡ Auto-calc net P&L and R from entry / exit / stop / fees</button></div>
+      {num('mae', 'MAE $ (max adverse)')}{num('mfe', 'MFE $ (max favorable)')}{num('holdMin', 'Hold time, min')}
+      <div />
+      <div><label>Emotion</label>{sel('emotion', EMOTIONS)}</div>
+      <div><label>Mistake</label>{sel('mistake', MISTAKES)}</div>
+      <div className="full"><label>Execution quality</label><div className="stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= t.rating ? 'on' : ''} onClick={() => set('rating', n)}>★</button>)}</div></div>
+      <div className="full"><label>Notes / review</label><textarea className="inp" rows="4" value={t.note} onChange={e => set('note', e.target.value)} /></div>
+      <div className="full"><label>Screenshot</label><input type="file" accept="image/*" onChange={async e => { const f = e.target.files[0]; if (!f) return; const img = await resizeImage(f); setT(p => ({ ...p, img, imgPath: '' })) }} />
+        {t.img && <><img className="shot" src={t.img} /><button className="btn sm danger" style={{ marginTop: 6 }} onClick={() => setT(p => ({ ...p, img: '', imgPath: '' }))}>Remove</button></>}</div>
+    </div>
+    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 22 }}>
+      {!isNew && <button className="btn danger" onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>Delete</button>}
+      <button className="btn" onClick={onClose}>Cancel</button>
+      <button className="btn primary" onClick={() => onSave({ ...t, pnl: t.pnl === '' ? 0 : +t.pnl, fees: t.fees === '' ? '' : +t.fees })}>Save</button></div>
+  </>
+}
+
+export default function Trades({ trades, allTrades, setTrades, accounts, settings, focus, clearFocus }) {
+  const [view, setView] = useState('table')
+  const [q, setQ] = useState(''), [f, setF] = useState({ instr: '', account: '', side: '', res: '', tag: '' }), [sort, setSort] = useState({ k: 'date', d: -1 }), [edit, setEdit] = useState(null)
+  useEffect(() => { if (focus) { const t = trades.find(x => x.id === focus); if (t) setEdit({ t, isNew: false }); clearFocus?.() } }, [focus])
+  const known = useMemo(() => [...new Set(trades.flatMap(t => t.tags || []))], [trades])
+  const rows = useMemo(() => trades.filter(t =>
+    (!f.instr || t.instr === f.instr) && (!f.account || accName(accounts, t) === f.account) && (!f.side || t.side === f.side) && (!f.tag || (t.tags || []).includes(f.tag)) &&
+    (!f.res || (f.res === 'win' ? t.pnl > 0 : t.pnl < 0)) && (!q || (setupCode(t) + ' ' + JSON.stringify({ ...t, img: '' })).toLowerCase().includes(q.toLowerCase())))
+    .sort((a, b) => { const x = a[sort.k], y = b[sort.k]; const n = typeof x === 'number'; return (n ? x - y : String(x).localeCompare(String(y))) * sort.d || (a.time || '').localeCompare(b.time || '') * sort.d }), [trades, q, f, sort])
+  const save = t => { setTrades(allTrades.some(x => x.id === t.id) ? allTrades.map(x => x.id === t.id ? t : x) : [...allTrades, t]); setEdit(null) }
+  useEffect(() => { const h = e => e.key === 'Escape' && setEdit(null); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [])
+  const open = t => setEdit({ t, isNew: false })
+  const th = (k, l) => <th onClick={() => setSort(s => ({ k, d: s.k === k ? -s.d : -1 }))}>{l}{sort.k === k ? (sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>
+  const uniq = k => [...new Set(trades.map(t => k === 'account' ? accName(accounts, t) : t[k]).filter(Boolean))]
+  const F = (k, l, opts) => <select className="sel" value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })}><option value="">{l}</option>{opts.map(o => <option key={o.v ?? o} value={o.v ?? o}>{o.l ?? o}</option>)}</select>
+  return (
+    <div>
+      <div className="toolbar">
+        <div className="seg" style={{ width: 'auto' }}>{[['table', 'Table'], ['gallery', 'Gallery'], ['cal', 'Calendar']].map(([k, l]) => <button key={k} className={view === k ? 'on l' : ''} style={{ padding: '6px 14px', background: view === k ? 'rgba(255,255,255,.16)' : undefined, color: view === k ? '#fff' : undefined, fontWeight: view === k ? 700 : 400 }} onClick={() => setView(k)}>{l}</button>)}</div>
+        <input className="inp" placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} />
+        {F('instr', 'Instrument', uniq('instr'))}{F('account', 'Account', uniq('account'))}{F('side', 'Side', ['Long', 'Short'])}{F('res', 'Result', [{ v: 'win', l: 'Win' }, { v: 'loss', l: 'Loss' }])}{F('tag', 'Argument', known)}
+        <div style={{ flex: 1 }} /><span style={{ color: '#838994' }}>{rows.length} trades</span>
+        <button className="btn primary" onClick={() => setEdit({ t: blank(accounts), isNew: true })}>+ Trade</button></div>
+
+      {view === 'table' && <div className="card" style={{ padding: 4, overflowX: 'auto' }}>
+        {rows.length ? <table><thead><tr>{th('date', 'Date')}{th('instr', 'Instr.')}{th('side', 'Side')}{th('account', 'Account')}{th('sT', 'Setup')}{th('qty', 'Qty')}{th('pnl', 'P&L')}{th('r', 'R')}<th>Arguments</th>{th('rating', '★')}<th></th></tr></thead>
+          <tbody><AnimatePresence initial={false}>{rows.map(t =>
+            <motion.tr key={t.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => open(t)}>
+              <td>{t.date} <span style={{ color: '#838994' }}>{t.time}</span></td><td>{t.instr}</td><td><span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></td>
+              <td>{accName(accounts, t)}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
+              <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(t.tags || []).map(g => <span key={g} className="tag" style={{ marginRight: 4 }}>{g}</span>)}</td>
+              <td style={{ color: '#d4d4d8' }}>{'★'.repeat(t.rating || 0)}</td><td>{t.img ? '🖼' : ''}</td></motion.tr>)}</AnimatePresence></tbody></table>
+          : <div className="empty">No matching trades</div>}
+      </div>}
+
+      {view === 'gallery' && (rows.length ? <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(250px,1fr))', gap: 14 }}>
+        {rows.map((t, i) => <motion.div key={t.id} layout initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 12) * .03 }} whileHover={{ y: -4 }} className="card" style={{ padding: 0, overflow: 'hidden', cursor: 'pointer' }} onClick={() => open(t)}>
+          <div style={{ height: 150, background: t.img ? `url(${t.img}) center/cover` : `linear-gradient(135deg, ${+t.pnl >= 0 ? 'rgba(63,207,142,.10)' : 'rgba(242,85,90,.10)'}, rgba(255,255,255,.015))`, display: 'grid', placeItems: 'center', position: 'relative' }}>
+            {!t.img && <span style={{ fontSize: 30, fontWeight: 700, opacity: .35 }}>{t.instr}</span>}
+            <b className={tone(+t.pnl)} style={{ position: 'absolute', right: 10, top: 10, background: 'rgba(0,0,0,.7)', padding: '3px 10px', borderRadius: 999 }}>{money(+t.pnl)}</b></div>
+          <div style={{ padding: 14 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>{t.instr} <span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></b><span style={{ color: '#838994', fontSize: 12 }}>{t.date}</span></div>
+            <div style={{ color: '#838994', fontSize: 12, margin: '2px 0 8px' }}>{setupCode(t)} · {accName(accounts, t)}{t.r !== '' ? ` · ${(+t.r).toFixed(2)}R` : ''}</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>{(t.tags || []).slice(0, 4).map(g => <span key={g} className="tag">{g}</span>)}</div>
+          </div></motion.div>)}</div> : <div className="card empty">No matching trades</div>)}
+
+      {view === 'cal' && <Calendar trades={rows} onOpen={id => open(trades.find(x => x.id === id))} />}
+
+      <AnimatePresence>{edit && <>
+        <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setEdit(null)} />
+        <motion.div className="drawer" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 300 }}>
+          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
+        </motion.div></>}</AnimatePresence>
+    </div>)
+}
