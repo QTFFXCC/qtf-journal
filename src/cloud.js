@@ -12,7 +12,7 @@ export const hashOf = x => JSON.stringify(strip(x))
 
 // meta: { trades: { id: { h, u } }, accounts: {...}, settingsH, lastSync }
 const META = 'qtf-sync-meta'
-export const loadMeta = async uid => (await idbGet(META + ':' + uid)) || { trades: {}, accounts: {}, settingsH: '', lastSync: 0 }
+export const loadMeta = async uid => (await idbGet(META + ':' + uid)) || { trades: {}, accounts: {}, days: {}, settingsH: '', lastSync: 0 }
 export const saveMeta = (uid, m) => idbSet(META + ':' + uid, m)
 
 async function uploadImg(uid, t) {
@@ -81,33 +81,43 @@ export function diffCollection(local, metaMap, now = Date.now()) {
   return { toPush, meta: nextMeta }
 }
 
-export async function fullSync(uid, trades, accounts, settings) {
+export const COLLECTIONS = ['trades', 'accounts', 'days']
+
+// cols: { trades: [...], accounts: [...], days: [...] }
+export async function fullSync(uid, cols, settings) {
   const meta = await loadMeta(uid)
-  const [rt, ra, rs] = await Promise.all([pullAll('trades'), pullAll('accounts'), sb.from('settings').select('data,updated_at').maybeSingle()])
+  const remote = await Promise.all(COLLECTIONS.map(pullAll))
+  const rs = await sb.from('settings').select('data,updated_at').maybeSingle()
   if (rs.error) throw rs.error
-  const T = mergeCollection(trades, rt, meta.trades), A = mergeCollection(accounts, ra, meta.accounts)
-  await upsert('trades', T.toPush.map(r => ({ ...r, user_id: uid, updated_at: new Date().toISOString() })))
-  await upsert('accounts', A.toPush.map(r => ({ ...r, user_id: uid, updated_at: new Date().toISOString() })))
+  const out = {}, nextMeta = { settingsH: '', lastSync: Date.now() }
+  const stamp = new Date().toISOString()
+  for (let i = 0; i < COLLECTIONS.length; i++) {
+    const c = COLLECTIONS[i], M = mergeCollection(cols[c] || [], remote[i], meta[c] || {})
+    await upsert(c, M.toPush.map(r => ({ ...r, user_id: uid, updated_at: stamp })))
+    out[c] = M.list; nextMeta[c] = M.meta
+  }
   let s = settings
   const sh = JSON.stringify(settings)
   if (rs.data && (meta.settingsH === sh || !meta.settingsH)) s = { ...settings, ...rs.data.data }          // cloud settings win unless edited locally
-  else { const { error } = await sb.from('settings').upsert({ user_id: uid, data: settings, updated_at: new Date().toISOString() }); if (error) throw error }
-  const next = { trades: T.meta, accounts: A.meta, settingsH: JSON.stringify(s), lastSync: Date.now() }
-  await saveMeta(uid, next)
-  return { trades: T.list, accounts: A.list, settings: s, pushed: T.toPush.length + A.toPush.length }
+  else { const { error } = await sb.from('settings').upsert({ user_id: uid, data: settings, updated_at: stamp }); if (error) throw error }
+  nextMeta.settingsH = JSON.stringify(s)
+  await saveMeta(uid, nextMeta)
+  return { ...out, settings: s }
 }
 
-export async function pushChanges(uid, trades, accounts, settings) {
+export async function pushChanges(uid, cols, settings) {
   const meta = await loadMeta(uid)
-  const T = diffCollection(trades, meta.trades), A = diffCollection(accounts, meta.accounts)
-  const stamp = new Date().toISOString()
-  if (T.toPush.length) await upsert('trades', T.toPush.map(r => ({ ...r, user_id: uid, updated_at: stamp })))
-  if (A.toPush.length) await upsert('accounts', A.toPush.map(r => ({ ...r, user_id: uid, updated_at: stamp })))
-  // remove images of deleted trades
-  const gone = T.toPush.filter(r => r.deleted).map(r => meta.trades[r.id]).length ? T.toPush.filter(r => r.deleted).map(r => `${uid}/${r.id}.jpg`) : []
-  if (gone.length) sb.storage.from(BUCKET).remove(gone).catch(() => {})
+  const stamp = new Date().toISOString(), nextMeta = { lastSync: Date.now() }
+  let n = 0
+  for (const c of COLLECTIONS) {
+    const D = diffCollection(cols[c] || [], meta[c] || {})
+    if (D.toPush.length) await upsert(c, D.toPush.map(r => ({ ...r, user_id: uid, updated_at: stamp })))
+    if (c === 'trades') { const gone = D.toPush.filter(r => r.deleted).map(r => `${uid}/${r.id}.jpg`); if (gone.length) sb.storage.from(BUCKET).remove(gone).catch(() => {}) }
+    nextMeta[c] = D.meta; n += D.toPush.length
+  }
   const sh = JSON.stringify(settings)
   if (sh !== meta.settingsH) { const { error } = await sb.from('settings').upsert({ user_id: uid, data: settings, updated_at: stamp }); if (error) throw error }
-  await saveMeta(uid, { trades: T.meta, accounts: A.meta, settingsH: sh, lastSync: Date.now() })
-  return T.toPush.length + A.toPush.length
+  nextMeta.settingsH = sh
+  await saveMeta(uid, nextMeta)
+  return n
 }

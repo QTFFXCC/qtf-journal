@@ -30,8 +30,15 @@ export function demoData() {
         entry, exit, stop, qty, pnl, r, rating: 1 + Math.floor(rnd() * 5),
         tags: [...new Set(['HTF bias','Liquidity sweep','Range edge','VWAP','Volume','Session open'].filter(() => rnd() < (win ? .45 : .3)))], holdMin: Math.round(3 + rnd() * 55),
         mae: +(win ? Math.abs(stopPts) * pv * qty * rnd() * .7 : Math.abs(pnl) * (1 + rnd() * .03)).toFixed(2), mfe: +(win ? pnl * (1 + rnd() * .7) : Math.abs(pnl) * rnd() * .8).toFixed(2),
-        emotion: ['Calm', 'Confident', 'FOMO', 'Fear'][Math.floor(rnd() * 4)], mistake: win ? 'None' : ['None', 'Early entry', 'Moved stop'][Math.floor(rnd() * 3)], note: '', img: '' })
+        emotion: ['Calm', 'Confident', 'FOMO', 'Fear'][Math.floor(rnd() * 4)], mistake: win ? 'None' : ['None', 'Early entry', 'Moved stop'][Math.floor(rnd() * 3)], onPlan: rnd() < (win ? .9 : .65) ? 'yes' : 'no', note: '', img: '' })
     }
   }
-  return { trades, accounts }
+  // journal entries for most trading days
+  const days = [...new Set(trades.map(t => t.date))].filter(() => rnd() < .8).map(date => {
+    const dayPnl = trades.filter(t => t.date === date).reduce((a, t) => a + t.pnl, 0)
+    const good = dayPnl > 0 ? .9 : .6
+    return { id: date, date, plan: rnd() < .7 ? 'NQ: fade range edges after 9:45, max 3 trades' : '', bias: ['Long', 'Short', 'Neutral'][Math.floor(rnd() * 3)], mood: 2 + Math.floor(rnd() * 4), focus: 2 + Math.floor(rnd() * 4),
+      rules: Object.fromEntries(['r1', 'r2', 'r3', 'r4', 'r5', 'r6'].map(r => [r, rnd() < good])), review: '', lessons: '' }
+  })
+  return { trades, accounts, days }
 }

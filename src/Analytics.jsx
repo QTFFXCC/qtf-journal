@@ -2,7 +2,7 @@ import { motion } from 'framer-motion'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
 import { Tile, Tip, fadeUp } from './ui'
 import { C } from './theme'
-import { advanced, groupSum, hourIn, money, plain, tagStats, tone } from './utils'
+import { advanced, groupSum, hourIn, money, plain, stats, tagStats, tone } from './utils'
 
 const axis = { stroke: C.axis, fontSize: 10, tickLine: false, axisLine: false }
 const f2 = v => v.toFixed(2)
@@ -48,6 +48,14 @@ export default function Analytics({ trades, accounts = [], settings }) {
     <div>
       <div className="grid g4">{items.map(([l, v, fm, c, sub], i) => <Tile key={l} i={i} label={l} value={v} fmt={fm} color={c} sub={sub} />)}</div>
       <div className="grid g4 mt">{ex2.map(([l, v, fm, c, sub], i) => <Tile key={l} i={i + 8} label={l} value={v} fmt={fm} color={c} sub={a.withEx.length ? sub : 'fill in MAE/MFE on trades'} />)}</div>
+      {(() => { const on = trades.filter(t => t.onPlan === 'yes'), off = trades.filter(t => t.onPlan === 'no'); if (!on.length && !off.length) return null
+        const so = stats(on), sf = stats(off)
+        return <div className="grid g4 mt">
+          <Tile i={12} label="Trades by plan" value={on.length / (on.length + off.length) * 100} fmt={v => v.toFixed(0) + '%'} color={on.length >= off.length * 4 ? 'pos' : 'neg'} sub={`${on.length} by plan · ${off.length} off plan`} />
+          <Tile i={13} label="Expectancy — by plan" value={so.expectancy} fmt={v => money(v)} color={so.expectancy >= 0 ? 'pos' : 'neg'} sub={`${so.winrate.toFixed(0)}% win · PF ${isFinite(so.pf) ? so.pf.toFixed(2) : '∞'}`} />
+          <Tile i={14} label="Expectancy — off plan" value={sf.expectancy} fmt={v => money(v)} color={sf.expectancy >= 0 ? 'pos' : 'neg'} sub={`${sf.winrate.toFixed(0)}% win · PF ${isFinite(sf.pf) ? sf.pf.toFixed(2) : '∞'}`} />
+          <Tile i={15} label="Net P&L of off-plan trades" value={sf.total} fmt={v => money(v)} color={sf.total >= 0 ? 'pos' : 'neg'} sub="what deviating from the plan cost or made" />
+        </div> })()}
       <div className="grid g2 mt">
         <motion.div className="card" {...fadeUp(12)}><h3>Drawdown (underwater)</h3>
           <ResponsiveContainer width="100%" height={220}><AreaChart data={a.under}><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="i" {...axis} /><YAxis {...axis} width={55} tickFormatter={v => plain(v)} /><Tooltip content={<Tip />} />

@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import Calendar from './Calendar'
 import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS } from './config'
 import { hasSetup, parseSetupCode, setupCode } from './setup'
+import { tradeRisk, tradeWarnings } from './risk'
 import { accName, calcPnl, calcR, money, resizeImage, tone, todayStr, uid } from './utils'
 
 const blank = accounts => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', accountId: accounts[0]?.id || '', account: accounts[0]?.name || '', setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
@@ -41,7 +42,7 @@ function SetupBuilder({ t, setT, dims }) {
   </div>
 }
 
-function Form({ init, accounts, known, comm, dims, onSave, onDelete, onClose, isNew }) {
+function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, onDelete, onClose, isNew }) {
   const [t, setT] = useState({ tags: [], mae: '', mfe: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
   const set = (k, v) => setT(p => ({ ...p, [k]: v }))
   const auto = () => {
@@ -69,6 +70,9 @@ function Form({ init, accounts, known, comm, dims, onSave, onDelete, onClose, is
       <div className="full"><button className="btn sm" onClick={auto}>⚡ Auto-calc net P&L and R from entry / exit / stop / fees</button></div>
       {num('mae', 'MAE $ (max adverse)')}{num('mfe', 'MFE $ (max favorable)')}{num('holdMin', 'Hold time, min')}
       <div />
+      <div className="full"><label>Taken by plan?</label><div className="seg" style={{ maxWidth: 320 }}>
+        <button className={'l' + (t.onPlan === 'yes' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'yes' ? '' : 'yes')}>By plan</button>
+        <button className={'s' + (t.onPlan === 'no' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'no' ? '' : 'no')}>Off plan</button></div></div>
       <div><label>Emotion</label>{sel('emotion', EMOTIONS)}</div>
       <div><label>Mistake</label>{sel('mistake', MISTAKES)}</div>
       <div className="full"><label>Execution quality</label><div className="stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= t.rating ? 'on' : ''} onClick={() => set('rating', n)}>★</button>)}</div></div>
@@ -76,6 +80,9 @@ function Form({ init, accounts, known, comm, dims, onSave, onDelete, onClose, is
       <div className="full"><label>Screenshot</label><input type="file" accept="image/*" onChange={async e => { const f = e.target.files[0]; if (!f) return; const img = await resizeImage(f); setT(p => ({ ...p, img, imgPath: '' })) }} />
         {t.img && <><img className="shot" src={t.img} /><button className="btn sm danger" style={{ marginTop: 6 }} onClick={() => setT(p => ({ ...p, img: '', imgPath: '' }))}>Remove</button></>}</div>
     </div>
+    {(() => { const w = tradeWarnings(t, allTrades || [], settings, isNew); const risk = tradeRisk(t)
+      return <>{risk > 0 && <div className="note" style={{ marginTop: 14 }}>Risk on this trade: ${risk.toFixed(0)}</div>}
+        {w.map((x, i) => <div key={i} className="warnbox" style={{ marginTop: 8, borderColor: 'rgba(248,113,113,.4)', color: '#fecaca' }}>{x}</div>)}</> })()}
     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 22 }}>
       {!isNew && <button className="btn danger" onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>Delete</button>}
       <button className="btn" onClick={onClose}>Cancel</button>
@@ -112,7 +119,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
           <tbody><AnimatePresence initial={false}>{rows.map(t =>
             <motion.tr key={t.id} layout initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} onClick={() => open(t)}>
               <td>{t.date} <span style={{ color: '#838994' }}>{t.time}</span></td><td>{t.instr}</td><td><span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></td>
-              <td>{accName(accounts, t)}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
+              <td>{accName(accounts, t)}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}{t.onPlan === 'no' && <span className="tag" style={{ marginLeft: 6, color: '#f87171' }}>off-plan</span>}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
               <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(t.tags || []).map(g => <span key={g} className="tag" style={{ marginRight: 4 }}>{g}</span>)}</td>
               <td style={{ color: '#d4d4d8' }}>{'★'.repeat(t.rating || 0)}</td><td>{t.img ? '🖼' : ''}</td></motion.tr>)}</AnimatePresence></tbody></table>
           : <div className="empty">No matching trades</div>}
@@ -134,7 +141,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
       <AnimatePresence>{edit && <>
         <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setEdit(null)} />
         <motion.div className="drawer" initial={{ x: '100%' }} animate={{ x: 0 }} exit={{ x: '100%' }} transition={{ type: 'spring', damping: 30, stiffness: 300 }}>
-          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
+          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} settings={settings} allTrades={allTrades} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
         </motion.div></>}</AnimatePresence>
     </div>)
 }

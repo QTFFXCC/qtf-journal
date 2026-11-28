@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadImg, fullSync, pushChanges, sb, uploadPendingImages } from './cloud'
 
-export function useCloud({ trades, setTrades, accounts, setAccounts, settings, setSettings, ready }) {
+export function useCloud({ trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, ready }) {
   const [session, setSession] = useState(null)
   const [status, setStatus] = useState({ state: 'local' })   // local | syncing | synced | error | offline
-  const refs = useRef({}); refs.current = { trades, accounts, settings }
+  const refs = useRef({}); refs.current = { trades, accounts, days, settings }
   const busy = useRef(false), again = useRef(false), synced = useRef(false)
   const uid = session?.user?.id
 
@@ -24,16 +24,16 @@ export function useCloud({ trades, setTrades, accounts, setAccounts, settings, s
     if (busy.current) { again.current = true; return }
     busy.current = true; setStatus(s => ({ ...s, state: 'syncing' }))
     try {
-      let { trades, accounts, settings } = refs.current
+      let { trades, accounts, days, settings } = refs.current
       const up = await uploadPendingImages(uid, trades)
       if (up) { const paths = new Map(up.filter(t => t.imgPath).map(t => [t.id, t])); trades = up
         setTrades(cur => cur.map(t => { const u = paths.get(t.id); return u && !t.imgPath && t.img === u.img ? { ...t, imgPath: u.imgPath } : t })) }
       if (full || !synced.current) {
-        const r = await fullSync(uid, trades, accounts, settings)
-        setTrades(r.trades); setAccounts(r.accounts)
+        const r = await fullSync(uid, { trades, accounts, days }, settings)
+        setTrades(r.trades); setAccounts(r.accounts); setDays(r.days)
         if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings)
         synced.current = true; fetchImages(r.trades)
-      } else await pushChanges(uid, trades, accounts, settings)
+      } else await pushChanges(uid, { trades, accounts, days }, settings)
       setStatus({ state: 'synced', at: Date.now() })
     } catch (e) { setStatus({ state: navigator.onLine ? 'error' : 'offline', msg: /fetch|network/i.test(e.message || '') ? "can't reach the server" : (e.message || String(e)) }) }
     busy.current = false
@@ -41,7 +41,7 @@ export function useCloud({ trades, setTrades, accounts, setAccounts, settings, s
   }
 
   useEffect(() => { synced.current = false; if (uid && ready) run(true); if (!uid) setStatus({ state: 'local' }) }, [uid, ready])
-  useEffect(() => { if (!uid || !synced.current) return; const t = setTimeout(() => run(false), 1500); return () => clearTimeout(t) }, [trades, accounts, settings])
+  useEffect(() => { if (!uid || !synced.current) return; const t = setTimeout(() => run(false), 1500); return () => clearTimeout(t) }, [trades, accounts, days, settings])
   useEffect(() => { const on = () => uid && run(false); window.addEventListener('online', on); return () => window.removeEventListener('online', on) }, [uid])
 
   const auth = {

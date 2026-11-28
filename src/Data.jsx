@@ -2,9 +2,10 @@ import { useRef, useState } from 'react'
 import { INSTRUMENTS } from './config'
 import { demoData } from './demo'
 import { DEFAULT_DIMS, DIM_LABEL } from './setup'
+import { DEFAULT_RISK, DEFAULT_RULES } from './risk'
 import { accName, downloadFile, parseCSV, todayStr, uid } from './utils'
 
-const COLS = ['date', 'time', 'instr', 'side', 'account', 'sT', 'sM', 'sI', 'sTarget', 'sRR', 'entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'mae', 'mfe', 'holdMin', 'tags', 'rating', 'emotion', 'mistake', 'note']
+const COLS = ['date', 'time', 'instr', 'side', 'account', 'onPlan', 'sT', 'sM', 'sI', 'sTarget', 'sRR', 'entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'mae', 'mfe', 'holdMin', 'tags', 'rating', 'emotion', 'mistake', 'note']
 const NUM = ['entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'mae', 'mfe', 'holdMin', 'rating']
 const TZS = ['America/New_York', 'Asia/Tashkent', 'Asia/Kuala_Lumpur', 'Europe/Moscow', 'Europe/London', 'America/New_York', 'America/Chicago', 'UTC']
 
@@ -30,9 +31,9 @@ function CloudCard({ cloud }) {
     <div className="note" style={{ marginTop: 8 }}>On first sign-in, trades already in this browser are uploaded and merged with the cloud.</div></div>
 }
 
-export default function Data({ trades, setTrades, accounts, setAccounts, settings, setSettings, cloud }) {
+export default function Data({ trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud }) {
   const ref = useRef(), [pending, setPending] = useState(null), [err, setErr] = useState('')
-  const backup = () => downloadFile(`journal-backup-${todayStr()}.json`, JSON.stringify({ version: 2, trades, accounts }), 'application/json')
+  const backup = () => downloadFile(`journal-backup-${todayStr()}.json`, JSON.stringify({ version: 3, trades, accounts, days }), 'application/json')
   const exportCSV = () => { const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`
     downloadFile(`journal-${todayStr()}.csv`, COLS.join(',') + '\n' + trades.map(t => COLS.map(c => q(c === 'tags' || c === 'sI' ? (t[c] || []).join(';') : c === 'account' ? accName(accounts, t) : t[c])).join(',')).join('\n'), 'text/csv') }
 
@@ -45,7 +46,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, setting
         const ts = Array.isArray(d) ? d : d.trades, as = Array.isArray(d.accounts) ? d.accounts : []
         if (!Array.isArray(ts)) throw new Error('No "trades" array found in this file')
         const good = ts.filter(validTrade)
-        setPending({ kind: 'json', name: f.name, trades: good.map(t => ({ ...t, id: t.id || uid() })), accounts: as, bad: ts.length - good.length })
+        setPending({ kind: 'json', name: f.name, trades: good.map(t => ({ ...t, id: t.id || uid() })), accounts: as, days: Array.isArray(d.days) ? d.days : [], bad: ts.length - good.length })
       } else {
         const rows = parseCSV(txt), head = (rows.shift() || []).map(h => h.trim())
         if (!head.includes('date') || !head.includes('pnl')) throw new Error('CSV needs at least "date" and "pnl" columns (export one from here to see the format)')
@@ -60,9 +61,10 @@ export default function Data({ trades, setTrades, accounts, setAccounts, setting
   }
   const apply = mode => {
     const p = pending
-    if (mode === 'replace') { if (!confirm(`Replace ALL ${trades.length} current trades with ${p.trades.length} from the file? A backup of the current data will download first.`)) return; backup(); setTrades(p.trades); if (p.accounts.length) setAccounts(p.accounts) }
+    if (mode === 'replace') { if (!confirm(`Replace ALL ${trades.length} current trades with ${p.trades.length} from the file? A backup of the current data will download first.`)) return; backup(); setTrades(p.trades); if (p.accounts.length) setAccounts(p.accounts); if (p.days?.length) setDays(p.days) }
     else { const ids = new Set(trades.map(t => t.id)); setTrades([...trades, ...p.trades.filter(t => !ids.has(t.id))])
-      const aids = new Set(accounts.map(a => a.id)); if (p.accounts.length) setAccounts([...accounts, ...p.accounts.filter(a => !aids.has(a.id))]) }
+      const aids = new Set(accounts.map(a => a.id)); if (p.accounts.length) setAccounts([...accounts, ...p.accounts.filter(a => !aids.has(a.id))])
+      const dids = new Set(days.map(d => d.id)); if (p.days?.length) setDays([...days, ...p.days.filter(d => !dids.has(d.id))]) }
     setPending(null)
   }
   const S = (k, v) => setSettings({ ...settings, [k]: v })
@@ -96,6 +98,20 @@ export default function Data({ trades, setTrades, accounts, setAccounts, setting
             <div className="seg">{[[false, 'Glass'], [true, 'Solid (faster)']].map(([v, l]) => <button key={l} style={{ background: settings.noBlur === v ? 'rgba(255,255,255,.14)' : undefined, color: settings.noBlur === v ? '#fff' : undefined }} onClick={() => S('noBlur', v)}>{l}</button>)}</div></div>
         </div></div>
 
+      <div className="card"><h3>Risk rules — live alerts</h3>
+        <p className="note">Shown as a bar on Dashboard, Trades and Journal, and as warnings when you log a trade. 0 = off.</p>
+        <div className="form">
+          {[['maxRisk', 'Max risk per trade $'], ['dailyLoss', 'Daily loss limit $'], ['maxTrades', 'Max trades per day'], ['maxLossStreak', 'Stop after N losses in a row'], ['liqWarn', 'Warn when room to liquidation ≤ %']].map(([k, l]) =>
+            <div key={k}><label>{l}</label><input className="inp" type="number" min="0" value={(settings.risk || DEFAULT_RISK)[k]} onChange={e => S('risk', { ...DEFAULT_RISK, ...settings.risk, [k]: Math.max(0, +e.target.value || 0) })} /></div>)}
+        </div></div>
+
+      <div className="card"><h3>My rules — daily checklist</h3>
+        <p className="note">Ticked in the Journal each day; analytics shows how P&L differs on days you kept every rule.</p>
+        {(settings.rules?.length ? settings.rules : DEFAULT_RULES).map((r, i, list) => <div key={r.id} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+          <input className="inp" value={r.text} onChange={e => S('rules', list.map(x => x.id === r.id ? { ...x, text: e.target.value } : x))} />
+          <button className="btn sm" title="Remove" onClick={() => S('rules', list.filter(x => x.id !== r.id))}>×</button></div>)}
+        <button className="btn sm" onClick={() => { const list = settings.rules?.length ? settings.rules : DEFAULT_RULES; S('rules', [...list, { id: 'r' + Date.now().toString(36), text: '' }]) }}>+ Add rule</button></div>
+
       <div className="card" style={{ gridColumn: '1 / -1' }}><h3>Setup building blocks</h3>
         <p className="note">Codes used in the Setup builder and Setups analytics. Add a short name so you remember what T2 or I3 means.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(230px,1fr))', gap: 18 }}>
@@ -111,8 +127,8 @@ export default function Data({ trades, setTrades, accounts, setAccounts, setting
         <div className="note" style={{ marginTop: 10 }}>Renaming a code here doesn't change trades already logged with the old code.</div></div>
 
       <div className="card"><h3>Demo data</h3><p className="note">Load sample trades and accounts to explore.</p>
-        <button className="btn" onClick={() => { if (!trades.length || confirm('Replace current data with demo? A backup downloads first.')) { if (trades.length) backup(); const d = demoData(); setTrades(d.trades); setAccounts(d.accounts) } }}>Load demo</button></div>
-      <div className="card"><h3>Danger zone</h3><p className="note">Delete all trades and accounts.</p>
-        <button className="btn danger" onClick={() => confirm('Delete EVERYTHING? A backup downloads first.') && (backup(), setTrades([]), setAccounts([]))}>Wipe journal</button></div>
+        <button className="btn" onClick={() => { if (!trades.length || confirm('Replace current data with demo? A backup downloads first.')) { if (trades.length) backup(); const d = demoData(); setTrades(d.trades); setAccounts(d.accounts); setDays(d.days) } }}>Load demo</button></div>
+      <div className="card"><h3>Danger zone</h3><p className="note">Delete all trades, accounts and journal days.</p>
+        <button className="btn danger" onClick={() => confirm('Delete EVERYTHING? A backup downloads first.') && (backup(), setTrades([]), setAccounts([]), setDays([]))}>Wipe journal</button></div>
     </div>)
 }
