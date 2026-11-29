@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', 'Data & settings': 'Settings' }
+const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', 'Data & settings': 'Settings' }
 // desktop shows full labels, the phone's bottom bar short ones
 const nav = async (page, label) => {
   const full = page.locator('aside button', { has: page.locator('em.full', { hasText: new RegExp(`^${label.replace(/[&]/g, '\\$&')}$`) }) })
@@ -22,7 +22,7 @@ test.afterEach(async ({}, info) => { expect(info.errors, 'no runtime errors').to
 test('every tab opens with demo data', async ({ page }) => {
   await nav(page, 'Data & settings')
   await page.getByRole('button', { name: 'Load demo' }).click()
-  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Setups', 'Analytics', 'Simulator', 'Accounts']) {
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Setups', 'Analytics', 'Simulator', 'Accounts', 'Achievements']) {
     await nav(page, tab)
     await expect(page.locator('h1')).toHaveText(tab)
   }
@@ -86,4 +86,45 @@ test('screenshot can be pasted from the clipboard', async ({ page }) => {
   })
   await expect(page.locator('.drawer img.shot')).toBeVisible()
   await expect(page.locator('.drawer img.shot')).toHaveAttribute('src', /^data:image\/jpeg/)
+})
+
+test('account lifecycle: purchase, payout, blown -> history, ledger and stats', async ({ page }) => {
+  await nav(page, 'Accounts')
+  await page.getByRole('button', { name: '+ Account' }).click()
+  const d = page.locator('.drawer')
+  await d.locator('label:text-is("Name") + input').fill('TS 50K #1')
+  await d.locator('label:text-is("Purchase cost $") + input').fill('49')
+  await d.getByRole('button', { name: '✓ Mark passed' }).click()
+  await d.locator('.evadd input[placeholder="Amount $"]').fill('1200')
+  await d.locator('.evadd').getByRole('button', { name: 'Add' }).click()
+  await d.getByRole('button', { name: '✕ Mark blown' }).click()
+  await d.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('.kpis .tile', { hasText: 'Net' }).locator('b')).toHaveText('+$1,151')
+  await page.getByRole('button', { name: /History · 1/ }).click()
+  await expect(page.locator('table').last()).toContainText('TS 50K #1')
+  await expect(page.locator('table').last()).toContainText('Blown')
+  await page.getByRole('button', { name: /Payouts & purchases · 2/ }).click()
+  await expect(page.locator('table').last()).toContainText('Purchase')
+  await expect(page.locator('table').last()).toContainText('+$1,200')
+})
+
+test('achievements: paste certificates and see all-time payouts', async ({ page }) => {
+  await nav(page, 'Achievements')
+  await expect(page.getByText('Drop your payout certificates here')).toBeVisible()
+  const paste = () => page.evaluate(async () => {
+    const c = document.createElement('canvas'); c.width = 400; c.height = 280
+    const x = c.getContext('2d'); x.fillStyle = '#222'; x.fillRect(0, 0, 400, 280); x.fillStyle = '#4ade80'; x.font = '40px sans-serif'; x.fillText('$1,500', 120, 150)
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'))
+    const dt = new DataTransfer(); dt.items.add(new File([blob], 'cert.png', { type: 'image/png' }))
+    window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }))
+  })
+  await paste()
+  const d = page.locator('.drawer')
+  await expect(d.locator('img.cert-full')).toBeVisible()
+  await d.locator('label:text-is("Amount received $") + input').fill('1500')
+  await d.locator('label:text-is("Firm") + input').fill('TopStep')
+  await d.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('.payhero .big')).toHaveText('$1,500')
+  await expect(page.locator('.cert')).toHaveCount(1)
+  await expect(page.locator('.ach.on', { hasText: 'First payout' })).toBeVisible()
 })

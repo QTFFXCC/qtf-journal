@@ -12,7 +12,7 @@ export const hashOf = x => JSON.stringify(strip(x))
 
 // meta: { trades: { id: { h, u } }, accounts: {...}, settingsH, lastSync }
 const META = 'qtf-sync-meta'
-export const loadMeta = async uid => (await idbGet(META + ':' + uid)) || { trades: {}, accounts: {}, days: {}, settingsH: '', lastSync: 0 }
+export const loadMeta = async uid => (await idbGet(META + ':' + uid)) || { trades: {}, accounts: {}, days: {}, certs: {}, settingsH: '', lastSync: 0 }
 export const saveMeta = (uid, m) => idbSet(META + ':' + uid, m)
 
 async function uploadImg(uid, t) {
@@ -81,7 +81,7 @@ export function diffCollection(local, metaMap, now = Date.now()) {
   return { toPush, meta: nextMeta }
 }
 
-export const COLLECTIONS = ['trades', 'accounts', 'days']
+export const COLLECTIONS = ['trades', 'accounts', 'days', 'certs']
 
 // cols: { trades: [...], accounts: [...], days: [...] }
 export async function fullSync(uid, cols, settings) {
@@ -112,7 +112,7 @@ export async function pushChanges(uid, cols, settings) {
   for (const c of COLLECTIONS) {
     const D = diffCollection(cols[c] || [], meta[c] || {})
     if (D.toPush.length) await upsert(c, D.toPush.map(r => ({ ...r, user_id: uid, updated_at: stamp })))
-    if (c === 'trades') { const gone = D.toPush.filter(r => r.deleted).map(r => `${uid}/${r.id}.jpg`); if (gone.length) sb.storage.from(BUCKET).remove(gone).catch(() => {}) }
+    if (c === 'trades' || c === 'certs') { const gone = D.toPush.filter(r => r.deleted).map(r => `${uid}/${r.id}.jpg`); if (gone.length) sb.storage.from(BUCKET).remove(gone).catch(() => {}) }
     nextMeta[c] = D.meta; n += D.toPush.length
   }
   const sh = JSON.stringify(settings)

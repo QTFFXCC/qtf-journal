@@ -15,6 +15,7 @@ const Setups = lazy(() => import('./Setups'))
 const Simulator = lazy(() => import('./Simulator'))
 const Accounts = lazy(() => import('./Accounts'))
 const Data = lazy(() => import('./Data'))
+const Achievements = lazy(() => import('./Achievements'))
 const Journal = lazy(() => import('./Journal'))
 
 const I = {
@@ -25,11 +26,12 @@ const I = {
   setups: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6',
   sim: 'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2',
   acc: 'M3 7h18v12H3zM3 11h18M7 15h4',
+  ach: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',
   data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
 }
 const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['trades', 'Trades', 'Log, review and browse every trade', true], ['journal', 'Journal', 'Daily plan, rules checklist and review', true], ['setups', 'Setups', 'Which combinations of theory, model, tools, target, RR and time work best', true], ['an', 'Analytics', 'Risk-adjusted metrics, MAE/MFE and arguments', true],
-  ['sim', 'Simulator', 'Monte Carlo for prop challenges and budget', true], ['acc', 'Accounts', 'Prop accounts, balance and liquidation threshold', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false]]
-const SHORT = { dash: 'Home', trades: 'Trades', journal: 'Journal', setups: 'Setups', an: 'Stats', sim: 'Sim', acc: 'Accounts', data: 'Settings' }
+  ['sim', 'Simulator', 'Monte Carlo for prop challenges and budget', true], ['acc', 'Accounts', 'Prop accounts, purchases, payouts, passed and blown history', false], ['ach', 'Achievements', 'All-time payouts and certificate gallery', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false]]
+const SHORT = { dash: 'Home', trades: 'Trades', journal: 'Journal', setups: 'Setups', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', data: 'Settings' }
 const RANGES = [['all', 'All time'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['ytd', 'Year to date'], ['custom', 'Custom…']]
 
 function usePersisted(key, init) {
@@ -58,10 +60,10 @@ function useSpotlight() {
 export default function App() {
   useSpotlight()
   const [tab, setTab] = useState('dash')
-  const [trades, setTrades, r1] = usePersisted('qtf-trades', []), [accounts, setAccounts, r2] = usePersisted('qtf-accounts', []), [days, setDays, r3] = usePersisted('qtf-days', [])
+  const [trades, setTrades, r1] = usePersisted('qtf-trades', []), [accounts, setAccounts, r2] = usePersisted('qtf-accounts', []), [days, setDays, r3] = usePersisted('qtf-days', []), [certs, setCerts, r4] = usePersisted('qtf-certs', [])
   const [settings, setSettingsS] = useState(loadSettings)
   const setSettings = s => { setSettingsS(s); saveSettings(s) }
-  const cloud = useCloud({ trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, ready: r1 && r2 && r3 })
+  const cloud = useCloud({ trades, setTrades, accounts, setAccounts, days, setDays, certs, setCerts, settings, setSettings, ready: r1 && r2 && r3 && r4 })
   const [range, setRange] = useState({ k: 'all', from: '', to: todayStr() })
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur) }, [settings.noBlur])
   useEffect(() => { document.body.dataset.font = settings.font || 'manrope' }, [settings.font])
@@ -112,7 +114,8 @@ export default function App() {
               {tab === 'an' && <Analytics {...props} />}
               {tab === 'sim' && <Simulator {...props} />}
               {tab === 'acc' && <Accounts {...props} trades={trades} />}
-              {tab === 'data' && <Data {...props} trades={trades} />}
+              {tab === 'ach' && <Achievements certs={certs} setCerts={setCerts} />}
+              {tab === 'data' && <Data {...props} trades={trades} certs={certs} setCerts={setCerts} />}
             </Suspense></div>
           </div>}
       </main>

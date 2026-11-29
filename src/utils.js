@@ -134,13 +134,13 @@ export function parseCSV(s) {
   if (c || r.length) { r.push(c); rows.push(r) }
   return rows
 }
-export function resizeImage(file, max = 800) {
+export function resizeImage(file, max = 800, q = 0.62) {
   return new Promise(res => {
     const img = new Image(), fr = new FileReader()
     fr.onload = () => { img.onload = () => {
       const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas')
       c.width = img.width * k; c.height = img.height * k; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height)
-      res(c.toDataURL('image/jpeg', 0.62)) }; img.src = fr.result }
+      res(c.toDataURL('image/jpeg', q)) }; img.src = fr.result }
     fr.readAsDataURL(file)
   })
 }

@@ -32,9 +32,9 @@ function CloudCard({ cloud }) {
     <div className="note" style={{ marginTop: 8 }}>On first sign-in, trades already in this browser are uploaded and merged with the cloud.</div></div>
 }
 
-export default function Data({ trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud }) {
+export default function Data({ trades, setTrades, accounts, setAccounts, days, setDays, certs = [], setCerts = () => {}, settings, setSettings, cloud }) {
   const ref = useRef(), [pending, setPending] = useState(null), [err, setErr] = useState('')
-  const backup = () => downloadFile(`journal-backup-${todayStr()}.json`, JSON.stringify({ version: 3, trades, accounts, days }), 'application/json')
+  const backup = () => downloadFile(`journal-backup-${todayStr()}.json`, JSON.stringify({ version: 4, trades, accounts, days, certs }), 'application/json')
   const exportCSV = () => { const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`
     downloadFile(`journal-${todayStr()}.csv`, COLS.join(',') + '\n' + trades.map(t => COLS.map(c => q(c === 'tags' || c === 'sI' ? (t[c] || []).join(';') : c === 'account' ? accName(accounts, t) : t[c])).join(',')).join('\n'), 'text/csv') }
 
@@ -47,7 +47,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
         const ts = Array.isArray(d) ? d : d.trades, as = Array.isArray(d.accounts) ? d.accounts : []
         if (!Array.isArray(ts)) throw new Error('No "trades" array found in this file')
         const good = ts.filter(validTrade)
-        setPending({ kind: 'json', name: f.name, trades: good.map(t => ({ ...t, id: t.id || uid() })), accounts: as, days: Array.isArray(d.days) ? d.days : [], bad: ts.length - good.length })
+        setPending({ kind: 'json', name: f.name, trades: good.map(t => ({ ...t, id: t.id || uid() })), accounts: as, days: Array.isArray(d.days) ? d.days : [], certs: Array.isArray(d.certs) ? d.certs : [], bad: ts.length - good.length })
       } else {
         const rows = parseCSV(txt), head = (rows.shift() || []).map(h => h.trim())
         if (!head.includes('date') || !head.includes('pnl')) throw new Error('CSV needs at least "date" and "pnl" columns (export one from here to see the format)')
@@ -66,6 +66,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
     else { const ids = new Set(trades.map(t => t.id)); setTrades([...trades, ...p.trades.filter(t => !ids.has(t.id))])
       const aids = new Set(accounts.map(a => a.id)); if (p.accounts.length) setAccounts([...accounts, ...p.accounts.filter(a => !aids.has(a.id))])
       const dids = new Set(days.map(d => d.id)); if (p.days?.length) setDays([...days, ...p.days.filter(d => !dids.has(d.id))]) }
+    if (p.certs?.length) { const cids = new Set(certs.map(c => c.id)); setCerts([...certs, ...p.certs.filter(c => !cids.has(c.id)).map(c => ({ ...c, imgPath: '' }))]) }
     setPending(null)
   }
   const S = (k, v) => setSettings({ ...settings, [k]: v })

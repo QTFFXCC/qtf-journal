@@ -1,9 +1,54 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { FIRMS } from './config'
 import { C } from './theme'
-import { fadeUp } from './ui'
-import { accOf, accountState, money, plain, uid } from './utils'
+import { NumInput } from './ui'
+import { accOf, accountState, money, plain, todayStr, uid } from './utils'
+
+const tip = { contentStyle: { background: 'rgba(24,24,27,.92)', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, fontSize: 12 } }
+const DD_TYPES = [['eod', 'Trailing (end of day)'], ['intraday', 'Trailing (intraday)'], ['static', 'Static']]
+const STATUSES = ['Eval', 'Funded', 'Passed', 'Blown']
+const EV = { payout: 'Payout', fee: 'Fee / reset', passed: 'Passed', blown: 'Blown', funded: 'Funded', note: 'Note' }
+
+// ——— account money & lifecycle ———
+export const statusOf = a => a.status === 'Failed' ? 'Blown' : (a.status || 'Eval')
+const evs = a => a.events || []
+export function ledgerOf(a) {
+  const rows = []
+  if (+a.cost) rows.push({ id: a.id + ':buy', date: a.bought || '', type: 'purchase', amount: -Math.abs(+a.cost), acc: a })
+  for (const e of evs(a)) {
+    if (e.type === 'payout' && +e.amount) rows.push({ ...e, amount: Math.abs(+e.amount), acc: a })
+    else if (e.type === 'fee' && +e.amount) rows.push({ ...e, amount: -Math.abs(+e.amount), acc: a })
+  }
+  return rows
+}
+function life(a) {
+  const st = statusOf(a), E = evs(a)
+  const paid = E.filter(e => e.type === 'payout').reduce((s, e) => s + Math.abs(+e.amount || 0), 0)
+  const spent = Math.abs(+a.cost || 0) + E.filter(e => e.type === 'fee').reduce((s, e) => s + Math.abs(+e.amount || 0), 0)
+  const blown = st === 'Blown' || E.some(e => e.type === 'blown')
+  const blownEv = E.find(e => e.type === 'blown')
+  const funded = st === 'Funded' || paid > 0 || E.some(e => e.type === 'funded') || blownEv?.phase === 'Funded'
+  const passed = st === 'Passed' || funded || E.some(e => e.type === 'passed')
+  const evalBlown = blown && !passed
+  const payouts = E.filter(e => e.type === 'payout').length
+  const closed = blownEv?.date || (st === 'Passed' ? E.find(e => e.type === 'passed')?.date : '') || ''
+  return { st, paid, spent, net: paid - spent, blown, funded, passed, evalBlown, payouts, closed, active: st === 'Eval' || st === 'Funded' }
+}
+function summarize(list) {
+  const L = list.map(life)
+  const sum = k => L.reduce((s, x) => s + x[k], 0)
+  const spent = sum('spent'), paid = sum('paid'), payouts = sum('payouts')
+  const passed = L.filter(x => x.passed).length, evalBlown = L.filter(x => x.evalBlown).length
+  const funded = L.filter(x => x.funded).length, fundedPaid = L.filter(x => x.funded && x.paid > 0).length
+  return { n: list.length, spent, paid, net: paid - spent, roi: spent ? (paid - spent) / spent : null, payouts,
+    passRate: passed + evalBlown ? passed / (passed + evalBlown) : null, passed, evalBlown,
+    blown: L.filter(x => x.blown).length, active: L.filter(x => x.active).length,
+    funded, payoutRate: funded ? fundedPaid / funded : null, fundedPaid,
+    avgPayout: payouts ? paid / payouts : 0, costPerFunded: funded ? spent / funded : null }
+}
+const pct = v => v == null ? '—' : Math.round(v * 100) + '%'
 
 function Ring({ pct, color }) {
   const r = 40, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct))
@@ -11,47 +56,164 @@ function Ring({ pct, color }) {
     <circle cx="48" cy="48" r={r} stroke={color} strokeWidth="7" fill="none" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - p)} /></svg>
     <div>{Math.round(Math.max(0, pct) * 100)}%</div></div>
 }
-const DD_TYPES = [['eod', 'Trailing (end of day)'], ['intraday', 'Trailing (intraday)'], ['static', 'Static']]
+const Badge = ({ st }) => <span className={'badge st-' + st.toLowerCase()}>{st}</span>
+
 export default function Accounts({ accounts, setAccounts, trades }) {
   const [edit, setEdit] = useState(null)
+  const [firm, setFirm] = useState('All')
+  const [view, setView] = useState('active')
   useEffect(() => { const h = e => e.key === 'Escape' && setEdit(null); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [])
   const save = a => { setAccounts(accounts.some(x => x.id === a.id) ? accounts.map(x => x.id === a.id ? a : x) : [...accounts, a]); setEdit(null) }
+
+  const firms = useMemo(() => [...new Set(accounts.map(a => a.firm))], [accounts])
+  const list = firm === 'All' ? accounts : accounts.filter(a => a.firm === firm)
+  const S = summarize(list)
+  const active = list.filter(a => life(a).active), history = list.filter(a => !life(a).active)
+  const ledger = list.flatMap(ledgerOf).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+  const flow = useMemo(() => {
+    let p = 0, s = 0
+    return [...ledger].filter(r => r.date).sort((a, b) => a.date.localeCompare(b.date)).map(r => {
+      if (r.amount > 0) p += r.amount; else s -= r.amount
+      return { date: r.date, Payouts: p, Spent: s, Net: p - s }
+    })
+  }, [ledger])
+  const byFirm = firms.map(f => ({ f, ...summarize(accounts.filter(a => a.firm === f)) })).sort((a, b) => b.net - a.net)
+
+  const kpis = [
+    ['Net', money(S.net), S.net >= 0 ? 'pos' : 'neg', S.roi == null ? 'no costs logged' : `ROI ${pct(S.roi)}`],
+    ['Payouts', plain(S.paid), 'pos', `${S.payouts} payouts · avg ${plain(S.avgPayout)}`],
+    ['Spent', plain(S.spent), 'neg', `${S.n} accounts bought`],
+    ['Pass rate', pct(S.passRate), '', `${S.passed} passed · ${S.evalBlown} blown in eval`],
+    ['Funded → paid', pct(S.payoutRate), '', `${S.fundedPaid} of ${S.funded} funded got paid`],
+    ['Cost per funded', S.costPerFunded == null ? '—' : plain(S.costPerFunded), '', `${S.active} active · ${S.blown} blown`],
+  ]
+
   return (
     <div>
-      <div className="toolbar"><button className="btn primary" onClick={() => setEdit({ id: uid(), name: '', firm: FIRMS[0], size: 100000, target: 6000, maxDD: 3000, ddType: 'eod', status: 'Eval' })}>+ Account</button>
-        <span className="note">Balance and liquidation level are computed from closed trades. Trailing levels stop at the starting balance — check your firm's exact rule.</span></div>
-      {!accounts.length && <div className="card empty">No accounts yet. Add a prop account to track target progress and drawdown.</div>}
-      <div className="grid g3">
-        {accounts.map((a, i) => { const st = accountState(a, trades.filter(t => accOf(accounts, t)?.id === a.id))
-          const col = st.breached ? C.loss : st.used > .8 ? C.loss : st.used > .5 ? C.warn : C.win
-          return (
-            <motion.div key={a.id} className="card hover" onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{a.name}</b><span className="badge" style={st.breached ? { color: C.loss, borderColor: 'rgba(248,113,113,.4)' } : undefined}>{st.breached ? 'Breached' : a.status}</span></div>
-              <div style={{ color: C.mut, fontSize: 12 }}>{a.firm} · {plain(a.size)} · {DD_TYPES.find(x => x[0] === (a.ddType || 'eod'))[1]}</div>
-              <div style={{ display: 'flex', gap: 16, alignItems: 'center', margin: '14px 0' }}>
-                <Ring pct={st.targetPct} color={C.acc} />
-                <div><div style={{ color: C.mut, fontSize: 12 }}>Balance</div><b style={{ fontSize: 22 }}>{plain(st.balance)}</b>
-                  <div className={st.profit >= 0 ? 'pos' : 'neg'} style={{ fontSize: 13 }}>{money(st.profit)} <span style={{ color: C.mut }}>/ target {plain(a.target)}</span></div>
-                  <div style={{ color: C.mut, fontSize: 12 }}>{st.n} trades</div></div></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.mut, marginBottom: 6 }}><span>Room to liquidation</span><span style={{ color: col }}>{plain(Math.max(0, st.buffer))} left</span></div>
-              <div className="bar"><div style={{ width: Math.min(100, st.used * 100) + '%', background: col }} /></div>
-              <div style={{ fontSize: 11, color: C.mut, marginTop: 6 }}>Liquidation at {plain(st.threshold)} · max DD {plain(a.maxDD)}</div>
-            </motion.div>) })}
+      <div className="toolbar">
+        <button className="btn primary" onClick={() => setEdit({ id: uid(), name: '', firm: FIRMS[0], size: 100000, target: 6000, maxDD: 3000, ddType: 'eod', status: 'Eval', cost: '', bought: todayStr(), events: [] })}>+ Account</button>
+        <div className="seg">{['All', ...firms].map(f => <button key={f} className={firm === f ? 'on' : ''} onClick={() => setFirm(f)}>{f}</button>)}</div>
       </div>
+
+      <div className="grid g6 kpis">{kpis.map(([l, v, c, sub]) => <div key={l} className="card tile"><small>{l}</small><b className={c}>{v}</b><div><span>{sub}</span></div></div>)}</div>
+
+      {(flow.length > 1 || byFirm.length > 0) && <div className="grid g2" style={{ marginTop: 14 }}>
+        <div className="card"><h3>Cash flow</h3>
+          {flow.length > 1 ? <ResponsiveContainer width="100%" height={220}><LineChart data={flow} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke={C.grid} vertical={false} /><XAxis dataKey="date" stroke={C.axis} fontSize={11} tickLine={false} minTickGap={40} />
+            <YAxis stroke={C.axis} fontSize={11} tickLine={false} width={56} tickFormatter={v => '$' + (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : v)} />
+            <Tooltip {...tip} formatter={v => money(v)} />
+            <Line dataKey="Payouts" stroke={C.win} dot={false} strokeWidth={1.6} isAnimationActive={false} />
+            <Line dataKey="Spent" stroke={C.loss} dot={false} strokeWidth={1.6} isAnimationActive={false} />
+            <Line dataKey="Net" stroke="#fff" dot={false} strokeWidth={2.2} isAnimationActive={false} />
+          </LineChart></ResponsiveContainer> : <div className="note">Log purchase costs and payouts with dates to see the curve.</div>}
+        </div>
+        <div className="card"><h3>By firm</h3>
+          <div style={{ overflowX: 'auto' }}><table><thead><tr><th>Firm</th><th>Accts</th><th>Pass</th><th>Spent</th><th>Paid</th><th>Net</th><th>ROI</th></tr></thead>
+            <tbody>{byFirm.map(r => <tr key={r.f} onClick={() => setFirm(r.f)} style={{ cursor: 'pointer' }}><td><b>{r.f}</b></td><td>{r.n}</td><td>{pct(r.passRate)}</td>
+              <td className="neg">{plain(r.spent)}</td><td className="pos">{plain(r.paid)}</td><td className={r.net >= 0 ? 'pos' : 'neg'}>{money(r.net)}</td><td>{pct(r.roi)}</td></tr>)}</tbody></table></div>
+        </div>
+      </div>}
+
+      <div className="seg" style={{ margin: '18px 0 12px' }}>
+        {[['active', `Active · ${active.length}`], ['history', `History · ${history.length}`], ['ledger', `Payouts & purchases · ${ledger.length}`]].map(([k, l]) =>
+          <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}
+      </div>
+
+      {view === 'active' && <>
+        {!active.length && <div className="card empty">No active accounts. Add a prop account to track target progress and drawdown.</div>}
+        <div className="grid g3">
+          {active.map(a => { const st = accountState(a, trades.filter(t => accOf(accounts, t)?.id === a.id)), L = life(a)
+            const col = st.breached ? C.loss : st.used > .8 ? C.loss : st.used > .5 ? C.warn : C.win
+            return (
+              <div key={a.id} className="card hover" onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{a.name}</b>{st.breached ? <span className="badge st-blown">Breached</span> : <Badge st={L.st} />}</div>
+                <div style={{ color: C.mut, fontSize: 12 }}>{a.firm} · {plain(a.size)} · {DD_TYPES.find(x => x[0] === (a.ddType || 'eod'))[1]}</div>
+                <div style={{ display: 'flex', gap: 16, alignItems: 'center', margin: '14px 0' }}>
+                  <Ring pct={st.targetPct} color={C.acc} />
+                  <div><div style={{ color: C.mut, fontSize: 12 }}>Balance</div><b style={{ fontSize: 22 }}>{plain(st.balance)}</b>
+                    <div className={st.profit >= 0 ? 'pos' : 'neg'} style={{ fontSize: 13 }}>{money(st.profit)} <span style={{ color: C.mut }}>/ target {plain(a.target)}</span></div>
+                    <div style={{ color: C.mut, fontSize: 12 }}>{st.n} trades</div></div></div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.mut, marginBottom: 6 }}><span>Room to liquidation</span><span style={{ color: col }}>{plain(Math.max(0, st.buffer))} left</span></div>
+                <div className="bar"><div style={{ width: Math.min(100, st.used * 100) + '%', background: col }} /></div>
+                <div className="accmoney"><span>Spent <b className="neg">{plain(L.spent)}</b></span><span>Paid <b className="pos">{plain(L.paid)}</b></span><span>Net <b className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</b></span></div>
+              </div>) })}
+        </div></>}
+
+      {view === 'history' && (history.length ? <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table>
+        <thead><tr><th>Account</th><th>Firm</th><th>Size</th><th>Status</th><th>Bought</th><th>Closed</th><th>Spent</th><th>Paid</th><th>Net</th></tr></thead>
+        <tbody>{history.map(a => { const L = life(a); return <tr key={a.id} onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
+          <td><b>{a.name}</b></td><td>{a.firm}</td><td>{plain(a.size)}</td><td><Badge st={L.st} /></td><td>{a.bought || '—'}</td><td>{L.closed || '—'}</td>
+          <td className="neg">{plain(L.spent)}</td><td className="pos">{plain(L.paid)}</td><td className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</td></tr> })}</tbody></table></div>
+        : <div className="card empty">Passed and blown accounts land here. Mark an account as Passed or Blown in its history.</div>)}
+
+      {view === 'ledger' && (ledger.length ? <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table>
+        <thead><tr><th>Date</th><th>Type</th><th>Account</th><th>Firm</th><th>Note</th><th style={{ textAlign: 'right' }}>Amount</th></tr></thead>
+        <tbody>{ledger.map(r => <tr key={r.id} onClick={() => setEdit(r.acc)} style={{ cursor: 'pointer' }}>
+          <td>{r.date || '—'}</td><td><span className={'badge ev-' + r.type}>{r.type === 'purchase' ? 'Purchase' : EV[r.type]}</span></td><td>{r.acc.name}</td><td>{r.acc.firm}</td>
+          <td className="note">{r.note || ''}</td><td style={{ textAlign: 'right' }} className={r.amount >= 0 ? 'pos' : 'neg'}><b>{money(r.amount)}</b></td></tr>)}</tbody></table></div>
+        : <div className="card empty">No purchases or payouts yet. Set a purchase cost on an account and log payouts in its history.</div>)}
+
       <AnimatePresence>{edit && <>
         <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setEdit(null)} />
         <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
-          <h2>Account</h2>
-          <div className="form">
-            <div className="full"><label>Name</label><input className="inp" value={edit.name} onChange={e => setEdit({ ...edit, name: e.target.value })} /></div>
-            <div><label>Firm</label><select className="sel" value={edit.firm} onChange={e => setEdit({ ...edit, firm: e.target.value })}>{FIRMS.map(f => <option key={f}>{f}</option>)}</select></div>
-            <div><label>Status</label><select className="sel" value={edit.status} onChange={e => setEdit({ ...edit, status: e.target.value })}>{['Eval', 'Funded', 'Failed', 'Passed'].map(f => <option key={f}>{f}</option>)}</select></div>
-            {[['size', 'Starting balance $'], ['target', 'Profit target $'], ['maxDD', 'Max drawdown $']].map(([k, l]) => <div key={k}><label>{l}</label><input className="inp" type="number" value={edit[k]} onChange={e => setEdit({ ...edit, [k]: e.target.value })} /></div>)}
-            <div><label>Drawdown type</label><select className="sel" value={edit.ddType || 'eod'} onChange={e => setEdit({ ...edit, ddType: e.target.value })}>{DD_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 20 }}>
-            {accounts.some(x => x.id === edit.id) && <button className="btn danger" onClick={() => confirm('Delete this account? Its trades stay in the journal.') && (setAccounts(accounts.filter(x => x.id !== edit.id)), setEdit(null))}>Delete</button>}
-            <button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" onClick={() => edit.name && save(edit)}>Save</button></div>
+          <AccountForm edit={edit} setEdit={setEdit} isOld={accounts.some(x => x.id === edit.id)} onSave={save}
+            onDelete={() => confirm('Delete this account? Its trades stay in the journal.') && (setAccounts(accounts.filter(x => x.id !== edit.id)), setEdit(null))} />
         </motion.div></>}</AnimatePresence>
     </div>)
+}
+
+function AccountForm({ edit, setEdit, isOld, onSave, onDelete }) {
+  const set = (k, v) => setEdit(e => ({ ...e, [k]: v }))
+  const [ev, setEv] = useState({ type: 'payout', date: todayStr(), amount: '', note: '' })
+  const E = [...evs(edit)].sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+  const L = life(edit)
+  const add = (e = ev) => {
+    if ((e.type === 'payout' || e.type === 'fee') && !(+e.amount)) return
+    const row = { ...e, id: uid(), amount: e.amount === '' ? '' : Math.abs(+e.amount) }
+    if (e.type === 'blown') row.phase = statusOf(edit)
+    const status = { passed: 'Passed', blown: 'Blown', funded: 'Funded' }[e.type]
+    setEdit(x => ({ ...x, events: [...evs(x), row], ...(status ? { status } : {}) }))
+    setEv(v => ({ ...v, amount: '', note: '' }))
+  }
+  const quick = type => add({ type, date: todayStr(), amount: '', note: '' })
+  return <>
+    <h2>Account</h2>
+    <div className="form">
+      <div className="full"><label>Name</label><input className="inp" value={edit.name} onChange={e => set('name', e.target.value)} /></div>
+      <div><label>Firm</label><input className="inp" list="firms" value={edit.firm} onChange={e => set('firm', e.target.value)} /><datalist id="firms">{FIRMS.map(f => <option key={f} value={f} />)}</datalist></div>
+      <div><label>Status</label><select className="sel" value={statusOf(edit)} onChange={e => set('status', e.target.value)}>{STATUSES.map(f => <option key={f}>{f}</option>)}</select></div>
+      <div><label>Purchase cost $</label><NumInput className="inp" value={edit.cost} onChange={v => set('cost', v)} /></div>
+      <div><label>Bought on</label><input className="inp" type="date" value={edit.bought || ''} onChange={e => set('bought', e.target.value)} /></div>
+      {[['size', 'Starting balance $'], ['target', 'Profit target $'], ['maxDD', 'Max drawdown $']].map(([k, l]) => <div key={k}><label>{l}</label><NumInput className="inp" value={edit[k]} onChange={v => set(k, v)} /></div>)}
+      <div><label>Drawdown type</label><select className="sel" value={edit.ddType || 'eod'} onChange={e => set('ddType', e.target.value)}>{DD_TYPES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+    </div>
+
+    <div className="acc-sum"><div><small>Spent</small><b className="neg">{plain(L.spent)}</b></div><div><small>Paid out</small><b className="pos">{plain(L.paid)}</b></div><div><small>Net</small><b className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</b></div><div><small>Payouts</small><b>{L.payouts}</b></div></div>
+
+    <h3 style={{ margin: '18px 0 8px' }}>History</h3>
+    <div className="quick">
+      {statusOf(edit) === 'Eval' && <button className="btn sm" onClick={() => quick('passed')}>✓ Mark passed</button>}
+      {statusOf(edit) !== 'Funded' && statusOf(edit) !== 'Blown' && <button className="btn sm" onClick={() => quick('funded')}>Mark funded</button>}
+      {statusOf(edit) !== 'Blown' && <button className="btn sm danger" onClick={() => quick('blown')}>✕ Mark blown</button>}
+    </div>
+    <div className="evadd">
+      <select className="sel" value={ev.type} onChange={e => setEv({ ...ev, type: e.target.value })}>{['payout', 'fee', 'note'].map(k => <option key={k} value={k}>{EV[k]}</option>)}</select>
+      <input className="inp" type="date" value={ev.date} onChange={e => setEv({ ...ev, date: e.target.value })} />
+      {ev.type !== 'note' && <NumInput className="inp" placeholder="Amount $" value={ev.amount} onChange={v => setEv({ ...ev, amount: v })} />}
+      <input className="inp" placeholder="Note" value={ev.note} onChange={e => setEv({ ...ev, note: e.target.value })} onKeyDown={e => e.key === 'Enter' && add()} />
+      <button className="btn primary sm" onClick={() => add()}>Add</button>
+    </div>
+    <div className="evlist">
+      {+edit.cost > 0 && <div className="evrow"><span className="badge ev-purchase">Purchase</span><span>{edit.bought || '—'}</span><span className="note" /><b className="neg">{money(-Math.abs(+edit.cost))}</b><i /></div>}
+      {E.map(e => <div key={e.id} className="evrow"><span className={'badge ev-' + e.type}>{EV[e.type]}{e.phase ? ` (${e.phase})` : ''}</span><span>{e.date}</span><span className="note">{e.note}</span>
+        <b className={e.type === 'payout' ? 'pos' : e.type === 'fee' ? 'neg' : ''}>{e.type === 'payout' ? money(+e.amount) : e.type === 'fee' ? money(-e.amount) : ''}</b>
+        <button className="x" title="Remove" onClick={() => setEdit(x => ({ ...x, events: evs(x).filter(y => y.id !== e.id) }))}>×</button></div>)}
+      {!E.length && !(+edit.cost) && <div className="note">Nothing logged yet — add the purchase cost above, then payouts, resets and the pass/blow date here.</div>}
+    </div>
+
+    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 20 }}>
+      {isOld && <button className="btn danger" onClick={onDelete}>Delete</button>}
+      <button className="btn" onClick={() => setEdit(null)}>Cancel</button><button className="btn primary" onClick={() => edit.name && onSave(edit)}>Save</button></div>
+  </>
 }
