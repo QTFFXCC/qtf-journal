@@ -32,7 +32,7 @@ export async function fakeSupabase(page, db = { tables: {}, profiles: {}, commen
       const a = req.postDataJSON() || {}
       if (name === 'admin_set_role') { if (db.profiles[me]?.role !== 'admin') return route.fulfill({ status: 400, json: { message: 'Only an admin can change roles' } }); db.profiles[a.target].role = a.new_role }
       if (name === 'admin_set_mentor') db.profiles[a.target].mentor_id = a.mentor
-      if (name === 'submit_homework') { const r = db.submissions.find(x => x.assignment_id === a.aid && x.student_id === me); Object.assign(r, { answer: a.answer, links: a.links, status: 'submitted', submitted_at: new Date().toISOString() }) }
+      if (name === 'submit_homework') { const r = db.submissions.find(x => x.assignment_id === a.aid && x.student_id === me); Object.assign(r, { answer: a.answer, links: a.links, images: a.images || [], status: 'submitted', submitted_at: new Date().toISOString() }) }
       if (name === 'review_homework') { if (!['mentor', 'admin'].includes(db.profiles[me]?.role)) return route.fulfill({ status: 400, json: { message: 'Not your student' } })
         const r = db.submissions.find(x => x.assignment_id === a.aid && x.student_id === a.student); Object.assign(r, { grade: a.grade, review: a.review, status: a.approve ? 'reviewed' : 'revision', reviewed_at: new Date().toISOString() }) }
       if (name === 'mark_read') db.comments.forEach(c => { if (c.student_id === a.student && c.author_id !== me && can(me, a.student)) c.read_at = new Date().toISOString() })
@@ -46,12 +46,13 @@ export async function fakeSupabase(page, db = { tables: {}, profiles: {}, commen
     if (learn) {
       const [rows, vis] = learn
       if (req.method() === 'GET') return send(filt(rows.filter(vis), q))
+      if (req.method() === 'PATCH') { const b = req.postDataJSON(); const hit = filt(rows.filter(vis), q); hit.forEach(r => Object.assign(r, b)); return route.fulfill({ status: 200, json: one ? hit[0] : hit }) }
       if (req.method() === 'DELETE') { const keep = rows.filter(r => !(vis(r) && filt([r], q).length)); rows.length = 0; rows.push(...keep); return route.fulfill({ status: 204, body: '' }) }
       if (name !== 'lesson_progress' && name !== 'submissions' && !coach) return route.fulfill({ status: 403, json: { message: 'denied' } })
       const out = []
       for (const b of [].concat(req.postDataJSON())) {
         const row = { id: b.id || 'x' + Math.random().toString(36).slice(2), created_at: new Date().toISOString(), author_id: me, user_id: me, status: 'assigned', answer: '', links: '', review: '', grade: null, ...b }
-        const i = rows.findIndex(r => r.id && r.id === row.id); if (i >= 0) rows[i] = { ...rows[i], ...b }; else rows.push(row); out.push(row)
+        const i = rows.findIndex(r => r.id && r.id === row.id); if (i >= 0) rows[i] = { ...rows[i], ...b }; else rows.push(row); out.push(i >= 0 ? rows[i] : row)
       }
       return route.fulfill({ status: 201, json: one ? out[0] : out })
     }
@@ -69,6 +70,8 @@ export async function fakeSupabase(page, db = { tables: {}, profiles: {}, commen
   })
   await page.route(/supabase\.co\/storage\/v1\/.*/, async route => {
     const req = route.request()
+    if (req.url().includes('/object/sign/')) { const b = req.postDataJSON(); const px = 'data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw=='
+      return route.fulfill({ json: (b.paths || []).map(path => ({ path, signedURL: px, signedUrl: px, error: null })) }) }
     if (req.method() === 'POST' || req.method() === 'PUT') { db.files[req.url()] = req.postDataBuffer(); return route.fulfill({ json: { Key: 'x' } }) }
     return route.fulfill({ json: [] })
   })

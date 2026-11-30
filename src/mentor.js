@@ -18,9 +18,10 @@ export async function rosterData(ids) {
   const pull = async t => { const rows = []; let from = 0
     for (;;) { const d = ok(await sb.from(t).select('user_id,data').in('user_id', ids).eq('deleted', false).range(from, from + 999)); rows.push(...d); if (d.length < 1000) break; from += 1000 }
     return rows }
-  const [tr, dy, un] = await Promise.all([pull('trades'), pull('days'),
+  const [tr, dy, ce, un] = await Promise.all([pull('trades'), pull('days'), pull('certs'),
     sb.from('comments').select('student_id,author_id').is('read_at', null).then(ok)])
-  const out = Object.fromEntries(ids.map(id => [id, { trades: [], days: [], unread: 0 }]))
+  const out = Object.fromEntries(ids.map(id => [id, { trades: [], days: [], unread: 0, paid: 0, payouts: 0 }]))
+  for (const r of ce) if (out[r.user_id] && +r.data.amount) { out[r.user_id].paid += +r.data.amount; out[r.user_id].payouts++ }
   for (const r of tr) out[r.user_id]?.trades.push(r.data)
   for (const r of dy) out[r.user_id]?.days.push(r.data)
   const me = (await sb.auth.getUser()).data.user?.id
@@ -56,6 +57,20 @@ export function useComments(studentId, me) {
 }
 
 // ——— lessons & homework ———
+const signedCache = {}
+// items: [{ path }] already stored, or [{ data }] pasted data URLs → returns storage paths
+async function uploadHw(aid, folder, items) {
+  const out = []
+  for (const it of items) {
+    if (it.path) { out.push(it.path); continue }
+    const path = `${aid}/${folder}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}.jpg`
+    const blob = await (await fetch(it.data)).blob()
+    const { error } = await sb.storage.from('homework').upload(path, blob, { contentType: 'image/jpeg', upsert: false })
+    if (error) throw error
+    out.push(path)
+  }
+  return out
+}
 export const api = {
   lessons: async () => ok(await sb.from('lessons').select('*').order('module').order('position').order('created_at')),
   saveLesson: async l => ok(await sb.from('lessons').upsert({ id: l.id, module: l.module || '', title: l.title, body: l.body || '', url: l.url || '', position: +l.position || 0 }).select().single()),
@@ -65,12 +80,23 @@ export const api = {
   assignments: async () => ok(await sb.from('assignments').select('*').order('created_at', { ascending: false })),
   submissions: async () => ok(await sb.from('submissions').select('*')),
   createAssignment: async (a, students) => {
-    const row = ok(await sb.from('assignments').insert({ title: a.title, body: a.body || '', url: a.url || '', due: a.due || null }).select().single())
+    let row = ok(await sb.from('assignments').insert({ title: a.title, body: a.body || '', url: a.url || '', due: a.due || null }).select().single())
+    if (a.images?.length) { const images = await uploadHw(row.id, 'm', a.images); row = ok(await sb.from('assignments').update({ images }).eq('id', row.id).select().single()) }
     if (students.length) ok(await sb.from('submissions').insert(students.map(student_id => ({ assignment_id: row.id, student_id }))))
     return row
   },
   deleteAssignment: async id => ok(await sb.from('assignments').delete().eq('id', id)),
-  submit: async (aid, answer, links) => ok(await sb.rpc('submit_homework', { aid, answer, links })),
+  submit: async (aid, answer, links, images = []) => {
+    const me = (await sb.auth.getUser()).data.user.id
+    return ok(await sb.rpc('submit_homework', { aid, answer, links, images: await uploadHw(aid, me, images) }))
+  },
+  signed: async paths => {
+    const need = paths.filter(p => !signedCache[p]); if (need.length) {
+      const d = ok(await sb.storage.from('homework').createSignedUrls(need, 3600))
+      for (const x of d) if (x.signedUrl) signedCache[x.path] = x.signedUrl
+    }
+    return paths.map(p => signedCache[p]).filter(Boolean)
+  },
   review: async (aid, student, grade, review, approve) => ok(await sb.rpc('review_homework', { aid, student, grade: grade === '' || grade == null ? null : +grade, review, approve })),
 }
 

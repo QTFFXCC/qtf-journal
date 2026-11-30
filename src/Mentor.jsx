@@ -11,6 +11,7 @@ const Journal = lazy(() => import('./Journal'))
 const Analytics = lazy(() => import('./Analytics'))
 const Accounts = lazy(() => import('./Accounts'))
 const Setups = lazy(() => import('./Setups'))
+const Achievements = lazy(() => import('./Achievements'))
 
 const noop = () => {}
 const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d) }
@@ -103,7 +104,7 @@ export default function Mentor({ me, profile }) {
             <div><small>Profit factor</small><b>{st.s30.n ? (isFinite(st.s30.pf) ? st.s30.pf.toFixed(2) : '∞') : '—'}</b></div>
             <div><small>On plan</small><b className={st.onPlan == null ? '' : st.onPlan >= 0.8 ? 'pos' : st.onPlan < 0.6 ? 'neg' : ''}>{st.onPlan == null ? '—' : Math.round(st.onPlan * 100) + '%'}</b></div>
             <div><small>Journaled</small><b>{st.journaled}/{st.tradeDays || 0}<span className="note"> d</span></b></div>
-            <div><small>Trades 30d</small><b>{st.s30.n}</b></div>
+            <div><small>All-time payouts</small><b className={data[p.user_id]?.paid ? 'pos' : ''}>{data[p.user_id]?.paid ? plain(data[p.user_id].paid) : '—'}{data[p.user_id]?.payouts ? <span className="note"> · {data[p.user_id].payouts}</span> : ''}</b></div>
           </div>
           <div className="stu-f">{(h => <>{h.check > 0 && <span className="pos">{h.check} HW to check</span>}{h.open > 0 && <span>{h.open} HW open</span>}</>)(hwOf(p.user_id))}
             {lessonsOf(p.user_id) != null && <span>Lessons {lessonsOf(p.user_id)}%</span>}<span>Last trade {st.last || '—'}</span><span>Seen {seen(p.last_seen)}</span>{isAdmin && p.mentor_id && <span>Mentor {name(byId[p.mentor_id])}</span>}</div>
@@ -130,7 +131,7 @@ function Users({ people, me, onChange }) {
   </div>
 }
 
-const TABS = [['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['fb', 'Mentoring']]
+const TABS = [['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['ach', 'Achievements'], ['fb', 'Mentoring']]
 
 function StudentView({ p, mentor, me, L, onBack }) {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('dash')
@@ -141,8 +142,8 @@ function StudentView({ p, mentor, me, L, onBack }) {
     if (!d) return
     let alive = true
     ;(async () => { const { downloadImg } = await import('./cloud')
-      for (const t of d.trades.filter(t => t.imgPath && !t.img).slice(0, 200)) {
-        try { const img = await downloadImg(t.imgPath); if (!alive) return; setD(x => ({ ...x, trades: x.trades.map(y => y.id === t.id ? { ...y, img } : y) })) } catch {}
+      for (const k of ['certs', 'trades']) for (const t of d[k].filter(t => t.imgPath && !t.img).slice(0, 200)) {
+        try { const img = await downloadImg(t.imgPath); if (!alive) return; setD(x => ({ ...x, [k]: x[k].map(y => y.id === t.id ? { ...y, img } : y) })) } catch {}
       } })()
     return () => { alive = false }
   }, [!!d])
@@ -154,7 +155,7 @@ function StudentView({ p, mentor, me, L, onBack }) {
       <i className="ava big">{initials(p)}</i>
       <div style={{ minWidth: 0, flex: 1 }}><b style={{ fontSize: 18 }}>{name(p)}</b><div className="note">{p.email} · seen {seen(p.last_seen)}{mentor ? ` · mentor ${mentor.email}` : ''}</div></div>
       <span className="badge">read-only</span>
-      {st && <div className="stuhead-k"><div><small>All-time</small><b className={st.s.total >= 0 ? 'pos' : 'neg'}>{money(st.s.total)}</b></div><div><small>30d</small><b className={st.s30.total >= 0 ? 'pos' : 'neg'}>{money(st.s30.total)}</b></div><div><small>Trades</small><b>{st.s.n}</b></div></div>}
+      {st && <div className="stuhead-k"><div><small>All-time</small><b className={st.s.total >= 0 ? 'pos' : 'neg'}>{money(st.s.total)}</b></div><div><small>30d</small><b className={st.s30.total >= 0 ? 'pos' : 'neg'}>{money(st.s30.total)}</b></div><div><small>Trades</small><b>{st.s.n}</b></div><div><small>All-time payouts</small><b className="pos">{plain((d.certs || []).reduce((a, c) => a + (+c.amount || 0), 0))}</b></div></div>}
     </div>
     <div className="seg stutabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{k === 'fb' && c.list.length ? ` · ${c.list.length}` : ''}</button>)}</div>
     {err ? <div className="card empty">Could not open this journal: {err}</div> : !d ? <div className="card empty">Loading journal…</div> :
@@ -165,6 +166,7 @@ function StudentView({ p, mentor, me, L, onBack }) {
         {tab === 'an' && <Analytics {...props} />}
         {tab === 'setups' && <Setups {...props} />}
         {tab === 'acc' && <Accounts {...props} />}
+        {tab === 'ach' && <Achievements certs={d.certs} setCerts={noop} readOnly />}
         {tab === 'fb' && <StudentLearn L={L} me={me} comments={c} readOnlyFor={p.user_id} trades={d.trades} />}
       </Suspense>}
   </div>

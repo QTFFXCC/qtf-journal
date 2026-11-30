@@ -29,7 +29,7 @@ function badges(list) {
   ]
 }
 
-export default function Achievements({ certs = [], setCerts }) {
+export default function Achievements({ certs = [], setCerts, readOnly }) {
   const [open, setOpen] = useState(null)
   const [firm, setFirm] = useState('All'), [year, setYear] = useState('All')
   const [over, setOver] = useState(false), [msg, setMsg] = useState('')
@@ -45,7 +45,7 @@ export default function Achievements({ certs = [], setCerts }) {
   }
   useEffect(() => {
     const h = e => {
-      if (open) return // the editor handles its own paste
+      if (open || readOnly) return // the editor handles its own paste
       const fs = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile())
       if (fs.length) { e.preventDefault(); addFiles(fs) }
     }
@@ -104,9 +104,9 @@ export default function Achievements({ certs = [], setCerts }) {
       </svg><div><b>{t}</b><span>{sub}</span></div></div>)}</div>
 
     <div className="toolbar" style={{ marginTop: 18 }}>
-      <button className="btn primary" onClick={() => fileRef.current.click()}>+ Upload certificates</button>
+      {!readOnly && <><button className="btn primary" onClick={() => fileRef.current.click()}>+ Upload certificates</button>
       <button className="btn" onClick={fromClipboard}>Paste from clipboard</button>
-      <button className="btn" onClick={() => setOpen({ id: uid(), date: todayStr(), amount: '', firm: '', note: '', img: '', imgPath: '' })}>+ Payout without image</button>
+      <button className="btn" onClick={() => setOpen({ id: uid(), date: todayStr(), amount: '', firm: '', note: '', img: '', imgPath: '' })}>+ Payout without image</button></>}
       <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={e => { addFiles(e.target.files); e.target.value = '' }} />
       {firms.length > 0 && <div className="seg">{['All', ...firms].map(f => <button key={f} className={firm === f ? 'on' : ''} onClick={() => setFirm(f)}>{f}</button>)}</div>}
       {years.length > 1 && <select className="sel" style={{ width: 'auto' }} value={year} onChange={e => setYear(e.target.value)}>{['All', ...years].map(y => <option key={y}>{y}</option>)}</select>}
@@ -114,8 +114,9 @@ export default function Achievements({ certs = [], setCerts }) {
     {msg && <div className="note" style={{ marginBottom: 10 }}>{msg}</div>}
 
     <div className={'gallery' + (over ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={e => e.currentTarget === e.target && setOver(false)}
-      onDrop={e => { e.preventDefault(); setOver(false); addFiles(e.dataTransfer.files) }}>
-      {!list.length && <div className="dropzone big-drop" onClick={() => fileRef.current.click()}>
+      onDrop={e => { e.preventDefault(); setOver(false); !readOnly && addFiles(e.dataTransfer.files) }}>
+      {!list.length && readOnly && <div className="card empty" style={{ gridColumn: '1 / -1' }}>No payout certificates uploaded yet.</div>}
+      {!list.length && !readOnly && <div className="dropzone big-drop" onClick={() => fileRef.current.click()}>
         <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="9" r="6" /><path d="M8.5 14 7 22l5-3 5 3-1.5-8" /></svg>
         <b className="dz-title">Drop your payout certificates here</b>
         <span>or paste with <kbd>{isMac ? '⌘' : 'Ctrl'}</kbd> <kbd>V</kbd> · select many files at once</span></div>}
@@ -128,21 +129,29 @@ export default function Achievements({ certs = [], setCerts }) {
     <AnimatePresence>{open && <>
       <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setOpen(null)} />
       <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
-        <CertForm init={open} firms={[...new Set([...FIRMS, ...firms])]} isOld={certs.some(x => x.id === open.id)} onSave={save} onClose={() => setOpen(null)}
+        <CertForm readOnly={readOnly} init={open} firms={[...new Set([...FIRMS, ...firms])]} isOld={certs.some(x => x.id === open.id)} onSave={save} onClose={() => setOpen(null)}
           onDelete={() => confirm('Delete this certificate?') && (setCerts(cur => cur.filter(x => x.id !== open.id)), setOpen(null))} />
       </motion.div></>}</AnimatePresence>
   </div>
 }
 
-function CertForm({ init, firms, isOld, onSave, onClose, onDelete }) {
+function CertForm({ init, firms, isOld, onSave, onClose, onDelete, readOnly }) {
   const [c, setC] = useState(init)
   const set = (k, v) => setC(p => ({ ...p, [k]: v }))
   const fileRef = useRef()
   const take = async f => f?.type?.startsWith('image/') && set('img', await fromFile(f)) // new image → re-upload
   useEffect(() => {
+    if (readOnly) return
     const h = e => { const f = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'))?.getAsFile(); if (f) { e.preventDefault(); take(f).then(() => set('imgPath', '')) } }
     window.addEventListener('paste', h); return () => window.removeEventListener('paste', h)
   }, [])
+  if (readOnly) return <>
+    <h2>Payout certificate</h2>
+    {c.img ? <a href={c.img} target="_blank" rel="noreferrer"><img className="cert-full" src={c.img} alt="" /></a> : <div className="note">No image</div>}
+    <div className="acc-sum" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}><div><small>Amount</small><b className="pos">{+c.amount ? plain(+c.amount) : '—'}</b></div><div><small>Firm</small><b>{c.firm || '—'}</b></div><div><small>Date</small><b>{c.date || '—'}</b></div></div>
+    {c.note && <div className="hw-body" style={{ marginTop: 12 }}>{c.note}</div>}
+    <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 20 }}><button className="btn" onClick={onClose}>Close</button></div>
+  </>
   return <>
     <h2>Payout certificate</h2>
     {c.img ? <img className="cert-full" src={c.img} alt="" />

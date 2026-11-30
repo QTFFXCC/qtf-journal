@@ -211,6 +211,12 @@ test('mentor mode: admin reviews a student read-only and leaves feedback the stu
   await expect(page.locator('.drawer .msg')).toHaveCount(2)
 })
 
+const pasteImage = page => page.evaluate(async () => {
+  const c = document.createElement('canvas'); c.width = 320; c.height = 200; const x = c.getContext('2d'); x.fillStyle = '#4ade80'; x.fillRect(0, 0, 320, 200)
+  const blob = await new Promise(r => c.toBlob(r, 'image/png')); const dt = new DataTransfer(); dt.items.add(new File([blob], 's.png', { type: 'image/png' }))
+  window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true }))
+})
+
 test('homework & lessons: assign, submit, send back, resubmit, approve with grade', async ({ page }) => {
   await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
   await signIn(page, 'coach@test.dev')                                   // student "trader" exists from beforeEach
@@ -227,6 +233,8 @@ test('homework & lessons: assign, submit, send back, resubmit, approve with grad
   await page.getByPlaceholder(/^Title/).fill('Backtest 20 ORB setups')
   await page.getByPlaceholder(/What exactly to do/).fill('Log each one with a screenshot')
   await page.getByRole('button', { name: '+3d' }).click()
+  await pasteImage(page)
+  await expect(page.locator('.imgpaste .thumb img')).toHaveCount(1)
   await page.getByRole('button', { name: /Assign to 1 student/ }).click()
   await page.getByRole('button', { name: /^All/ }).click()
   await expect(page.locator('.hw')).toContainText('Backtest 20 ORB setups')
@@ -236,8 +244,11 @@ test('homework & lessons: assign, submit, send back, resubmit, approve with grad
   await expect(page.locator('.navbadge').first()).toHaveText('1')
   await nav(page, 'Mentoring')
   await expect(page.locator('.hw')).toContainText('due in 3d')
+  await expect(page.locator('.hw .hwimgs img')).toHaveCount(1)                  // mentor's pasted chart
   await page.getByRole('button', { name: 'Submit homework' }).click()
   await page.getByPlaceholder(/Your answer/).fill('Done: 14 wins, 6 losses')
+  await pasteImage(page); await pasteImage(page)
+  await expect(page.locator('.imgpaste .thumb img')).toHaveCount(2)
   await page.getByRole('button', { name: 'Submit', exact: true }).click()
   await expect(page.locator('.hw .badge')).toHaveText('Submitted')
   await page.getByRole('button', { name: /^Lessons/ }).click()
@@ -252,6 +263,7 @@ test('homework & lessons: assign, submit, send back, resubmit, approve with grad
   await expect(page.locator('.stu')).toContainText('Lessons 100%')
   await page.getByRole('button', { name: /^Homework/ }).click()
   await expect(page.locator('.sub')).toContainText('14 wins')
+  await expect(page.locator('.sub .hwimgs img')).toHaveCount(2)
   await page.locator('.sub .grades button', { hasText: /^4$/ }).click()
   await page.getByPlaceholder('Feedback for the student…').fill('Add screenshots please')
   await page.getByRole('button', { name: '↺ Needs revision' }).click()
@@ -273,4 +285,27 @@ test('homework & lessons: assign, submit, send back, resubmit, approve with grad
   await expect(page.locator('.hw .badge')).toHaveText('Reviewed')
   await expect(page.locator('.hw-grade')).toContainText('9/10')
   await expect(page.locator('.learn-k')).toContainText('9.0')
+})
+
+test('mentor sees a student\'s achievements read-only', async ({ page }) => {
+  await nav(page, 'Achievements')
+  await page.getByRole('button', { name: '+ Payout without image' }).click()
+  const d = page.locator('.drawer')
+  await d.locator('label:text-is("Amount received $") + input').fill('2500')
+  await d.locator('label:text-is("Firm") + input').fill('TopStep')
+  await d.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('.payhero .big')).toHaveText('$2,500')
+  await page.waitForTimeout(1500)
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await signIn(page, 'coach@test.dev'); await nav(page, 'Mentor')
+  await expect(page.locator('.stu', { hasText: 'trader@test.dev' })).toContainText('$2,500')
+  await page.locator('.stu', { hasText: 'trader@test.dev' }).click()
+  await expect(page.locator('.stuhead')).toContainText('$2,500')
+  await page.locator('.stutabs').getByRole('button', { name: 'Achievements' }).click()
+  await expect(page.locator('.payhero .big')).toHaveText('$2,500')
+  await expect(page.getByRole('button', { name: '+ Upload certificates' })).toHaveCount(0)
+  await page.locator('.cert').first().click()
+  await expect(page.locator('.drawer')).toContainText('TopStep')
+  await expect(page.locator('.drawer').getByRole('button', { name: 'Save' })).toHaveCount(0)
 })

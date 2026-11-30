@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { api } from './mentor'
 import { Thread } from './Thread'
 import { Feedback } from './Mentor'
-import { todayStr } from './utils'
+import { resizeImage, todayStr, ymd } from './utils'
 
 const STATUS = { assigned: ['To do', 'st-eval'], submitted: ['Submitted', 'st-passed'], revision: ['Needs revision', 'st-blown'], reviewed: ['Reviewed', 'st-funded'] }
 const dueLabel = (due, status) => {
@@ -15,6 +15,37 @@ const isLate = (due, status) => due && (status === 'assigned' || status === 'rev
 const linkify = t => (t || '').split(/(https?:\/\/\S+)/g).map((p, i) => /^https?:\/\//.test(p) ? <a key={i} href={p} target="_blank" rel="noreferrer">{p.replace(/^https?:\/\/(www\.)?/, '').slice(0, 48)}{p.length > 56 ? '…' : ''}</a> : p)
 const Status = ({ s }) => <span className={'badge ' + STATUS[s][1]}>{STATUS[s][0]}</span>
 const DriveIcon = () => <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 3h7v7M10 14 21 3M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5" /></svg>
+
+// pasted / dropped / picked screenshots for homework (Ctrl/⌘+V while the form is open)
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+function ImagePaste({ items, setItems }) {
+  const ref = useRef(), [over, setOver] = useState(false)
+  const add = async files => {
+    const imgs = [...files].filter(f => f?.type?.startsWith('image/')); if (!imgs.length) return
+    const data = await Promise.all(imgs.map(f => resizeImage(f, 1800, 0.85)))
+    setItems(cur => [...cur, ...data.map(d => ({ data: d }))].slice(0, 10))
+  }
+  useEffect(() => {
+    const h = e => { const fs = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile()); if (fs.length) { e.preventDefault(); add(fs) } }
+    window.addEventListener('paste', h); return () => window.removeEventListener('paste', h)
+  }, [])
+  return <div className={'imgpaste' + (over ? ' over' : '')} onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)} onDrop={e => { e.preventDefault(); setOver(false); add(e.dataTransfer.files) }}>
+    {items.map((it, i) => <div key={i} className="thumb"><HwThumb it={it} /><button className="x" title="Remove" onClick={() => setItems(cur => cur.filter((_, j) => j !== i))}>×</button></div>)}
+    <button type="button" className="thumb add" onClick={() => ref.current.click()}><b>+</b><span>Paste <kbd>{isMac ? '⌘' : 'Ctrl'}</kbd><kbd>V</kbd><br />or drop images</span></button>
+    <input ref={ref} type="file" accept="image/*" multiple hidden onChange={e => { add(e.target.files); e.target.value = '' }} />
+  </div>
+}
+function HwThumb({ it }) {
+  const [src, setSrc] = useState(it.data || '')
+  useEffect(() => { if (it.path) api.signed([it.path]).then(u => u[0] && setSrc(u[0]), () => {}) }, [it.path])
+  return src ? <img src={src} alt="" /> : <i />
+}
+export function HwImages({ paths = [] }) {
+  const [urls, setUrls] = useState([])
+  useEffect(() => { if (paths.length) api.signed(paths).then(setUrls, () => {}) }, [paths.join()])
+  if (!paths.length) return null
+  return <div className="hwimgs">{urls.map(u => <a key={u} href={u} target="_blank" rel="noreferrer"><img src={u} alt="" loading="lazy" /></a>)}{urls.length < paths.length && <span className="note">loading images…</span>}</div>
+}
 
 // ——— student side ———
 export function StudentLearn({ L, me, comments, readOnlyFor, trades = [] }) {
@@ -49,24 +80,26 @@ const rank = s => ({ revision: 0, assigned: 1, submitted: 2, reviewed: 3 })[s]
 function HomeworkCard({ a, s, readOnly, onDone }) {
   const editable = !readOnly && (s.status === 'assigned' || s.status === 'revision' || s.status === 'submitted')
   const [openForm, setOpen] = useState(s.status === 'revision')
-  const [answer, setAnswer] = useState(s.answer), [links, setLinks] = useState(s.links)
+  const [answer, setAnswer] = useState(s.answer), [links, setLinks] = useState(s.links), [imgs, setImgs] = useState((s.images || []).map(path => ({ path })))
   const [busy, setBusy] = useState(false), [err, setErr] = useState('')
-  const send = async () => { setBusy(true); setErr(''); try { await api.submit(a.id, answer, links); setOpen(false); await onDone() } catch (e) { setErr(e.message) } setBusy(false) }
+  const send = async () => { setBusy(true); setErr(''); try { await api.submit(a.id, answer, links, imgs); setOpen(false); await onDone() } catch (e) { setErr(e.message) } setBusy(false) }
   return <div className={'card hw' + (isLate(a.due, s.status) ? ' late' : '')}>
     <div className="hw-h"><b>{a.title}</b><Status s={s.status} /></div>
     <div className="hw-meta">{a.due && <span className={isLate(a.due, s.status) ? 'neg' : ''}>{dueLabel(a.due, s.status)}</span>}<span>assigned {a.created_at.slice(0, 10)}</span></div>
     {a.body && <div className="hw-body">{linkify(a.body)}</div>}
+    <HwImages paths={a.images} />
     {a.url && <a className="btn sm drive" href={a.url} target="_blank" rel="noreferrer"><DriveIcon /> Materials</a>}
     {(s.status === 'reviewed' || s.status === 'revision') && <div className={'hw-review ' + s.status}>
       <div className="hw-grade">{s.grade != null && <b>{s.grade}<small>/10</small></b>}<span>{s.status === 'reviewed' ? 'Mentor review' : 'Sent back for revision'}</span></div>
       {s.review && <div className="hw-body">{linkify(s.review)}</div>}</div>}
-    {s.answer && !openForm && <div className="hw-answer"><small>{readOnly ? 'Their answer' : 'Your answer'}{s.submitted_at ? ' · ' + s.submitted_at.slice(0, 10) : ''}</small><div className="hw-body">{linkify(s.answer)}</div>{s.links && <div className="hw-body">{linkify(s.links)}</div>}</div>}
+    {s.answer && !openForm && <div className="hw-answer"><small>{readOnly ? 'Their answer' : 'Your answer'}{s.submitted_at ? ' · ' + s.submitted_at.slice(0, 10) : ''}</small><div className="hw-body">{linkify(s.answer)}</div>{s.links && <div className="hw-body">{linkify(s.links)}</div>}<HwImages paths={s.images} /></div>}
     {editable && (openForm ? <div className="hw-form">
       <textarea className="inp" rows={5} placeholder="Your answer — what you did, what you found, questions…" value={answer} onChange={e => setAnswer(e.target.value)} autoFocus />
       <input className="inp" placeholder="Links (Google Drive, TradingView, screenshots…)" value={links} onChange={e => setLinks(e.target.value)} />
+      <ImagePaste items={imgs} setItems={setImgs} />
       {err && <div className="note" style={{ color: 'var(--loss)' }}>{err}</div>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}><button className="btn" onClick={() => setOpen(false)}>Cancel</button>
-        <button className="btn primary" disabled={busy || !answer.trim()} onClick={send}>{s.status === 'submitted' ? 'Update submission' : 'Submit'}</button></div>
+        <button className="btn primary" disabled={busy || (!answer.trim() && !imgs.length)} onClick={send}>{busy ? 'Uploading…' : s.status === 'submitted' ? 'Update submission' : 'Submit'}</button></div>
     </div> : <button className={'btn' + (s.status !== 'submitted' ? ' primary' : '')} style={{ alignSelf: 'flex-start' }} onClick={() => setOpen(true)}>{s.status === 'submitted' ? 'Edit submission' : s.status === 'revision' ? 'Resubmit' : 'Submit homework'}</button>)}
   </div>
 }
@@ -104,16 +137,17 @@ export function MentorHomework({ L, students, me }) {
   }
   return <div>
     <div className="toolbar">
-      <button className="btn primary" onClick={() => setForm({ title: '', body: '', url: '', due: '', to: students.map(s => s.user_id) })}>+ New homework</button>
+      <button className="btn primary" onClick={() => setForm({ title: '', body: '', url: '', due: '', images: [], to: students.map(s => s.user_id) })}>+ New homework</button>
       <div className="seg">{[['review', `To review · ${toReview}`], ['all', `All · ${mine.length}`]].map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)}>{l}</button>)}</div>
     </div>
     {form && <div className="card hwnew">
       <h3>New homework</h3>
       <input className="inp" placeholder="Title — e.g. Backtest 20 NQ opening-range setups" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} autoFocus />
       <textarea className="inp" rows={4} placeholder="What exactly to do, how to submit, what you'll check…" value={form.body} onChange={e => setForm({ ...form, body: e.target.value })} />
+      <ImagePaste items={form.images} setItems={f => setForm(cur => ({ ...cur, images: typeof f === 'function' ? f(cur.images) : f }))} />
       <div className="qb-row"><input className="inp" placeholder="Materials link (Google Drive)" value={form.url} onChange={e => setForm({ ...form, url: e.target.value })} />
         <div className="chips-row"><span className="note">Due</span><input className="inp" type="date" style={{ width: 160 }} value={form.due} onChange={e => setForm({ ...form, due: e.target.value })} />
-          {[1, 3, 7].map(n => <button key={n} className="pick" onClick={() => { const d = new Date(); d.setDate(d.getDate() + n); setForm({ ...form, due: d.toISOString().slice(0, 10) }) }}>+{n}d</button>)}</div></div>
+          {[1, 3, 7].map(n => <button key={n} className="pick" onClick={() => { const d = new Date(); d.setDate(d.getDate() + n); setForm({ ...form, due: ymd(d) }) }}>+{n}d</button>)}</div></div>
       <div className="note" style={{ margin: '10px 0 6px' }}>Assign to</div>
       <div className="chips-row">
         <button className={'pick' + (form.to.length === students.length ? ' on' : '')} onClick={() => setForm({ ...form, to: form.to.length === students.length ? [] : students.map(s => s.user_id) })}>Everyone ({students.length})</button>
@@ -121,7 +155,7 @@ export function MentorHomework({ L, students, me }) {
       </div>
       {err && <div className="note" style={{ color: 'var(--loss)', marginTop: 8 }}>{err}</div>}
       <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 14 }}><button className="btn" onClick={() => setForm(null)}>Cancel</button>
-        <button className="btn primary" disabled={busy || !form.title.trim() || !form.to.length} onClick={create}>Assign to {form.to.length} student{form.to.length === 1 ? '' : 's'}</button></div>
+        <button className="btn primary" disabled={busy || !form.title.trim() || !form.to.length} onClick={create}>{busy ? 'Uploading…' : `Assign to ${form.to.length} student${form.to.length === 1 ? '' : 's'}`}</button></div>
     </div>}
     {!shown.length ? <div className="card empty">{filter === 'review' ? 'Nothing waiting for review.' : 'No homework yet.'}</div> :
       <div className="hwlist">{shown.map(a => { const subs = subsOf(a.id), c = k => subs.filter(s => s.status === k).length
@@ -131,6 +165,7 @@ export function MentorHomework({ L, students, me }) {
             <span className="note">{c('reviewed')} reviewed · {c('submitted')} to check · {c('assigned') + c('revision')} open</span></div>
           <div className="hw-meta">{a.due && <span>due {a.due}</span>}<span>{subs.length} student{subs.length === 1 ? '' : 's'}</span>
             {(a.author_id === me) && <button className="linkbtn" onClick={async () => { if (confirm('Delete this homework and all submissions?')) { await api.deleteAssignment(a.id); L.reload() } }}>Delete</button>}</div>
+          <HwImages paths={a.images} />
           <div className="progress3"><i style={{ flex: c('reviewed'), background: 'var(--win)' }} /><i style={{ flex: c('submitted'), background: '#e4e4e7' }} /><i style={{ flex: c('assigned') + c('revision'), background: 'rgba(255,255,255,.12)' }} /></div>
           {isOpen && <div className="subs">{subs.filter(s => filter === 'all' || s.status === 'submitted').map(s =>
             <Review key={s.student_id} a={a} s={s} student={students.find(x => x.user_id === s.student_id)} onDone={L.reload} />)}</div>}
@@ -145,6 +180,7 @@ function Review({ a, s, student, onDone }) {
     <div className="hw-h"><b>{name(student) || 'student'}</b><Status s={s.status} />{s.submitted_at && <span className="note">{s.submitted_at.slice(0, 10)}</span>}</div>
     {s.answer ? <div className="hw-body">{linkify(s.answer)}</div> : <div className="note">Not submitted yet.</div>}
     {s.links && <div className="hw-body">{linkify(s.links)}</div>}
+    <HwImages paths={s.images} />
     {s.status !== 'assigned' && <div className="rev">
       <div className="chips-row grades">{Array.from({ length: 11 }, (_, i) => <button key={i} className={'pick g' + (grade === i ? ' on' : '')} onClick={() => setGrade(grade === i ? '' : i)}>{i}</button>)}</div>
       <textarea className="inp" rows={2} placeholder="Feedback for the student…" value={txt} onChange={e => setTxt(e.target.value)} />
