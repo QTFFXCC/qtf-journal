@@ -33,10 +33,10 @@ export async function uploadPendingImages(uid, trades) {
   return changed ? out : null
 }
 
-async function pullAll(table) {
+async function pullAll(table, uid) {
   const rows = []; let from = 0
   for (;;) {
-    const { data, error } = await sb.from(table).select('id,data,deleted,updated_at').range(from, from + 999)
+    const { data, error } = await sb.from(table).select('id,data,deleted,updated_at').eq('user_id', uid).range(from, from + 999)
     if (error) throw error
     rows.push(...data); if (data.length < 1000) break; from += 1000
   }
@@ -61,7 +61,7 @@ export const COLLECTIONS = ['trades', 'accounts', 'days', 'certs']
 
 // Everything for the signed-in user, straight from the cloud (RLS limits rows to this user).
 export async function loadAll(uid) {
-  const remote = await Promise.all(COLLECTIONS.map(pullAll))
+  const remote = await Promise.all(COLLECTIONS.map(c => pullAll(c, uid)))
   const rs = await sb.from('settings').select('data').eq('user_id', uid).maybeSingle()
   if (rs.error) throw rs.error
   const out = {}, snap = {}
