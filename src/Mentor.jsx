@@ -1,0 +1,179 @@
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { listProfiles, loadStudent, rosterData, setMentor, setRole, useComments } from './mentor'
+import { mergeSettings } from './settings'
+import { Thread } from './Thread'
+import { money, plain, stats, todayStr, ymd } from './utils'
+
+const Dashboard = lazy(() => import('./Dashboard'))
+const Trades = lazy(() => import('./Trades'))
+const Journal = lazy(() => import('./Journal'))
+const Analytics = lazy(() => import('./Analytics'))
+const Accounts = lazy(() => import('./Accounts'))
+const Setups = lazy(() => import('./Setups'))
+
+const noop = () => {}
+const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return ymd(d) }
+const seen = iso => {
+  if (!iso) return 'never'
+  const h = (Date.now() - Date.parse(iso)) / 3.6e6
+  return h < 1 ? 'online recently' : h < 24 ? Math.floor(h) + 'h ago' : Math.floor(h / 24) + 'd ago'
+}
+const name = p => (p?.email || '').split('@')[0] || 'user'
+const initials = p => name(p).slice(0, 2).toUpperCase()
+
+function studentStats(d) {
+  const t = d?.trades || [], from30 = daysAgo(29), from7 = daysAgo(6)
+  const t30 = t.filter(x => x.date >= from30), s = stats(t), s30 = stats(t30)
+  const planned = t30.filter(x => x.onPlan), onPlan = planned.length ? planned.filter(x => x.onPlan === 'yes').length / planned.length : null
+  const journaled = (d?.days || []).filter(x => x.id >= from30 && (x.plan || x.review || Object.keys(x.rules || {}).length)).length
+  const tradeDays = new Set(t30.map(x => x.date)).size
+  const last = t.map(x => x.date).sort().pop() || ''
+  const spark = []; let cum = 0
+  for (const x of [...t30].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time))) { cum += +x.pnl || 0; spark.push(cum) }
+  return { s, s30, onPlan, journaled, tradeDays, last, spark, active7: t.some(x => x.date >= from7) }
+}
+
+function Spark({ v }) {
+  if (v.length < 2) return <div className="mspark" />
+  const lo = Math.min(0, ...v), hi = Math.max(0, ...v), W = 100, H = 28
+  const d = v.map((y, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1)) * W} ${H - ((y - lo) / (hi - lo || 1)) * H}`).join(' ')
+  return <svg className="mspark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none"><path d={d} fill="none" stroke={v[v.length - 1] >= 0 ? 'var(--win)' : 'var(--loss)'} strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg>
+}
+
+export default function Mentor({ me, profile }) {
+  const isAdmin = profile?.role === 'admin'
+  const [tab, setTab] = useState('students')
+  const [people, setPeople] = useState(null), [data, setData] = useState({}), [err, setErr] = useState('')
+  const [open, setOpen] = useState(null), [q, setQ] = useState(''), [sort, setSort] = useState('active')
+  const reload = async () => {
+    try {
+      const ps = await listProfiles(); setPeople(ps)
+      const studs = ps.filter(p => p.user_id !== me && (isAdmin || p.mentor_id === me))
+      setData(await rosterData(studs.map(p => p.user_id)))
+    } catch (e) { setErr(e.message || String(e)) }
+  }
+  useEffect(() => { reload() }, [])
+  const byId = useMemo(() => Object.fromEntries((people || []).map(p => [p.user_id, p])), [people])
+  const students = useMemo(() => (people || []).filter(p => p.user_id !== me && (isAdmin || p.mentor_id === me))
+    .map(p => ({ p, st: studentStats(data[p.user_id]), unread: data[p.user_id]?.unread || 0 })), [people, data])
+  const shown = students.filter(x => !q || (x.p.email || '').toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => sort === 'pnl' ? b.st.s30.total - a.st.s30.total : sort === 'unread' ? b.unread - a.unread : sort === 'plan' ? (a.st.onPlan ?? 2) - (b.st.onPlan ?? 2)
+      : (b.st.last || b.p.last_seen || '').localeCompare(a.st.last || a.p.last_seen || ''))
+
+  if (open) return <StudentView p={byId[open]} mentor={byId[byId[open]?.mentor_id]} me={me} onBack={() => { setOpen(null); reload() }} />
+  if (err) return <div className="card empty">Could not load students: {err}</div>
+  if (!people) return <div className="card empty">Loading students…</div>
+
+  const active = students.filter(x => x.st.active7).length
+  const pnl30 = students.reduce((a, x) => a + x.st.s30.total, 0)
+  const unread = students.reduce((a, x) => a + x.unread, 0)
+  const offPlan = students.filter(x => x.st.onPlan != null && x.st.onPlan < 0.7).length
+  return <div>
+    {isAdmin && <div className="seg" style={{ marginBottom: 14, width: 'fit-content' }}>
+      {[['students', 'Students'], ['users', 'Users & roles']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>}
+
+    {tab === 'users' && isAdmin ? <Users people={people} me={me} onChange={reload} /> : <>
+      <div className="grid g4 kpis" style={{ marginBottom: 14 }}>
+        {[['Students', students.length, '', isAdmin ? 'everyone you can see as admin' : 'assigned to you'],
+          ['Active this week', active, '', `${students.length - active} quiet for 7+ days`],
+          ['Students P&L · 30d', money(pnl30), pnl30 >= 0 ? 'pos' : 'neg', 'sum across the roster'],
+          ['Need attention', offPlan + (unread ? ` · ${unread} new` : ''), offPlan ? 'neg' : '', 'under 70% on-plan · unread replies']].map(([l, v, c, s]) =>
+          <div key={l} className="card tile"><small>{l}</small><b className={c}>{v}</b><div><span>{s}</span></div></div>)}
+      </div>
+      <div className="toolbar">
+        <input className="inp" style={{ maxWidth: 260 }} placeholder="Search students…" value={q} onChange={e => setQ(e.target.value)} />
+        <div className="seg">{[['active', 'Recent'], ['pnl', 'P&L 30d'], ['plan', 'Off-plan first'], ['unread', 'Unread']].map(([k, l]) => <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>{l}</button>)}</div>
+      </div>
+      {!shown.length ? <div className="card empty">{students.length ? 'No match.' : isAdmin ? 'No other users yet.' : 'No students assigned to you yet — the admin assigns them in Users & roles.'}</div>
+        : <div className="roster">{shown.map(({ p, st, unread }) => <button key={p.user_id} className="card stu" onClick={() => setOpen(p.user_id)}>
+          <div className="stu-h"><i className="ava">{initials(p)}</i><div style={{ minWidth: 0 }}><b>{name(p)}</b><span>{p.email}</span></div>
+            {unread > 0 && <em className="dotn">{unread}</em>}<span className={'badge st-' + (p.role === 'student' ? 'eval' : 'funded')}>{p.role}</span></div>
+          <Spark v={st.spark} />
+          <div className="stu-g">
+            <div><small>P&L 30d</small><b className={st.s30.total >= 0 ? 'pos' : 'neg'}>{money(st.s30.total)}</b></div>
+            <div><small>Win rate</small><b>{st.s30.n ? st.s30.winrate.toFixed(0) + '%' : '—'}</b></div>
+            <div><small>Profit factor</small><b>{st.s30.n ? (isFinite(st.s30.pf) ? st.s30.pf.toFixed(2) : '∞') : '—'}</b></div>
+            <div><small>On plan</small><b className={st.onPlan == null ? '' : st.onPlan >= 0.8 ? 'pos' : st.onPlan < 0.6 ? 'neg' : ''}>{st.onPlan == null ? '—' : Math.round(st.onPlan * 100) + '%'}</b></div>
+            <div><small>Journaled</small><b>{st.journaled}/{st.tradeDays || 0}<span className="note"> d</span></b></div>
+            <div><small>Trades 30d</small><b>{st.s30.n}</b></div>
+          </div>
+          <div className="stu-f"><span>Last trade {st.last || '—'}</span><span>Seen {seen(p.last_seen)}</span>{isAdmin && p.mentor_id && <span>Mentor {name(byId[p.mentor_id])}</span>}</div>
+        </button>)}</div>}
+    </>}
+  </div>
+}
+
+function Users({ people, me, onChange }) {
+  const [busy, setBusy] = useState(''), [err, setErr] = useState('')
+  const mentors = people.filter(p => p.role === 'mentor' || p.role === 'admin')
+  const act = async (id, fn) => { setBusy(id); setErr(''); try { await fn(); await onChange() } catch (e) { setErr(e.message || String(e)) } setBusy('') }
+  return <div className="card" style={{ padding: 0, overflowX: 'auto' }}>
+    {err && <div className="warnbox" style={{ margin: 12 }}>{err}</div>}
+    <table><thead><tr><th>User</th><th>Role</th><th>Mentor</th><th>Joined</th><th>Last seen</th></tr></thead>
+      <tbody>{people.map(p => <tr key={p.user_id} style={{ opacity: busy === p.user_id ? .5 : 1 }}>
+        <td><b>{p.email}</b>{p.user_id === me && <span className="note"> · you</span>}</td>
+        <td><select className="sel" style={{ width: 120 }} disabled={p.user_id === me || !!busy} value={p.role} onChange={e => act(p.user_id, () => setRole(p.user_id, e.target.value))}>
+          {['student', 'mentor', 'admin'].map(r => <option key={r}>{r}</option>)}</select></td>
+        <td>{p.role === 'student' ? <select className="sel" style={{ width: 200 }} disabled={!!busy} value={p.mentor_id || ''} onChange={e => act(p.user_id, () => setMentor(p.user_id, e.target.value))}>
+          <option value="">— none —</option>{mentors.map(m => <option key={m.user_id} value={m.user_id}>{m.email}</option>)}</select> : <span className="note">—</span>}</td>
+        <td>{(p.created_at || '').slice(0, 10)}</td><td>{seen(p.last_seen)}</td></tr>)}</tbody></table>
+    <div className="note" style={{ padding: 14 }}>Everyone who signs up starts as a student. Mentors see only the students assigned to them; admins see everyone and manage roles. Mentors can read journals and leave feedback, never edit.</div>
+  </div>
+}
+
+const TABS = [['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['fb', 'Feedback']]
+
+function StudentView({ p, mentor, me, onBack }) {
+  const [d, setD] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('dash')
+  const c = useComments(p.user_id, me)
+  useEffect(() => { loadStudent(p.user_id).then(x => setD({ ...x, settings: mergeSettings(x.settings) }), e => setErr(e.message || String(e))) }, [p.user_id])
+  useEffect(() => { c.markRead() }, [c.list.length])
+  useEffect(() => { // pull screenshots lazily so the gallery/drawers show them
+    if (!d) return
+    let alive = true
+    ;(async () => { const { downloadImg } = await import('./cloud')
+      for (const t of d.trades.filter(t => t.imgPath && !t.img).slice(0, 200)) {
+        try { const img = await downloadImg(t.imgPath); if (!alive) return; setD(x => ({ ...x, trades: x.trades.map(y => y.id === t.id ? { ...y, img } : y) })) } catch {}
+      } })()
+    return () => { alive = false }
+  }, [!!d])
+  const props = d && { trades: d.trades, allTrades: d.trades, setTrades: noop, accounts: d.accounts, setAccounts: noop, days: d.days, setDays: noop, settings: d.settings, setSettings: noop, readOnly: true, comments: c }
+  const st = d && studentStats(d)
+  return <div>
+    <div className="card stuhead">
+      <button className="btn" onClick={onBack}>← Students</button>
+      <i className="ava big">{initials(p)}</i>
+      <div style={{ minWidth: 0, flex: 1 }}><b style={{ fontSize: 18 }}>{name(p)}</b><div className="note">{p.email} · seen {seen(p.last_seen)}{mentor ? ` · mentor ${mentor.email}` : ''}</div></div>
+      <span className="badge">read-only</span>
+      {st && <div className="stuhead-k"><div><small>All-time</small><b className={st.s.total >= 0 ? 'pos' : 'neg'}>{money(st.s.total)}</b></div><div><small>30d</small><b className={st.s30.total >= 0 ? 'pos' : 'neg'}>{money(st.s30.total)}</b></div><div><small>Trades</small><b>{st.s.n}</b></div></div>}
+    </div>
+    <div className="seg stutabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{k === 'fb' && c.list.length ? ` · ${c.list.length}` : ''}</button>)}</div>
+    {err ? <div className="card empty">Could not open this journal: {err}</div> : !d ? <div className="card empty">Loading journal…</div> :
+      <Suspense fallback={<div className="card empty">Loading…</div>}>
+        {tab === 'dash' && <Dashboard {...props} />}
+        {tab === 'trades' && <Trades {...props} />}
+        {tab === 'journal' && <Journal {...props} />}
+        {tab === 'an' && <Analytics {...props} />}
+        {tab === 'setups' && <Setups {...props} />}
+        {tab === 'acc' && <Accounts {...props} />}
+        {tab === 'fb' && <Feedback c={c} trades={d.trades} coach onOpenTrade={() => setTab('trades')} />}
+      </Suspense>}
+  </div>
+}
+
+// All feedback in one place: the general channel plus every comment on trades and days.
+export function Feedback({ c, trades = [], coach }) {
+  useEffect(() => { c.markRead() }, [c.list.length])
+  const byTrade = Object.fromEntries(trades.map(t => [t.id, t]))
+  const targeted = [...c.list].filter(m => m.target_type !== 'general').reverse()
+  const label = m => m.target_type === 'day' ? `Journal · ${m.target_id}` : (t => t ? `Trade · ${t.date} ${t.instr} ${money(+t.pnl)}` : 'Trade (deleted)')(byTrade[m.target_id])
+  return <div className="grid g2" style={{ alignItems: 'start' }}>
+    <div className="card"><Thread c={c} type="general" title={coach ? 'General feedback' : 'Chat with your mentor'} placeholder={coach ? 'Overall feedback, homework, goals for next week…' : 'Ask your mentor anything…'} /></div>
+    <div className="card"><div className="thread-h"><span>On trades and journal days</span><small>{targeted.length}</small></div>
+      {!targeted.length && <div className="note">Comments left on individual trades and journal days show up here.</div>}
+      {targeted.map(m => <div key={m.id} className={'msg' + (m.author_id === c.me ? ' mine' : '') + (m.author_role !== 'student' ? ' coach' : '')}>
+        <div className="msg-h"><b>{m.author_id === c.me ? 'You' : (m.author_email || '').split('@')[0]}</b><span>{label(m)}</span><span>{new Date(m.created_at).toLocaleDateString()}</span></div>
+        <div className="msg-b">{m.body}</div></div>)}
+    </div>
+  </div>
+}

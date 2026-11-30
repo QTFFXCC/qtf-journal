@@ -5,6 +5,7 @@ import { Logo } from './ui'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { useJournal } from './useCloud'
+import { useComments } from './mentor'
 import { AuthScreen, LegacyBanner, Splash } from './Auth'
 import { money, parseDay, stats, todayStr, ymd } from './utils'
 
@@ -16,6 +17,8 @@ const Accounts = lazy(() => import('./Accounts'))
 const Data = lazy(() => import('./Data'))
 const Achievements = lazy(() => import('./Achievements'))
 const Journal = lazy(() => import('./Journal'))
+const Mentor = lazy(() => import('./Mentor'))
+const FeedbackPage = lazy(() => import('./Mentor').then(m => ({ default: m.Feedback })))
 
 const I = {
   dash: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
@@ -25,12 +28,14 @@ const I = {
   setups: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6',
   sim: 'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2',
   acc: 'M3 7h18v12H3zM3 11h18M7 15h4',
+  fb: 'M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12zM8 11h8M8 14h5',
+  mentor: 'M16 20v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 18.5V20M10 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM20 20v-1.5a3.5 3.5 0 0 0-2.5-3.3M15.5 4.2a3.5 3.5 0 0 1 0 6.6',
   ach: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',
   data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
 }
 const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['trades', 'Trades', 'Log, review and browse every trade', true], ['journal', 'Journal', 'Daily plan, rules checklist and review', true], ['setups', 'Setups', 'Which combinations of theory, model, tools, target, RR and time work best', true], ['an', 'Analytics', 'Risk-adjusted metrics, MAE/MFE and arguments', true],
-  ['sim', 'Simulator', 'Monte Carlo for prop challenges and budget', true], ['acc', 'Accounts', 'Prop accounts, purchases, payouts, passed and blown history', false], ['ach', 'Achievements', 'All-time payouts and certificate gallery', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false]]
-const SHORT = { dash: 'Home', trades: 'Trades', journal: 'Journal', setups: 'Setups', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', data: 'Settings' }
+  ['sim', 'Simulator', 'Monte Carlo for prop challenges and budget', true], ['acc', 'Accounts', 'Prop accounts, purchases, payouts, passed and blown history', false], ['ach', 'Achievements', 'All-time payouts and certificate gallery', false], ['fb', 'Feedback', 'Comments from your mentor on your trades and journal', false], ['mentor', 'Mentor', 'Your students — journals, stats and feedback', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false]]
+const SHORT = { dash: 'Home', trades: 'Trades', journal: 'Journal', setups: 'Setups', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', fb: 'Coach', mentor: 'Mentor', data: 'Settings' }
 const RANGES = [['all', 'All time'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['ytd', 'Year to date'], ['custom', 'Custom…']]
 
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -63,6 +68,8 @@ function Workspace({ j }) {
   const [tab, setTab] = useState('dash')
   const { trades, setTrades, accounts, setAccounts, days, setDays, certs, setCerts, settings, setSettings } = j
   const cloud = j
+  const comments = useComments(j.user.id, j.user.id)
+  const tabs = TABS.filter(t => t[0] !== 'mentor' || j.role === 'mentor' || j.role === 'admin')
   const [range, setRange] = useState({ k: 'all', from: '', to: todayStr() })
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur) }, [settings.noBlur])
   useEffect(() => { document.body.dataset.font = settings.font || 'manrope' }, [settings.font])
@@ -81,16 +88,16 @@ function Workspace({ j }) {
     if (range.k === 'custom') { from = range.from; to = range.to || to }
     return trades.filter(t => (!from || t.date >= from) && (!to || t.date <= to))
   }, [trades, range])
-  const s = stats(view), cur = TABS.find(t => t[0] === tab)
-  const props = { trades: view, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud }
+  const s = stats(view), cur = tabs.find(t => t[0] === tab) || tabs[0]
+  const props = { trades: view, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud, comments }
   return (
     <MotionConfig reducedMotion="user"><div className="layout">
       <div className="bgfx"><i /><i /><Field /></div><div className="grain" />
       <aside className="side">
         <div className="brand"><Logo /><span className="wordmark">QTF<em>Journal</em></span></div>
-        {TABS.map(([k, l]) => <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
+        {tabs.map(([k, l]) => <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
           {tab === k && <div className="pill" />}
-          <span><Icon d={I[k]} /><em className="full">{l}</em><em className="short">{SHORT[k]}</em></span></button>)}
+          <span><Icon d={I[k]} /><em className="full">{l}</em><em className="short">{SHORT[k]}</em>{k === 'fb' && comments.unread > 0 && <i className="navbadge">{comments.unread}</i>}</span></button>)}
         <button className="nav syncbtn" style={{ marginTop: 'auto', fontSize: 12 }} onClick={() => setTab('data')} title={cloud.status.msg || ''}>
           <span><i style={{ width: 8, height: 8, borderRadius: 9, flex: 'none', background: { synced: '#4ade80', saving: '#a1a1aa', error: '#f87171', offline: '#a1a1aa' }[cloud.status.state] || '#52525b' }} />
             <span className="syncmail"><b>{({ synced: 'Saved', saving: 'Saving…', error: 'Not saved — retrying', offline: 'Offline — not saved' })[cloud.status.state] || 'Cloud'}</b><small>{cloud.user.email}</small></span></span></button>
@@ -114,6 +121,8 @@ function Workspace({ j }) {
               {tab === 'sim' && <Simulator {...props} />}
               {tab === 'acc' && <Accounts {...props} trades={trades} />}
               {tab === 'ach' && <Achievements certs={certs} setCerts={setCerts} />}
+              {tab === 'fb' && <FeedbackPage c={comments} trades={trades} />}
+              {tab === 'mentor' && <Mentor me={j.user.id} profile={j.profile} />}
               {tab === 'data' && <Data {...props} trades={trades} certs={certs} setCerts={setCerts} />}
             </Suspense></div>
           </div>}

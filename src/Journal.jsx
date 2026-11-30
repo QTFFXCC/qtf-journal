@@ -1,3 +1,4 @@
+import { Thread } from './Thread'
 import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { C } from './theme'
@@ -15,7 +16,7 @@ function Scale({ value, onChange, label }) {
       style={{ cursor: 'pointer', width: 34, textAlign: 'center', padding: '5px 0', background: n <= value ? 'rgba(255,255,255,.85)' : undefined, color: n <= value ? '#0a0a0b' : undefined }}>{n}</motion.button>)}</div></div>
 }
 
-export default function Journal({ trades, allTrades, days, setDays, settings }) {
+export default function Journal({ trades, allTrades, days, setDays, settings, readOnly, comments }) {
   const rules = settings?.rules?.length ? settings.rules : DEFAULT_RULES
   const [sel, setSel] = useState(todayStr())
   const byDate = useMemo(() => { const m = {}; allTrades.forEach(t => { (m[t.date] ||= []).push(t) }); return m }, [allTrades])
@@ -59,7 +60,7 @@ export default function Journal({ trades, allTrades, days, setDays, settings }) 
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8, marginBottom: 16 }}>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{fmtDay(sel)}{sel === todayStr() ? ' · today' : ''}</h2>
             <span className="note">{dayTrades.length} trades · <b className={tone(dayPnl)}>{money(dayPnl)}</b></span></div>
-          <div className="form">
+          <fieldset className="rofs" disabled={readOnly}><div className="form">
             <div className="full"><label>Pre-session plan — bias, levels, which setups, max trades</label><textarea className="inp" rows="4" value={cur.plan} onChange={e => upd({ plan: e.target.value })} /></div>
             <div><label>Bias</label><div className="seg">{BIAS.map(b => <button key={b} style={{ background: cur.bias === b ? 'rgba(255,255,255,.14)' : undefined, color: cur.bias === b ? '#fff' : undefined }} onClick={() => upd({ bias: cur.bias === b ? '' : b })}>{b}</button>)}</div></div>
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}><Scale label="Mood" value={cur.mood} onChange={v => upd({ mood: v })} /><Scale label="Focus" value={cur.focus} onChange={v => upd({ focus: v })} /></div>
@@ -69,12 +70,13 @@ export default function Journal({ trades, allTrades, days, setDays, settings }) 
                   <input type="checkbox" checked={on} onChange={() => upd({ rules: { ...cur.rules, [r.id]: !on } })} style={{ width: 16, height: 16, accentColor: '#4ade80' }} />{r.text}</motion.label> })}</div></div>
             <div className="full"><label>Post-session review — what happened, did I follow the plan</label><textarea className="inp" rows="4" value={cur.review} onChange={e => upd({ review: e.target.value })} /></div>
             <div className="full"><label>Lesson for tomorrow</label><textarea className="inp" rows="2" value={cur.lessons} onChange={e => upd({ lessons: e.target.value })} /></div>
-          </div>
+          </div></fieldset>
           {dayTrades.length > 0 && <div style={{ marginTop: 18 }}><label className="note">Trades this day</label>
             <div style={{ display: 'grid', gap: 4, marginTop: 6 }}>{dayTrades.map(t => <div key={t.id} style={{ display: 'flex', gap: 12, fontSize: 13, alignItems: 'center' }}>
               <span className="note" style={{ width: 44 }}>{t.time}</span><span style={{ flex: 1 }}>{setupCode(t) || t.instr}</span>
               {t.onPlan && <span className="tag" style={{ color: t.onPlan === 'yes' ? C.win : C.loss }}>{t.onPlan === 'yes' ? 'plan' : 'off-plan'}</span>}
               <b className={tone(+t.pnl)} style={{ width: 80, textAlign: 'right' }}>{money(+t.pnl)}</b></div>)}</div></div>}
+          {comments && <Thread c={comments} type="day" id={sel} title={readOnly ? 'Feedback on this day' : 'Mentor feedback'} placeholder={readOnly ? 'Comment on their plan or review…' : 'Reply or ask your mentor…'} />}
         </motion.div>
       </div>
       {filled.length > 0 && <motion.div className="card mt"><h3>Rule adherence</h3>

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { downloadImg, loadAll, pushChanges, sb, uploadPendingImages } from './cloud'
 import { mergeSettings } from './settings'
+import { getProfile, touch } from './mentor'
 
 const EMPTY = { trades: [], accounts: [], days: [], certs: [] }
 const redirect = () => /^https?:/.test(location.href) ? location.origin + location.pathname : undefined
@@ -13,7 +14,7 @@ export function useJournal() {
   const [recovery, setRecovery] = useState(false)
   const [data, setData] = useState(EMPTY)
   const [settings, setSettingsS] = useState(() => mergeSettings(null))
-  const [loaded, setLoaded] = useState(false)
+  const [loaded, setLoaded] = useState(false), [profile, setProfile] = useState(null)
   const [status, setStatus] = useState({ state: 'loading' })   // loading | saving | synced | error | offline
   const snap = useRef(null), owner = useRef(null), busy = useRef(false), again = useRef(false), dirty = useRef(false)
   const refs = useRef({}); refs.current = { data, settings }
@@ -31,9 +32,10 @@ export function useJournal() {
   // (re)load whenever the signed-in user changes — never carry data between users
   useEffect(() => {
     let alive = true
-    setData(EMPTY); setSettingsS(mergeSettings(null)); setLoaded(false); snap.current = null; owner.current = null; dirty.current = false
+    setData(EMPTY); setSettingsS(mergeSettings(null)); setLoaded(false); setProfile(null); snap.current = null; owner.current = null; dirty.current = false
     if (!uid) return
     setStatus({ state: 'loading' })
+    getProfile(uid).then(p => alive && setProfile(p || { role: 'student' }), () => alive && setProfile({ role: 'student' })); touch()
     loadAll(uid).then(({ data: d, snap: s }) => {
       if (!alive) return
       snap.current = s; owner.current = uid
@@ -91,7 +93,7 @@ export function useJournal() {
     signOut: async () => { if (dirty.current) await save(); return sb.auth.signOut() },
   }
   return {
-    session, user: session?.user, recovery, loaded, status, auth, syncNow: save,
+    session, user: session?.user, profile, role: profile?.role || 'student', recovery, loaded, status, auth, syncNow: save,
     trades: data.trades, setTrades: setCol('trades'), accounts: data.accounts, setAccounts: setCol('accounts'),
     days: data.days, setDays: setCol('days'), certs: data.certs, setCerts: setCol('certs'), settings, setSettings,
   }

@@ -1,3 +1,4 @@
+import { Thread } from './Thread'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import Calendar from './Calendar'
@@ -43,16 +44,17 @@ function SetupBuilder({ t, setT, dims }) {
 }
 
 // Screenshot input: paste (Ctrl/Cmd+V anywhere in the form), drag & drop, a clipboard button, or a file.
-function ShotDrop({ img, onImage, onRemove }) {
+function ShotDrop({ img, onImage, onRemove, readOnly }) {
   const [over, setOver] = useState(false), [msg, setMsg] = useState('')
   const take = async f => { if (!f || !f.type?.startsWith('image/')) return false; onImage(await resizeImage(f, 1600)); setMsg(''); return true }
   useEffect(() => {
+    if (readOnly) return
     const h = e => {
       const f = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'))?.getAsFile()
       if (f) { e.preventDefault(); take(f) } // text pastes pass through untouched
     }
     window.addEventListener('paste', h); return () => window.removeEventListener('paste', h)
-  }, [])
+  }, [readOnly])
   const fromClipboard = async () => {
     try {
       for (const item of await navigator.clipboard.read()) {
@@ -63,6 +65,7 @@ function ShotDrop({ img, onImage, onRemove }) {
     } catch { setMsg('Browser blocked clipboard access — press Ctrl/Cmd+V instead') }
   }
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
+  if (readOnly) return img ? <a href={img} target="_blank" rel="noreferrer"><img className="shot" src={img} style={{ width: '100%', borderRadius: 12 }} /></a> : <div className="note">No screenshot</div>
   return <div>
     {img ? <div className="shotwrap"><img className="shot" src={img} />
       <div className="shotbar"><button type="button" className="btn sm" onClick={fromClipboard}>Replace from clipboard</button>
@@ -80,7 +83,7 @@ function ShotDrop({ img, onImage, onRemove }) {
   </div>
 }
 
-function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, onDelete, onClose, isNew }) {
+function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, onDelete, onClose, isNew , readOnly, comments }) {
   const [t, setT] = useState({ tags: [], mae: '', mfe: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
   const set = (k, v) => setT(p => ({ ...p, [k]: v }))
   const auto = () => {
@@ -91,8 +94,8 @@ function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, 
   const sel = (k, opts) => <select className="sel" value={t[k]} onChange={e => set(k, e.target.value)}>{opts.map(o => <option key={o.v ?? o} value={o.v ?? o}>{o.l ?? o}</option>)}</select>
   const num = (k, l) => <div><label>{l}</label><input className="inp" type="number" step="any" value={t[k]} onChange={e => set(k, e.target.value)} /></div>
   return <>
-    <h2>{isNew ? 'New trade' : 'Trade'}</h2>
-    <div className="form">
+    <h2>{isNew ? 'New trade' : 'Trade'}{readOnly && <span className="badge" style={{ marginLeft: 10, fontSize: 11, verticalAlign: 'middle' }}>read-only</span>}</h2>
+    <fieldset className="rofs" disabled={readOnly}><div className="form">
       <div><label>Date</label><input className="inp" type="date" value={t.date} onChange={e => set('date', e.target.value)} /></div>
       <div><label>Entry time</label><input className="inp" type="time" value={t.time} onChange={e => set('time', e.target.value)} /></div>
       <div><label>Instrument</label>{sel('instr', Object.entries(INSTRUMENTS).map(([v, o]) => ({ v, l: o.label })))}</div>
@@ -116,19 +119,22 @@ function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, 
       <div className="full"><label>Execution quality</label><div className="stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= t.rating ? 'on' : ''} onClick={() => set('rating', n)}>★</button>)}</div></div>
       <div className="full"><label>Notes / review</label><textarea className="inp" rows="4" value={t.note} onChange={e => set('note', e.target.value)} /></div>
       <div className="full"><label>Screenshot</label>
-        <ShotDrop img={t.img} onImage={img => setT(p => ({ ...p, img, imgPath: '' }))} onRemove={() => setT(p => ({ ...p, img: '', imgPath: '' }))} /></div>
-    </div>
+        <ShotDrop readOnly={readOnly} img={t.img} onImage={img => setT(p => ({ ...p, img, imgPath: '' }))} onRemove={() => setT(p => ({ ...p, img: '', imgPath: '' }))} /></div>
+    </div></fieldset>
     {(() => { const w = tradeWarnings(t, allTrades || [], settings, isNew); const risk = tradeRisk(t)
       return <>{risk > 0 && <div className="note" style={{ marginTop: 14 }}>Risk on this trade: ${risk.toFixed(0)}</div>}
         {w.map((x, i) => <div key={i} className="warnbox" style={{ marginTop: 8, borderColor: 'rgba(248,113,113,.4)', color: '#fecaca' }}>{x}</div>)}</> })()}
+    {!isNew && comments && <Thread c={comments} type="trade" id={t.id} title={readOnly ? 'Feedback on this trade' : 'Mentor feedback'} placeholder={readOnly ? 'What should they notice about this trade?' : 'Reply or ask your mentor…'} />}
     <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 22 }}>
+      {readOnly ? <button className="btn" onClick={onClose}>Close</button> : <>
       {!isNew && <button className="btn danger" onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>Delete</button>}
       <button className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn primary" onClick={() => onSave({ ...t, pnl: t.pnl === '' ? 0 : +t.pnl, fees: t.fees === '' ? '' : +t.fees })}>Save</button></div>
+      <button className="btn primary" onClick={() => onSave({ ...t, pnl: t.pnl === '' ? 0 : +t.pnl, fees: t.fees === '' ? '' : +t.fees })}>Save</button></>}</div>
   </>
 }
 
-export default function Trades({ trades, allTrades, setTrades, accounts, settings, focus, clearFocus }) {
+export default function Trades({ trades, allTrades, setTrades, accounts, settings, focus, clearFocus, readOnly, comments }) {
+  const cnt = useMemo(() => { const m = {}; for (const c of comments?.list || []) if (c.target_type === 'trade') m[c.target_id] = (m[c.target_id] || 0) + 1; return m }, [comments?.list])
   const [view, setView] = useState('table')
   const [q, setQ] = useState(''), [f, setF] = useState({ instr: '', account: '', side: '', res: '', tag: '' }), [sort, setSort] = useState({ k: 'date', d: -1 }), [edit, setEdit] = useState(null)
   useEffect(() => { if (focus) { const t = trades.find(x => x.id === focus); if (t) setEdit({ t, isNew: false }); clearFocus?.() } }, [focus])
@@ -150,7 +156,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
         <input className="inp" placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} />
         {F('instr', 'Instrument', uniq('instr'))}{F('account', 'Account', uniq('account'))}{F('side', 'Side', ['Long', 'Short'])}{F('res', 'Result', [{ v: 'win', l: 'Win' }, { v: 'loss', l: 'Loss' }])}{F('tag', 'Argument', known)}
         <div style={{ flex: 1 }} /><span style={{ color: '#838994' }}>{rows.length} trades</span>
-        <button className="btn primary" onClick={() => setEdit({ t: blank(accounts), isNew: true })}>+ Trade</button></div>
+        {!readOnly && <button className="btn primary" onClick={() => setEdit({ t: blank(accounts), isNew: true })}>+ Trade</button>}</div>
 
       {view === 'table' && <div className="card" style={{ padding: 4, overflowX: 'auto' }}>
         {rows.length ? <table><thead><tr>{th('date', 'Date')}{th('instr', 'Instr.')}{th('side', 'Side')}{th('account', 'Account')}{th('sT', 'Setup')}{th('qty', 'Qty')}{th('pnl', 'P&L')}{th('r', 'R')}<th>Arguments</th>{th('rating', '★')}<th></th></tr></thead>
@@ -159,7 +165,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
               <td>{t.date} <span style={{ color: '#838994' }}>{t.time}</span></td><td>{t.instr}</td><td><span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></td>
               <td>{accName(accounts, t)}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}{t.onPlan === 'no' && <span className="tag" style={{ marginLeft: 6, color: '#f87171' }}>off-plan</span>}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
               <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(t.tags || []).map(g => <span key={g} className="tag" style={{ marginRight: 4 }}>{g}</span>)}</td>
-              <td style={{ color: '#d4d4d8' }}>{'★'.repeat(t.rating || 0)}</td><td>{t.img ? '🖼' : ''}</td></motion.tr>)}</AnimatePresence></tbody></table>
+              <td style={{ color: '#d4d4d8' }}>{'★'.repeat(t.rating || 0)}</td><td style={{ whiteSpace: 'nowrap' }}>{t.img ? '🖼' : ''}{cnt[t.id] ? <span className="ccount">💬 {cnt[t.id]}</span> : ''}</td></motion.tr>)}</AnimatePresence></tbody></table>
           : <div className="empty">No matching trades</div>}
       </div>}
 
@@ -179,7 +185,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
       <AnimatePresence>{edit && <>
         <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setEdit(null)} />
         <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
-          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} settings={settings} allTrades={allTrades} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
+          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} settings={settings} allTrades={allTrades} readOnly={readOnly} comments={comments} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
         </motion.div></>}</AnimatePresence>
     </div>)
 }

@@ -58,8 +58,9 @@ function Ring({ pct, color }) {
 }
 const Badge = ({ st }) => <span className={'badge st-' + st.toLowerCase()}>{st}</span>
 
-export default function Accounts({ accounts, setAccounts, trades }) {
-  const [edit, setEdit] = useState(null)
+export default function Accounts({ accounts, setAccounts, trades, readOnly }) {
+  const [edit, setEditS] = useState(null)
+  const setEdit = v => !readOnly && setEditS(v)
   const [firm, setFirm] = useState('All')
   const [view, setView] = useState('active')
   useEffect(() => { const h = e => e.key === 'Escape' && setEdit(null); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [])
@@ -91,7 +92,7 @@ export default function Accounts({ accounts, setAccounts, trades }) {
   return (
     <div>
       <div className="toolbar">
-        <button className="btn primary" onClick={() => setEdit({ id: uid(), name: '', firm: FIRMS[0], size: 100000, target: 6000, maxDD: 3000, ddType: 'eod', status: 'Eval', cost: '', bought: todayStr(), events: [] })}>+ Account</button>
+        {!readOnly && <button className="btn primary" onClick={() => setEdit({ id: uid(), name: '', firm: FIRMS[0], size: 100000, target: 6000, maxDD: 3000, ddType: 'eod', status: 'Eval', cost: '', bought: todayStr(), events: [] })}>+ Account</button>}
         <div className="seg">{['All', ...firms].map(f => <button key={f} className={firm === f ? 'on' : ''} onClick={() => setFirm(f)}>{f}</button>)}</div>
       </div>
 
@@ -155,9 +156,9 @@ export default function Accounts({ accounts, setAccounts, trades }) {
         : <div className="card empty">No purchases or payouts yet. Set a purchase cost on an account and log payouts in its history.</div>)}
 
       <AnimatePresence>{edit && <>
-        <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setEdit(null)} />
+        <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setEditS(null)} />
         <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
-          <AccountForm edit={edit} setEdit={setEdit} isOld={accounts.some(x => x.id === edit.id)} onSave={save}
+          <AccountForm edit={edit} setEdit={setEditS} isOld={accounts.some(x => x.id === edit.id)} onSave={save}
             onDelete={() => confirm('Delete this account? Its trades stay in the journal.') && (setAccounts(accounts.filter(x => x.id !== edit.id)), setEdit(null))} />
         </motion.div></>}</AnimatePresence>
     </div>)

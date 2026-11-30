@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', 'Data & settings': 'Settings' }
+const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Feedback: 'Coach', Mentor: 'Mentor', 'Data & settings': 'Settings' }
 // desktop shows full labels, the phone's bottom bar short ones
 const nav = async (page, label) => {
   const full = page.locator('aside button', { has: page.locator('em.full', { hasText: new RegExp(`^${label.replace(/[&]/g, '\\$&')}$`) }) })
@@ -8,40 +8,7 @@ const nav = async (page, label) => {
   return page.locator('aside button', { has: page.locator('em.short', { hasText: new RegExp(`^${SHORT[label]}$`) }) }).click()
 }
 
-// ——— in-memory fake of the Supabase API: auth, tables (per user) and storage ———
-const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
-const jwt = (id, email) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, email, role: 'authenticated', aud: 'authenticated', exp: 4102444800 })}.sig`
-async function fakeSupabase(page, db = { rows: {}, files: {} }) {
-  const userOf = req => { const t = (req.headers().authorization || '').split('.')[1]; try { return JSON.parse(Buffer.from(t, 'base64url').toString()).sub } catch { return null } }
-  await page.route(/supabase\.co\/auth\/v1\/.*/, async route => {
-    const url = route.request().url()
-    if (url.includes('/token')) {
-      const { email } = route.request().postDataJSON(); const id = 'u-' + email.replace(/\W/g, '')
-      const user = { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() }
-      return route.fulfill({ json: { access_token: jwt(id, email), token_type: 'bearer', expires_in: 36000, expires_at: Math.floor(Date.now() / 1000) + 36000, refresh_token: 'r-' + id, user } })
-    }
-    if (url.includes('/logout')) return route.fulfill({ status: 204, body: '' })
-    return route.fulfill({ json: {} })
-  })
-  await page.route(/supabase\.co\/rest\/v1\/.*/, async route => {
-    const req = route.request(), uid = userOf(req), table = new URL(req.url()).pathname.split('/').pop()
-    const rows = (db.rows[uid] ||= {}); const t = (rows[table] ||= {})
-    if (req.method() === 'GET') return route.fulfill({ json: table === 'settings' ? (t.me ? [t.me] : []) : Object.values(t) })
-    const body = req.postDataJSON(); for (const r of [].concat(body)) { if (table === 'settings') t.me = r; else t[r.id] = r }
-    return route.fulfill({ status: 201, body: '' })
-  })
-  await page.route(/supabase\.co\/storage\/v1\/.*/, async route => {
-    const req = route.request()
-    if (req.method() === 'POST' || req.method() === 'PUT') { db.files[req.url()] = req.postDataBuffer(); return route.fulfill({ json: { Key: 'x' } }) }
-    return route.fulfill({ json: [] })
-  })
-  return db
-}
-const signIn = async (page, email = 'trader@test.dev') => {
-  await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill('secret123')
-  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
-  await expect(page.locator('aside')).toBeVisible()
-}
+import { fakeSupabase, signIn } from './fake.js'
 
 test.beforeEach(async ({ page }, info) => {
   info.errors = []
@@ -185,4 +152,45 @@ test('login gate: nothing renders before sign-in, and accounts never share data'
   expect(local).toEqual([])
   await nav(page, 'Dashboard')                                       // a 100% win rate must not push the page sideways
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
+})
+
+test('mentor mode: admin reviews a student read-only and leaves feedback the student sees', async ({ page }) => {
+  await expect(page.locator('aside button', { hasText: /^Mentor$|Mentor/ })).toHaveCount(0)       // students have no Mentor tab
+  await nav(page, 'Trades')
+  await page.getByRole('button', { name: '+ Trade' }).click()
+  await page.locator('.drawer label:text-is("Net P&L $ (after fees)") + input').fill('420')
+  await page.locator('.drawer').getByRole('button', { name: 'Save' }).click()
+  await page.waitForTimeout(1500)
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await signIn(page, 'coach@test.dev')
+  await nav(page, 'Mentor')
+  const card = page.locator('.stu', { hasText: 'trader@test.dev' })
+  await expect(card).toContainText('+$420')
+  await page.getByRole('button', { name: 'Users & roles' }).click()
+  await expect(page.locator('table')).toContainText('trader@test.dev')
+  await page.getByRole('button', { name: 'Students', exact: true }).click()
+  await page.locator('.stu', { hasText: 'trader@test.dev' }).click()
+  await page.locator('.stutabs').getByRole('button', { name: 'Trades' }).click()
+  await expect(page.getByRole('button', { name: '+ Trade' })).toHaveCount(0)               // read-only
+  await page.locator('tbody tr').first().click()
+  const d = page.locator('.drawer')
+  await expect(d.locator('label:text-is("Net P&L $ (after fees)") + input')).toBeDisabled()
+  await expect(d.getByRole('button', { name: 'Save' })).toHaveCount(0)
+  await d.locator('.composer textarea').fill('Great patience on this entry — size up next time.')
+  await d.getByRole('button', { name: 'Send' }).click()
+  await expect(d.locator('.msg')).toContainText('Great patience')
+  await d.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: '← Students' }).click()
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await signIn(page, 'trader@test.dev')
+  await expect(page.locator('.navbadge').first()).toHaveText('1')
+  await nav(page, 'Feedback')
+  await expect(page.locator('.msg')).toContainText('Great patience')
+  await nav(page, 'Trades'); await page.locator('tbody tr').first().click()
+  await expect(page.locator('.drawer .msg')).toContainText('Great patience')
+  await page.locator('.drawer .composer textarea').fill('Thanks, will do')
+  await page.locator('.drawer').getByRole('button', { name: 'Send' }).click()
+  await expect(page.locator('.drawer .msg')).toHaveCount(2)
 })
