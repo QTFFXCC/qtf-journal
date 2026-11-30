@@ -8,7 +8,6 @@ import { dayBlocksOf, findAlpha, migrate, riskOfRuin, simulate } from './simEngi
 import { money, plain, stats, uid } from './utils'
 
 const DD_TYPES = [['eod', 'Trailing EOD'], ['intraday', 'Trailing intraday'], ['static', 'Static']]
-const PKEY = 'qtf-sim-presets', HKEY = 'qtf-sim-history'
 const RULE_KEYS = ['market', 'steps', 'size', 'target', 'maxDD', 'ddType', 'dailyLimit', 'hardDaily', 'minDays', 'consistency', 'maxDays', 'target2', 'maxDD2', 'ddType2', 'dailyLimit2', 'minDays2', 'consistency2', 'maxDays2', 'fee',
   'fDD', 'fDdType', 'fDailyLimit', 'fHardDaily', 'fConsistency', 'fMaxDays', 'payoutAt', 'payoutMode', 'payoutAmount', 'payoutBuffer', 'afterPayout', 'maxPayouts', 'fMinDays', 'split', 'payoutCap', 'activation']
 const MARKETS = [['futures', 'Futures'], ['cfd', 'CFD'], ['perps', 'Perps']]
@@ -28,7 +27,6 @@ const TEMPLATES = {
 const round = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' && v > 50 ? Math.round(v) : v]))
 const pct = v => (v * 100).toFixed(1) + '%'
 const tip = { contentStyle: { background: 'rgba(24,24,27,.92)', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, fontSize: 12 }, cursor: { fill: 'rgba(255,255,255,.04)' } }
-const loadLS = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } }
 
 function Num({ c, set, k, label, min = 0, max }) { return <div><label>{label}</label><NumInput min={min} max={max} value={c[k]} onChange={v => set(k, v)} /></div> }
 function Pick({ c, set, k, label, opts, full }) {
@@ -69,9 +67,9 @@ function Board({ rows: all, onLoad, onDelete, title, empty, saved }) {
 }
 
 export default function Simulator({ trades, settings, setSettings }) {
-  const [c, setC] = useState(() => migrate(loadLS('qtf-sim', {})))
-  const [presets, setPresets] = useState(() => loadLS(PKEY, {}))
-  const [history, setHistory] = useState(() => loadLS(HKEY, []))
+  const [c, setC] = useState(() => migrate(settings?.sim || {}))
+  const presets = settings?.simPresets || {}, history = settings?.simHistory || []
+  const setPresets = p => setSettings(s => ({ ...s, simPresets: p }))
   const [view, setView] = useState('sim'), [sec, setSec] = useState('ch'), [ph, setPh] = useState(1), [fsec, setFsec] = useState('pay')
   const [r, setR] = useState(null), [ror, setRor] = useState(null), [alpha, setAlpha] = useState(null), [busy, setBusy] = useState(false)
   const [saveName, setSaveName] = useState(''), [savedMsg, setSavedMsg] = useState('')
@@ -82,23 +80,21 @@ export default function Simulator({ trades, settings, setSettings }) {
   const P = { c, set }, params = c.source === 'params', nDays = blocks.length
 
   const go = (cc = c) => {
-    try { localStorage.setItem('qtf-sim', JSON.stringify(cc)) } catch {}
     setBusy(true); setAlpha(null); setSavedMsg(''); setView('sim')
     setTimeout(() => {
       const res = simulate(cc, blocks, { keep: 40 }), rr = riskOfRuin(res.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon })
       setR({ ...res, cfg: cc }); setRor(rr)
-      const h = [{ id: uid(), name: autoLabel(cc), at: Date.now(), config: cc, res: summarize(cc, res, rr) }, ...history].slice(0, 30)
-      setHistory(h); try { localStorage.setItem(HKEY, JSON.stringify(h)) } catch {}
+      setSettings(s => ({ ...s, sim: cc, simHistory: [{ id: uid(), name: autoLabel(cc), at: Date.now(), config: cc, res: summarize(cc, res, rr) }, ...(s.simHistory || [])].slice(0, 30) }))
       setTimeout(() => { setAlpha(findAlpha(cc, blocks)); setBusy(false) }, 20)
     }, 20)
   }
   const apply = v => { const cc = { ...c, ...v }; setC(cc); go(cc) }
   const saveType = () => { if (!r || !saveName.trim()) return
     const entry = { id: uid(), name: saveName.trim(), at: Date.now(), config: c, res: summarize(c, r, ror) }
-    setSettings({ ...settings, simTypes: [entry, ...types.filter(t => t.name !== entry.name)] }); setSavedMsg(`Saved “${entry.name}” to the leaderboard`); setSaveName('') }
+    setSettings(s => ({ ...s, simTypes: [entry, ...(s.simTypes || []).filter(t => t.name !== entry.name)] })); setSavedMsg(`Saved “${entry.name}” to the leaderboard`); setSaveName('') }
   const load = t => { const cc = migrate(t.config); setC(cc); setSaveName(t.name); go(cc) }
-  const savePreset = () => { const name = prompt('Preset name (e.g. "Topstep 150K")'); if (!name) return; const p = { ...presets, [name]: Object.fromEntries(RULE_KEYS.map(k => [k, c[k]])) }; setPresets(p); localStorage.setItem(PKEY, JSON.stringify(p)) }
-  const delPreset = name => { const p = { ...presets }; delete p[name]; setPresets(p); localStorage.setItem(PKEY, JSON.stringify(p)) }
+  const savePreset = () => { const name = prompt('Preset name (e.g. "Topstep 150K")'); if (!name) return; const p = { ...presets, [name]: Object.fromEntries(RULE_KEYS.map(k => [k, c[k]])) }; setPresets(p) }
+  const delPreset = name => { const p = { ...presets }; delete p[name]; setPresets(p) }
   const fromJournal = () => { if (!js.n) return; const perDay = Math.max(1, Math.round(js.n / Math.max(1, nDays))), risk = Math.round(Math.abs(js.avgLoss) || c.eRisk)
     const wr = +js.winrate.toFixed(1), rr = +(js.avgLoss ? js.avgWin / Math.abs(js.avgLoss) : 2).toFixed(2)
     setC(p => ({ ...p, eWinrate: wr, fWinrate: wr, eRr: rr, fRr: rr, eRisk: risk, fRisk: risk, ePerDay: perDay, fPerDay: perDay })) }
@@ -111,10 +107,10 @@ export default function Simulator({ trades, settings, setSettings }) {
     <div>
       <div className="toolbar"><Seg value={view} onChange={setView} items={[['sim', 'Simulate'], ['board', `Leaderboard${types.length ? ` (${types.length})` : ''}`], ['hist', `History${history.length ? ` (${history.length})` : ''}`]]} /></div>
 
-      {view === 'board' && <Board rows={types} saved title="Saved account types — ranked by edge" onLoad={load} onDelete={id => setSettings({ ...settings, simTypes: types.filter(t => t.id !== id) })}
+      {view === 'board' && <Board rows={types} saved title="Saved account types — ranked by edge" onLoad={load} onDelete={id => setSettings(s => ({ ...s, simTypes: (s.simTypes || []).filter(t => t.id !== id) }))}
         empty="No saved account types yet. Run a simulation, give it a name like “FundedNext 100K” and press Save — it lands here to compare against the others." />}
       {view === 'hist' && <div>
-        {history.length > 0 && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}><button className="btn sm" onClick={() => { if (confirm('Clear run history?')) { setHistory([]); localStorage.removeItem(HKEY) } }}>Clear history</button></div>}
+        {history.length > 0 && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}><button className="btn sm" onClick={() => { if (confirm('Clear run history?')) { setSettings(s => ({ ...s, simHistory: [] })) } }}>Clear history</button></div>}
         <Board rows={history} title="Recent runs (last 30, this browser)" onLoad={load} empty="Run a simulation — every run is kept here so you can come back to it." /></div>}
 
       {view === 'sim' && <div className="grid simgrid" style={{ alignItems: 'start' }}>

@@ -31,9 +31,9 @@ function Edge({ trades, s }) {
         <div style={{ position: 'relative', height: 44, marginTop: 18 }}>
           <div style={{ position: 'absolute', left: 0, right: 0, top: 18, height: 8, borderRadius: 8, background: 'linear-gradient(90deg, rgba(248,113,113,.35), rgba(255,255,255,.08) 50%, rgba(74,222,128,.35))' }} />
           <motion.div style={{ left: be + '%', position: 'absolute', top: 6, width: 2, height: 32, background: 'rgba(255,255,255,.6)', transform: 'translateX(-1px)' }}>
-            <span className="note" style={{ position: 'absolute', top: -16, left: 6, whiteSpace: 'nowrap', fontSize: 11 }}>break-even {be.toFixed(1)}%</span></motion.div>
+            <span className="note" style={{ position: 'absolute', top: -16, ...(be > 65 ? { right: 6 } : { left: 6 }), whiteSpace: 'nowrap', fontSize: 11 }}>break-even {be.toFixed(1)}%</span></motion.div>
           <motion.div style={{ left: Math.min(100, s.winrate) + '%', position: 'absolute', top: 13, width: 18, height: 18, borderRadius: 18, background: edge >= 0 ? C.win : C.loss, transform: 'translateX(-9px)', boxShadow: '0 0 0 4px rgba(0,0,0,.35)' }}>
-            <span style={{ position: 'absolute', top: 22, left: -10, whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600, color: edge >= 0 ? C.win : C.loss }}>you {s.winrate.toFixed(1)}%</span></motion.div>
+            <span style={{ position: 'absolute', top: 22, ...(s.winrate > 80 ? { right: -6 } : { left: -10 }), whiteSpace: 'nowrap', fontSize: 12, fontWeight: 600, color: edge >= 0 ? C.win : C.loss }}>you {s.winrate.toFixed(1)}%</span></motion.div>
         </div>
         <div className="note" style={{ marginTop: 18 }}>With your average win / loss of {payoff.toFixed(2)} you need {be.toFixed(1)}% winners to break even. You're <b className={edge >= 0 ? 'pos' : 'neg'}>{edge >= 0 ? '+' : ''}{edge.toFixed(1)} pp</b> {edge >= 0 ? 'above' : 'below'} it.</div>
       </div>

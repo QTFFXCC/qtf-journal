@@ -13,23 +13,12 @@ const TZS = ['America/New_York', 'Asia/Tashkent', 'Asia/Kuala_Lumpur', 'Europe/M
 function validTrade(t) { return t && typeof t === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') && isFinite(+t.pnl) }
 
 function CloudCard({ cloud }) {
-  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
-  const act = async (fn, ok) => { setBusy(true); setMsg(''); const { error } = await fn(); setBusy(false); setMsg(error ? (/fetch|network/i.test(error.message) ? "Can't reach the server — check your internet connection and try again." : error.message) : ok) }
-  if (cloud.user) return <div className="card" style={{ gridColumn: '1 / -1' }}><h3>Cloud sync</h3>
+  const st = cloud.status
+  return <div className="card" style={{ gridColumn: '1 / -1' }}><h3>Account</h3>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-      <div><b>{cloud.user.email}</b><div className="note">{({ synced: `Synced${cloud.status.at ? ' at ' + new Date(cloud.status.at).toLocaleTimeString() : ''}`, syncing: 'Syncing…', error: 'Error: ' + cloud.status.msg, offline: 'Offline — changes will sync when you are back online' })[cloud.status.state] || ''}</div>
-        <div className="note">Every change is saved in this browser and pushed to your Supabase within ~2 s. Open the site on any device and sign in to get the same journal.</div></div>
-      <div style={{ display: 'flex', gap: 8 }}><button className="btn" onClick={cloud.syncNow}>Sync now</button><button className="btn" onClick={() => cloud.auth.signOut()}>Sign out</button></div></div></div>
-  return <div className="card" style={{ gridColumn: '1 / -1' }}><h3>Cloud sync</h3>
-    <p className="note">Sign in to back up the journal to the cloud and use it on any device. Without signing in, data stays only in this browser.</p>
-    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-      <input className="inp" style={{ maxWidth: 260 }} type="email" placeholder="Email" value={email} onChange={e => setEmail(e.target.value)} />
-      <input className="inp" style={{ maxWidth: 220 }} type="password" placeholder="Password (min 6)" value={pw} onChange={e => setPw(e.target.value)} onKeyDown={e => e.key === 'Enter' && act(() => cloud.auth.signIn(email, pw), '')} />
-      <button className="btn primary" disabled={busy} onClick={() => act(() => cloud.auth.signIn(email, pw), '')}>Sign in</button>
-      <button className="btn" disabled={busy} onClick={() => act(() => cloud.auth.signUp(email, pw), 'Account created. If a confirmation email arrives, click the link, then sign in here.')}>Create account</button>
-      <button className="btn sm" disabled={busy || !email} onClick={() => act(() => cloud.auth.reset(email), 'Password reset email sent.')}>Forgot password</button></div>
-    {msg && <div className="warnbox" style={{ marginTop: 10 }}>{msg}</div>}
-    <div className="note" style={{ marginTop: 8 }}>On first sign-in, trades already in this browser are uploaded and merged with the cloud.</div></div>
+      <div><b>{cloud.user.email}</b><div className="note">{({ synced: `All changes saved${st.at ? ' · ' + new Date(st.at).toLocaleTimeString() : ''}`, saving: 'Saving…', error: 'Not saved: ' + st.msg, offline: 'Offline — changes are kept in this tab and saved when you are back online. Don’t close it.' })[st.state] || ''}</div>
+        <div className="note">The journal is stored only in your account, nothing is kept in this browser. Signing out clears it from the screen.</div></div>
+      <div style={{ display: 'flex', gap: 8 }}><button className="btn" onClick={cloud.syncNow}>Save now</button><button className="btn" onClick={() => cloud.auth.signOut()}>Sign out</button></div></div></div>
 }
 
 export default function Data({ trades, setTrades, accounts, setAccounts, days, setDays, certs = [], setCerts = () => {}, settings, setSettings, cloud }) {
@@ -69,7 +58,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
     if (p.certs?.length) { const cids = new Set(certs.map(c => c.id)); setCerts([...certs, ...p.certs.filter(c => !cids.has(c.id)).map(c => ({ ...c, imgPath: '' }))]) }
     setPending(null)
   }
-  const S = (k, v) => setSettings({ ...settings, [k]: v })
+  const S = (k, v) => setSettings(s => ({ ...s, [k]: v }))
   return (
     <div className="grid g2">
       {cloud && <CloudCard cloud={cloud} />}

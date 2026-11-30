@@ -8,14 +8,49 @@ const nav = async (page, label) => {
   return page.locator('aside button', { has: page.locator('em.short', { hasText: new RegExp(`^${SHORT[label]}$`) }) }).click()
 }
 
+// ——— in-memory fake of the Supabase API: auth, tables (per user) and storage ———
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
+const jwt = (id, email) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, email, role: 'authenticated', aud: 'authenticated', exp: 4102444800 })}.sig`
+async function fakeSupabase(page, db = { rows: {}, files: {} }) {
+  const userOf = req => { const t = (req.headers().authorization || '').split('.')[1]; try { return JSON.parse(Buffer.from(t, 'base64url').toString()).sub } catch { return null } }
+  await page.route(/supabase\.co\/auth\/v1\/.*/, async route => {
+    const url = route.request().url()
+    if (url.includes('/token')) {
+      const { email } = route.request().postDataJSON(); const id = 'u-' + email.replace(/\W/g, '')
+      const user = { id, email, aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: new Date().toISOString() }
+      return route.fulfill({ json: { access_token: jwt(id, email), token_type: 'bearer', expires_in: 36000, expires_at: Math.floor(Date.now() / 1000) + 36000, refresh_token: 'r-' + id, user } })
+    }
+    if (url.includes('/logout')) return route.fulfill({ status: 204, body: '' })
+    return route.fulfill({ json: {} })
+  })
+  await page.route(/supabase\.co\/rest\/v1\/.*/, async route => {
+    const req = route.request(), uid = userOf(req), table = new URL(req.url()).pathname.split('/').pop()
+    const rows = (db.rows[uid] ||= {}); const t = (rows[table] ||= {})
+    if (req.method() === 'GET') return route.fulfill({ json: table === 'settings' ? (t.me ? [t.me] : []) : Object.values(t) })
+    const body = req.postDataJSON(); for (const r of [].concat(body)) { if (table === 'settings') t.me = r; else t[r.id] = r }
+    return route.fulfill({ status: 201, body: '' })
+  })
+  await page.route(/supabase\.co\/storage\/v1\/.*/, async route => {
+    const req = route.request()
+    if (req.method() === 'POST' || req.method() === 'PUT') { db.files[req.url()] = req.postDataBuffer(); return route.fulfill({ json: { Key: 'x' } }) }
+    return route.fulfill({ json: [] })
+  })
+  return db
+}
+const signIn = async (page, email = 'trader@test.dev') => {
+  await page.getByLabel('Email').fill(email); await page.getByLabel('Password').fill('secret123')
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(page.locator('aside')).toBeVisible()
+}
+
 test.beforeEach(async ({ page }, info) => {
   info.errors = []
   page.on('pageerror', e => info.errors.push(e.message))
   page.on('console', m => { if (m.type() === 'error' && !/supabase|fetch|ERR_/i.test(m.text())) info.errors.push(m.text()) })
   page.on('dialog', d => d.accept())
+  info.db = await fakeSupabase(page)
   await page.goto('/')
-  await page.evaluate(() => { localStorage.clear(); indexedDB.deleteDatabase('qtf-journal') })
-  await page.reload()
+  await signIn(page)
 })
 test.afterEach(async ({}, info) => { expect(info.errors, 'no runtime errors').toEqual([]) })
 
@@ -127,4 +162,27 @@ test('achievements: paste certificates and see all-time payouts', async ({ page 
   await expect(page.locator('.payhero .big')).toHaveText('$1,500')
   await expect(page.locator('.cert')).toHaveCount(1)
   await expect(page.locator('.ach.on', { hasText: 'First payout' })).toBeVisible()
+})
+
+test('login gate: nothing renders before sign-in, and accounts never share data', async ({ page }) => {
+  await nav(page, 'Trades')
+  await page.getByRole('button', { name: '+ Trade' }).click()
+  await page.locator('.drawer label:text-is("Net P&L $ (after fees)") + input').fill('250')
+  await page.locator('.drawer').getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  await page.waitForTimeout(1500)                                   // autosave
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page.getByRole('heading', { name: 'Sign in to your journal' })).toBeVisible()
+  await expect(page.locator('aside')).toHaveCount(0)
+  await signIn(page, 'other@test.dev')                               // second user: empty journal
+  await nav(page, 'Trades')
+  await expect(page.locator('tbody tr')).toHaveCount(0)
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+  await signIn(page, 'trader@test.dev')                              // first user: data comes back from the cloud
+  await nav(page, 'Trades')
+  await expect(page.locator('tbody tr')).toHaveCount(1)
+  const local = await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('qtf-')))
+  expect(local).toEqual([])
+  await nav(page, 'Dashboard')                                       // a 100% win rate must not push the page sideways
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true)
 })

@@ -271,3 +271,25 @@ kbd{font:600 11px/1 var(--mono);padding:3px 6px;border-radius:6px;border:1px sol
   .toolbar .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}
   .acc-sum{grid-template-columns:repeat(2,1fr)}
 }
+
+/* ——— auth ——— */
+.authwrap{min-height:100dvh;display:grid;place-items:center;padding:24px;position:relative}
+.authcard{width:min(400px,100%);padding:30px 28px;display:flex;flex-direction:column;gap:6px;backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+.authbrand{display:flex;align-items:center;gap:12px;margin-bottom:14px}.authbrand .wordmark{font-size:20px}
+.authcard h2{font-size:22px;letter-spacing:-.03em;margin:0 0 10px;font-weight:700}
+.authcard label{font-size:12px;color:var(--mut);margin-top:6px}
+.authbtn{margin-top:14px;height:44px;font-size:15px;font-weight:600}
+.authlinks{display:flex;justify-content:space-between;margin-top:10px}
+.authlinks button{border:0;background:none;color:var(--mut);font:inherit;font-size:13px;cursor:pointer;padding:4px 0}
+@media (hover:hover) and (pointer:fine){.authlinks button:hover{color:var(--tx)}}
+.authmsg{font-size:13px;padding:9px 12px;border-radius:10px;border:1px solid rgba(74,222,128,.3);background:rgba(74,222,128,.07);margin-top:8px}
+.authmsg.err{border-color:rgba(248,113,113,.35);background:rgba(248,113,113,.08)}
+.authnote{font-size:12px;color:rgba(255,255,255,.38);margin:16px 0 0;text-align:center}
+.splash{display:flex;flex-direction:column;align-items:center;gap:14px;color:var(--mut);text-align:center}
+.splash .logo{animation:breathe 1.6s var(--ease-in-out) infinite alternate}
+@keyframes breathe{from{opacity:.55;transform:scale(.97)}to{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.splash .logo{animation:none}}
+.legacy{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px;border-color:rgba(255,255,255,.2)}
+.syncmail{display:flex;flex-direction:column;align-items:flex-start;min-width:0;line-height:1.25}
+.syncmail b{font-weight:600}.syncmail small{color:var(--mut);font-size:11px;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:820px){.syncbtn{display:none}}

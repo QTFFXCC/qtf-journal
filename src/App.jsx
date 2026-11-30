@@ -4,9 +4,8 @@ import { Field } from './Figures'
 import { Logo } from './ui'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
-import { idbSet, loadKey } from './db'
-import { useCloud } from './useCloud'
-import { loadSettings, saveSettings } from './settings'
+import { useJournal } from './useCloud'
+import { AuthScreen, LegacyBanner, Splash } from './Auth'
 import { money, parseDay, stats, todayStr, ymd } from './utils'
 
 const Trades = lazy(() => import('./Trades'))
@@ -34,12 +33,6 @@ const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['tra
 const SHORT = { dash: 'Home', trades: 'Trades', journal: 'Journal', setups: 'Setups', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', data: 'Settings' }
 const RANGES = [['all', 'All time'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['ytd', 'Year to date'], ['custom', 'Custom…']]
 
-function usePersisted(key, init) {
-  const [v, setV] = useState(init), [ready, setReady] = useState(false), first = useRef(true)
-  useEffect(() => { loadKey(key, init).then(x => { setV(x); setReady(true) }) }, [])
-  useEffect(() => { if (!ready) return; if (first.current) { first.current = false; return } idbSet(key, v).catch(() => alert('Could not save — export a backup now')) }, [v, ready])
-  return [v, setV, ready]
-}
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
 
 function useSpotlight() {
@@ -58,21 +51,27 @@ function useSpotlight() {
 }
 
 export default function App() {
+  const j = useJournal()
+  if (j.session === undefined) return <Splash text="" />
+  if (!j.session || j.recovery) return <AuthScreen auth={j.auth} recovery={j.recovery} />
+  if (!j.loaded) return <Splash err={j.status.state === 'error' ? j.status.msg : ''} onRetry={() => location.reload()} onSignOut={j.auth.signOut} />
+  return <Workspace j={j} key={j.user.id} />
+}
+
+function Workspace({ j }) {
   useSpotlight()
   const [tab, setTab] = useState('dash')
-  const [trades, setTrades, r1] = usePersisted('qtf-trades', []), [accounts, setAccounts, r2] = usePersisted('qtf-accounts', []), [days, setDays, r3] = usePersisted('qtf-days', []), [certs, setCerts, r4] = usePersisted('qtf-certs', [])
-  const [settings, setSettingsS] = useState(loadSettings)
-  const setSettings = s => { setSettingsS(s); saveSettings(s) }
-  const cloud = useCloud({ trades, setTrades, accounts, setAccounts, days, setDays, certs, setCerts, settings, setSettings, ready: r1 && r2 && r3 && r4 })
+  const { trades, setTrades, accounts, setAccounts, days, setDays, certs, setCerts, settings, setSettings } = j
+  const cloud = j
   const [range, setRange] = useState({ k: 'all', from: '', to: todayStr() })
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur) }, [settings.noBlur])
   useEffect(() => { document.body.dataset.font = settings.font || 'manrope' }, [settings.font])
   // migrate name-linked trades to account ids
   useEffect(() => {
-    if (!r1 || !r2 || !accounts.length) return
+    if (!accounts.length) return
     if (trades.some(t => !t.accountId && t.account && accounts.some(a => a.name === t.account)))
       setTrades(trades.map(t => t.accountId ? t : { ...t, accountId: accounts.find(a => a.name === t.account)?.id }))
-  }, [r1, r2, accounts])
+  }, [accounts])
   const view = useMemo(() => {
     if (range.k === 'all') return trades
     const now = new Date(); let from = '', to = todayStr()
@@ -93,8 +92,8 @@ export default function App() {
           {tab === k && <div className="pill" />}
           <span><Icon d={I[k]} /><em className="full">{l}</em><em className="short">{SHORT[k]}</em></span></button>)}
         <button className="nav syncbtn" style={{ marginTop: 'auto', fontSize: 12 }} onClick={() => setTab('data')} title={cloud.status.msg || ''}>
-          <span><i style={{ width: 8, height: 8, borderRadius: 9, background: { synced: '#4ade80', syncing: '#a1a1aa', error: '#f87171', offline: '#a1a1aa', local: '#52525b' }[cloud.status.state] }} />
-            {cloud.user ? ({ synced: 'Synced', syncing: 'Syncing…', error: 'Sync error', offline: 'Offline — will sync' })[cloud.status.state] || 'Cloud' : 'Local only · sign in'}</span></button>
+          <span><i style={{ width: 8, height: 8, borderRadius: 9, flex: 'none', background: { synced: '#4ade80', saving: '#a1a1aa', error: '#f87171', offline: '#a1a1aa' }[cloud.status.state] || '#52525b' }} />
+            <span className="syncmail"><b>{({ synced: 'Saved', saving: 'Saving…', error: 'Not saved — retrying', offline: 'Offline — not saved' })[cloud.status.state] || 'Cloud'}</b><small>{cloud.user.email}</small></span></span></button>
         <div className="side-foot" style={{ marginTop: 0 }}>Net P&L{range.k !== 'all' ? ' · filtered' : ''}<b className={s.total >= 0 ? 'pos' : 'neg'}>{money(s.total)}</b>{s.n} {s.n === 1 ? 'trade' : 'trades'} · {s.winrate.toFixed(0)}% win</div>
       </aside>
       <main className="main">
@@ -104,8 +103,8 @@ export default function App() {
               <span style={{ color: 'var(--mut)' }}>→</span><input className="inp" type="date" style={{ width: 150 }} value={range.to} onChange={e => setRange({ ...range, to: e.target.value })} /></>}
             <select className="sel" style={{ width: 'auto' }} value={range.k} onChange={e => setRange({ ...range, k: e.target.value })}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>}
         </div>
-        {!(r1 && r2 && r3) ? <div className="app"><div className="card empty">Loading…</div></div> :
-          <div key={tab}>
+        <LegacyBanner email={cloud.user.email} j={j} />
+        {<div key={tab}>
             <div className="app">{['dash', 'trades', 'journal'].includes(tab) && <RiskBar trades={trades} accounts={accounts} settings={settings} goSettings={() => setTab('data')} />}<Suspense fallback={<div className="card empty">Loading…</div>}>
               {tab === 'dash' && <Dashboard {...props} />}
               {tab === 'trades' && <Trades {...props} />}

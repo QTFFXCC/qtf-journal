@@ -1,59 +1,98 @@
 import { useEffect, useRef, useState } from 'react'
-import { downloadImg, fullSync, pushChanges, sb, uploadPendingImages } from './cloud'
+import { downloadImg, loadAll, pushChanges, sb, uploadPendingImages } from './cloud'
+import { mergeSettings } from './settings'
 
-export function useCloud({ trades, setTrades, accounts, setAccounts, days, setDays, certs = [], setCerts = () => {}, settings, setSettings, ready }) {
-  const [session, setSession] = useState(null)
-  const [status, setStatus] = useState({ state: 'local' })   // local | syncing | synced | error | offline
-  const refs = useRef({}); refs.current = { trades, accounts, days, certs, settings }
-  const busy = useRef(false), again = useRef(false), synced = useRef(false)
+const EMPTY = { trades: [], accounts: [], days: [], certs: [] }
+const redirect = () => /^https?:/.test(location.href) ? location.origin + location.pathname : undefined
+
+// The journal lives only in the cloud. Data is loaded for the signed-in user,
+// edits are pushed ~0.8 s later, and everything is wiped from memory on sign-out
+// or when another user signs in.
+export function useJournal() {
+  const [session, setSession] = useState(undefined)            // undefined = still checking
+  const [recovery, setRecovery] = useState(false)
+  const [data, setData] = useState(EMPTY)
+  const [settings, setSettingsS] = useState(() => mergeSettings(null))
+  const [loaded, setLoaded] = useState(false)
+  const [status, setStatus] = useState({ state: 'loading' })   // loading | saving | synced | error | offline
+  const snap = useRef(null), owner = useRef(null), busy = useRef(false), again = useRef(false), dirty = useRef(false)
+  const refs = useRef({}); refs.current = { data, settings }
   const uid = session?.user?.id
 
   useEffect(() => {
     sb.auth.getSession().then(({ data }) => setSession(data.session))
-    const { data: sub } = sb.auth.onAuthStateChange((_e, s) => setSession(s))
+    const { data: sub } = sb.auth.onAuthStateChange((ev, s) => { setSession(s); if (ev === 'PASSWORD_RECOVERY') setRecovery(true) })
     return () => sub.subscription.unsubscribe()
   }, [])
 
-  async function fetchImages(list, set = setTrades) {
+  const setCol = k => v => setData(d => ({ ...d, [k]: typeof v === 'function' ? v(d[k]) : v }))
+  const setSettings = v => setSettingsS(s => typeof v === 'function' ? v(s) : v)
+
+  // (re)load whenever the signed-in user changes — never carry data between users
+  useEffect(() => {
+    let alive = true
+    setData(EMPTY); setSettingsS(mergeSettings(null)); setLoaded(false); snap.current = null; owner.current = null; dirty.current = false
+    if (!uid) return
+    setStatus({ state: 'loading' })
+    loadAll(uid).then(({ data: d, snap: s }) => {
+      if (!alive) return
+      snap.current = s; owner.current = uid
+      setData({ trades: d.trades, accounts: d.accounts, days: d.days, certs: d.certs }); setSettingsS(mergeSettings(d.settings))
+      setLoaded(true); setStatus({ state: 'synced', at: Date.now() })
+      fetchImages(d.trades, setCol('trades')); fetchImages(d.certs, setCol('certs'))
+    }).catch(e => alive && setStatus({ state: 'error', msg: e.message || String(e) }))
+    return () => { alive = false }
+  }, [uid])
+
+  async function fetchImages(list, set) {
     for (const t of list.filter(t => t.imgPath && !t.img)) {
+      if (owner.current !== uid) return
       try { const img = await downloadImg(t.imgPath); set(cur => cur.map(x => x.id === t.id && !x.img ? { ...x, img } : x)) } catch {}
     }
   }
-  async function upload(list, set) {
-    const up = await uploadPendingImages(uid, list); if (!up) return list
+  async function upload(u, list, set) {
+    const up = await uploadPendingImages(u, list); if (!up) return list
     const paths = new Map(up.filter(t => t.imgPath).map(t => [t.id, t]))
-    set(cur => cur.map(t => { const u = paths.get(t.id); return u && !t.imgPath && t.img === u.img ? { ...t, imgPath: u.imgPath } : t }))
+    set(cur => cur.map(t => { const x = paths.get(t.id); return x && !t.imgPath && t.img === x.img ? { ...t, imgPath: x.imgPath } : t }))
     return up
   }
-  async function run(full) {
-    if (!uid) return
+  async function save() {
+    const u = owner.current
+    if (!u || !snap.current || u !== uid) return
     if (busy.current) { again.current = true; return }
-    busy.current = true; setStatus(s => ({ ...s, state: 'syncing' }))
+    busy.current = true; setStatus(s => ({ ...s, state: 'saving' }))
     try {
-      let { trades, accounts, days, certs, settings } = refs.current
-      trades = await upload(trades, setTrades)
-      certs = await upload(certs, setCerts)
-      if (full || !synced.current) {
-        const r = await fullSync(uid, { trades, accounts, days, certs }, settings)
-        setTrades(r.trades); setAccounts(r.accounts); setDays(r.days); setCerts(r.certs)
-        if (JSON.stringify(r.settings) !== JSON.stringify(settings)) setSettings(r.settings)
-        synced.current = true; fetchImages(r.trades); fetchImages(r.certs, setCerts)
-      } else await pushChanges(uid, { trades, accounts, days, certs }, settings)
-      setStatus({ state: 'synced', at: Date.now() })
+      let { data: d, settings: st } = refs.current
+      const trades = await upload(u, d.trades, setCol('trades')), certs = await upload(u, d.certs, setCol('certs'))
+      if (owner.current !== u) return                                   // user changed mid-save
+      snap.current = await pushChanges(u, { ...d, trades, certs }, st, snap.current)
+      dirty.current = false; setStatus({ state: 'synced', at: Date.now() })
     } catch (e) { setStatus({ state: navigator.onLine ? 'error' : 'offline', msg: /fetch|network/i.test(e.message || '') ? "can't reach the server" : (e.message || String(e)) }) }
-    busy.current = false
-    if (again.current) { again.current = false; run(false) }
+    finally { busy.current = false }
+    if (again.current) { again.current = false; save() }
   }
 
-  useEffect(() => { synced.current = false; if (uid && ready) run(true); if (!uid) setStatus({ state: 'local' }) }, [uid, ready])
-  useEffect(() => { if (!uid || !synced.current) return; const t = setTimeout(() => run(false), 1500); return () => clearTimeout(t) }, [trades, accounts, days, certs, settings])
-  useEffect(() => { const on = () => uid && run(false); window.addEventListener('online', on); return () => window.removeEventListener('online', on) }, [uid])
+  useEffect(() => {
+    if (!loaded) return
+    dirty.current = true
+    const t = setTimeout(save, 800); return () => clearTimeout(t)
+  }, [data, settings])
+  useEffect(() => { const on = () => loaded && save(); window.addEventListener('online', on); return () => window.removeEventListener('online', on) }, [loaded, uid])
+  useEffect(() => {
+    const h = e => { if (dirty.current || busy.current) { e.preventDefault(); e.returnValue = '' } }
+    window.addEventListener('beforeunload', h); return () => window.removeEventListener('beforeunload', h)
+  }, [])
 
   const auth = {
     signIn: (email, password) => sb.auth.signInWithPassword({ email, password }),
-    signUp: (email, password) => sb.auth.signUp({ email, password, options: { emailRedirectTo: /^https?:/.test(location.href) ? location.origin + location.pathname : undefined } }),
-    reset: email => sb.auth.resetPasswordForEmail(email, { redirectTo: /^https?:/.test(location.href) ? location.origin + location.pathname : undefined }),
-    signOut: () => sb.auth.signOut(),
+    signUp: (email, password) => sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect() } }),
+    reset: email => sb.auth.resetPasswordForEmail(email, { redirectTo: redirect() }),
+    setPassword: async password => { const r = await sb.auth.updateUser({ password }); if (!r.error) setRecovery(false); return r },
+    signOut: async () => { if (dirty.current) await save(); return sb.auth.signOut() },
   }
-  return { session, user: session?.user, status, syncNow: () => run(true), auth }
+  return {
+    session, user: session?.user, recovery, loaded, status, auth, syncNow: save,
+    trades: data.trades, setTrades: setCol('trades'), accounts: data.accounts, setAccounts: setCol('accounts'),
+    days: data.days, setDays: setCol('days'), certs: data.certs, setCerts: setCol('certs'), settings, setSettings,
+  }
 }
