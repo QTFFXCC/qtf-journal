@@ -103,16 +103,26 @@ test('buy accounts fast, then payout / passed / blown from the card', async ({ p
   await expect(page.locator('.kpis .tile', { hasText: 'Spent' }).locator('b')).toHaveText('$147')
   const card = page.locator('.card', { hasText: 'TopStep 50K #1' }).first()
   await card.getByRole('button', { name: '✓ Passed → funded' }).click()
+  await expect(card.getByText('Activation fee to get funded?')).toBeVisible()
+  await card.getByPlaceholder('Fee $').fill('130'); await card.getByPlaceholder('Fee $').press('Enter')
   await card.getByRole('button', { name: '+ Payout' }).click()
   await card.getByPlaceholder('Payout $').fill('1200'); await card.getByPlaceholder('Payout $').press('Enter')
   await card.getByRole('button', { name: 'Blown' }).click()
-  await expect(page.locator('.kpis .tile', { hasText: 'Net' }).locator('b')).toHaveText('+$1,053')
+  await expect(page.locator('.kpis .tile', { hasText: 'Net' }).locator('b')).toHaveText('+$923')
   await page.getByRole('button', { name: /History · 1/ }).click()
   await expect(page.locator('table').last()).toContainText('TopStep 50K #1')
   // second purchase remembers price and rules
   await page.getByRole('button', { name: '+ Buy accounts' }).click()
   await expect(d.getByPlaceholder('e.g. 49')).toHaveValue('49')
   await expect(d.locator('.qb-names')).toContainText('TopStep 50K #4')
+  await d.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: /Active · 2/ }).click()
+  const c2 = page.locator('.card', { hasText: 'TopStep 50K #2' }).first()
+  await c2.getByRole('button', { name: '✓ Passed → funded' }).click()
+  await expect(c2.getByPlaceholder('Fee $')).toHaveValue('130')                  // remembered for this firm & size
+  await c2.getByRole('button', { name: 'No fee' }).click()
+  await expect(c2.getByRole('button', { name: '+ Payout' })).toBeVisible()
+  await expect(page.locator('.kpis .tile', { hasText: 'Spent' }).locator('b')).toHaveText('$277')
 })
 
 test('achievements: paste certificates and see all-time payouts', async ({ page }) => {

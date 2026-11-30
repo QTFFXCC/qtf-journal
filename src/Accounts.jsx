@@ -140,7 +140,7 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.mut, marginBottom: 6 }}><span>Room to liquidation</span><span style={{ color: col }}>{plain(Math.max(0, st.buffer))} left</span></div>
                 <div className="bar"><div style={{ width: Math.min(100, st.used * 100) + '%', background: col }} /></div>
                 <div className="accmoney"><span>Spent <b className="neg">{plain(L.spent)}</b></span><span>Paid <b className="pos">{plain(L.paid)}</b></span><span>Net <b className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</b></span></div>
-                {!readOnly && <QuickActions a={a} onUpdate={upd} />}
+                {!readOnly && <QuickActions a={a} onUpdate={upd} memory={settings?.accMemory || {}} remember={(k, v) => setSettings?.(s => ({ ...s, accMemory: { ...(s.accMemory || {}), [k]: { ...(s.accMemory?.[k] || {}), ...v } } }))} />}
               </div>) })}
         </div></>}
 
@@ -291,23 +291,32 @@ function QuickBuy({ accounts, memory, onAdd, onClose, onAdvanced }) {
 }
 
 // one-tap lifecycle on the account card: payout, reset fee, passed, blown
-function QuickActions({ a, onUpdate }) {
+function QuickActions({ a, onUpdate, memory = {}, remember }) {
+  const key = a.firm + '|' + a.size
   const [mode, setMode] = useState(null), [amt, setAmt] = useState('')
   const st = statusOf(a)
-  const push = (type, amount = '') => {
-    const e = { id: uid(), type, date: todayStr(), amount, note: '' }
-    if (type === 'blown') e.phase = st
-    const status = { passed: 'Funded', blown: 'Blown', funded: 'Funded' }[type]   // a passed eval continues as funded
-    onUpdate({ ...a, events: [...(a.events || []), e], ...(status ? { status } : {}) })
+  const ev = (type, amount = '', note = '') => ({ id: uid(), type, date: todayStr(), amount, note, ...(type === 'blown' ? { phase: st } : {}) })
+  const add = (events, status) => onUpdate({ ...a, events: [...(a.events || []), ...events], ...(status ? { status } : {}) })
+  const commit = () => {
+    if (mode === 'pass') {            // passed → funded, with or without an activation fee
+      const fee = Math.abs(+amt || 0)
+      add([ev('passed'), ...(fee ? [ev('fee', fee, 'Activation fee')] : [])], 'Funded')
+      remember?.(key, { activation: fee }); setMode(null); setAmt(''); return
+    }
+    if (+amt > 0) { add([ev(mode, Math.abs(+amt))]); setMode(null); setAmt('') }
   }
-  const commit = () => { if (+amt > 0) { push(mode, Math.abs(+amt)); setMode(null); setAmt('') } }
   const stop = e => e.stopPropagation()
+  if (mode === 'pass') return <div className="qa qa-pass" onClick={stop}>
+    <div className="qa-q">Activation fee to get funded?</div>
+    <button className="btn sm" onClick={() => { add([ev('passed')], 'Funded'); remember?.(key, { activation: 0 }); setMode(null) }}>No fee</button>
+    <NumInput className="inp" autoFocus placeholder="Fee $" value={amt} onChange={setAmt} onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setMode(null) }} />
+    <button className="btn primary sm" disabled={!(+amt > 0)} onClick={commit}>Save</button><button className="btn sm" onClick={() => setMode(null)}>✕</button></div>
   if (mode) return <div className="qa" onClick={stop}>
     <NumInput className="inp" autoFocus placeholder={mode === 'payout' ? 'Payout $' : 'Fee $'} value={amt} onChange={setAmt} onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setMode(null) }} />
     <button className="btn primary sm" onClick={commit}>Save</button><button className="btn sm" onClick={() => setMode(null)}>✕</button></div>
   return <div className="qa" onClick={stop}>
     {st === 'Funded' && <button className="btn sm" onClick={() => setMode('payout')}>+ Payout</button>}
-    {st === 'Eval' && <button className="btn sm" onClick={() => push('passed')}>✓ Passed → funded</button>}
+    {st === 'Eval' && <button className="btn sm" onClick={() => { setAmt(+memory[key]?.activation ? memory[key].activation : ''); setMode('pass') }}>✓ Passed → funded</button>}
     <button className="btn sm" onClick={() => setMode('fee')}>+ Reset / fee</button>
-    <button className="btn sm danger" onClick={() => confirm(`Mark ${a.name} as blown?`) && push('blown')}>Blown</button></div>
+    <button className="btn sm danger" onClick={() => confirm(`Mark ${a.name} as blown?`) && add([ev('blown')], 'Blown')}>Blown</button></div>
 }

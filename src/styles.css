@@ -360,3 +360,6 @@ fieldset.rofs:disabled .btn.sm{display:none}
 @media (hover:hover) and (pointer:fine){.linkbtn:hover{color:var(--tx)}}
 .qa{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
 .qa .inp{flex:1;min-width:100px;height:32px}
+
+.qa-pass{align-items:center}
+.qa-q{flex-basis:100%;font-size:12px;color:var(--mut)}
