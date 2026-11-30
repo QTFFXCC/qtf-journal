@@ -3,7 +3,7 @@ import { expect } from '@playwright/test'
 // Admin emails start with "coach". Shared across pages of a test via the `db` object.
 const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url')
 const jwt = (id, email) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: id, email, role: 'authenticated', aud: 'authenticated', exp: 4102444800 })}.sig`
-export async function fakeSupabase(page, db = { tables: {}, profiles: {}, comments: [], files: {} }) {
+export async function fakeSupabase(page, db = { tables: {}, profiles: {}, comments: [], files: {}, lessons: [], progress: [], assignments: [], submissions: [] }) {
   const userOf = req => { const t = (req.headers().authorization || '').split('.')[1]; try { return JSON.parse(Buffer.from(t, 'base64url').toString()).sub } catch { return null } }
   const can = (me, target) => { const p = db.profiles[me]; return me === target || p?.role === 'admin' || (p?.role === 'mentor' && db.profiles[target]?.mentor_id === me) }
   const filt = (rows, q) => rows.filter(r => [...q.entries()].every(([k, v]) => {
@@ -32,10 +32,29 @@ export async function fakeSupabase(page, db = { tables: {}, profiles: {}, commen
       const a = req.postDataJSON() || {}
       if (name === 'admin_set_role') { if (db.profiles[me]?.role !== 'admin') return route.fulfill({ status: 400, json: { message: 'Only an admin can change roles' } }); db.profiles[a.target].role = a.new_role }
       if (name === 'admin_set_mentor') db.profiles[a.target].mentor_id = a.mentor
+      if (name === 'submit_homework') { const r = db.submissions.find(x => x.assignment_id === a.aid && x.student_id === me); Object.assign(r, { answer: a.answer, links: a.links, status: 'submitted', submitted_at: new Date().toISOString() }) }
+      if (name === 'review_homework') { if (!['mentor', 'admin'].includes(db.profiles[me]?.role)) return route.fulfill({ status: 400, json: { message: 'Not your student' } })
+        const r = db.submissions.find(x => x.assignment_id === a.aid && x.student_id === a.student); Object.assign(r, { grade: a.grade, review: a.review, status: a.approve ? 'reviewed' : 'revision', reviewed_at: new Date().toISOString() }) }
       if (name === 'mark_read') db.comments.forEach(c => { if (c.student_id === a.student && c.author_id !== me && can(me, a.student)) c.read_at = new Date().toISOString() })
       return route.fulfill({ status: 204, body: '' })
     }
     if (name === 'profiles') return send(filt(Object.values(db.profiles).filter(p => can(me, p.user_id) || p.user_id === db.profiles[me]?.mentor_id), q))
+    const coach = ['mentor', 'admin'].includes(db.profiles[me]?.role)
+    const learn = { lessons: [db.lessons, () => true], lesson_progress: [db.progress, r => can(me, r.user_id)],
+      assignments: [db.assignments, r => r.author_id === me || db.profiles[me]?.role === 'admin' || db.submissions.some(x => x.assignment_id === r.id && x.student_id === me)],
+      submissions: [db.submissions, r => can(me, r.student_id)] }[name]
+    if (learn) {
+      const [rows, vis] = learn
+      if (req.method() === 'GET') return send(filt(rows.filter(vis), q))
+      if (req.method() === 'DELETE') { const keep = rows.filter(r => !(vis(r) && filt([r], q).length)); rows.length = 0; rows.push(...keep); return route.fulfill({ status: 204, body: '' }) }
+      if (name !== 'lesson_progress' && name !== 'submissions' && !coach) return route.fulfill({ status: 403, json: { message: 'denied' } })
+      const out = []
+      for (const b of [].concat(req.postDataJSON())) {
+        const row = { id: b.id || 'x' + Math.random().toString(36).slice(2), created_at: new Date().toISOString(), author_id: me, user_id: me, status: 'assigned', answer: '', links: '', review: '', grade: null, ...b }
+        const i = rows.findIndex(r => r.id && r.id === row.id); if (i >= 0) rows[i] = { ...rows[i], ...b }; else rows.push(row); out.push(row)
+      }
+      return route.fulfill({ status: 201, json: one ? out[0] : out })
+    }
     if (name === 'comments') {
       if (req.method() === 'GET') return send(filt(db.comments.filter(c => can(me, c.student_id)), q))
       if (req.method() === 'DELETE') { const id = q.get('id').slice(3); db.comments = db.comments.filter(c => !(c.id === id && c.author_id === me)); return route.fulfill({ status: 204, body: '' }) }

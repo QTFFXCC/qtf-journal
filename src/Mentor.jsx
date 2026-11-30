@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { listProfiles, loadStudent, rosterData, setMentor, setRole, useComments } from './mentor'
+import { listProfiles, loadStudent, rosterData, setMentor, setRole, useComments, useLearning } from './mentor'
+import { MentorHomework, MentorLessons, StudentLearn } from './Learn'
 import { mergeSettings } from './settings'
 import { Thread } from './Thread'
 import { money, plain, stats, todayStr, ymd } from './utils'
@@ -45,6 +46,7 @@ export default function Mentor({ me, profile }) {
   const [tab, setTab] = useState('students')
   const [people, setPeople] = useState(null), [data, setData] = useState({}), [err, setErr] = useState('')
   const [open, setOpen] = useState(null), [q, setQ] = useState(''), [sort, setSort] = useState('active')
+  const L = useLearning()
   const reload = async () => {
     try {
       const ps = await listProfiles(); setPeople(ps)
@@ -60,7 +62,7 @@ export default function Mentor({ me, profile }) {
     .sort((a, b) => sort === 'pnl' ? b.st.s30.total - a.st.s30.total : sort === 'unread' ? b.unread - a.unread : sort === 'plan' ? (a.st.onPlan ?? 2) - (b.st.onPlan ?? 2)
       : (b.st.last || b.p.last_seen || '').localeCompare(a.st.last || a.p.last_seen || ''))
 
-  if (open) return <StudentView p={byId[open]} mentor={byId[byId[open]?.mentor_id]} me={me} onBack={() => { setOpen(null); reload() }} />
+  if (open) return <StudentView p={byId[open]} mentor={byId[byId[open]?.mentor_id]} me={me} L={L} onBack={() => { setOpen(null); reload() }} />
   if (err) return <div className="card empty">Could not load students: {err}</div>
   if (!people) return <div className="card empty">Loading students…</div>
 
@@ -68,11 +70,17 @@ export default function Mentor({ me, profile }) {
   const pnl30 = students.reduce((a, x) => a + x.st.s30.total, 0)
   const unread = students.reduce((a, x) => a + x.unread, 0)
   const offPlan = students.filter(x => x.st.onPlan != null && x.st.onPlan < 0.7).length
+  const sIds = new Set(students.map(x => x.p.user_id))
+  const toCheck = L.submissions.filter(x => x.status === 'submitted' && sIds.has(x.student_id)).length
+  const hwOf = id => { const m = L.submissions.filter(x => x.student_id === id); return { check: m.filter(x => x.status === 'submitted').length, open: m.filter(x => x.status === 'assigned' || x.status === 'revision').length } }
+  const lessonsOf = id => L.lessons.length ? Math.round(L.progress.filter(x => x.user_id === id).length / L.lessons.length * 100) : null
   return <div>
-    {isAdmin && <div className="seg" style={{ marginBottom: 14, width: 'fit-content' }}>
-      {[['students', 'Students'], ['users', 'Users & roles']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>}
-
-    {tab === 'users' && isAdmin ? <Users people={people} me={me} onChange={reload} /> : <>
+    <div className="seg" style={{ marginBottom: 14, width: 'fit-content', maxWidth: '100%', overflowX: 'auto' }}>
+      {[['students', 'Students'], ['homework', `Homework${toCheck ? ' · ' + toCheck : ''}`], ['lessons', `Lessons · ${L.lessons.length}`], ...(isAdmin ? [['users', 'Users & roles']] : [])].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      </div>}
+    {tab === 'users' && isAdmin ? <Users people={people} me={me} onChange={reload} />
+      : tab === 'homework' ? <MentorHomework L={L} students={students.map(x => x.p)} me={me} />
+      : tab === 'lessons' ? <MentorLessons L={L} students={students.map(x => x.p)} /> : <>
       <div className="grid g4 kpis" style={{ marginBottom: 14 }}>
         {[['Students', students.length, '', isAdmin ? 'everyone you can see as admin' : 'assigned to you'],
           ['Active this week', active, '', `${students.length - active} quiet for 7+ days`],
@@ -97,7 +105,8 @@ export default function Mentor({ me, profile }) {
             <div><small>Journaled</small><b>{st.journaled}/{st.tradeDays || 0}<span className="note"> d</span></b></div>
             <div><small>Trades 30d</small><b>{st.s30.n}</b></div>
           </div>
-          <div className="stu-f"><span>Last trade {st.last || '—'}</span><span>Seen {seen(p.last_seen)}</span>{isAdmin && p.mentor_id && <span>Mentor {name(byId[p.mentor_id])}</span>}</div>
+          <div className="stu-f">{(h => <>{h.check > 0 && <span className="pos">{h.check} HW to check</span>}{h.open > 0 && <span>{h.open} HW open</span>}</>)(hwOf(p.user_id))}
+            {lessonsOf(p.user_id) != null && <span>Lessons {lessonsOf(p.user_id)}%</span>}<span>Last trade {st.last || '—'}</span><span>Seen {seen(p.last_seen)}</span>{isAdmin && p.mentor_id && <span>Mentor {name(byId[p.mentor_id])}</span>}</div>
         </button>)}</div>}
     </>}
   </div>
@@ -121,9 +130,9 @@ function Users({ people, me, onChange }) {
   </div>
 }
 
-const TABS = [['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['fb', 'Feedback']]
+const TABS = [['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['fb', 'Mentoring']]
 
-function StudentView({ p, mentor, me, onBack }) {
+function StudentView({ p, mentor, me, L, onBack }) {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('dash')
   const c = useComments(p.user_id, me)
   useEffect(() => { loadStudent(p.user_id).then(x => setD({ ...x, settings: mergeSettings(x.settings) }), e => setErr(e.message || String(e))) }, [p.user_id])
@@ -156,7 +165,7 @@ function StudentView({ p, mentor, me, onBack }) {
         {tab === 'an' && <Analytics {...props} />}
         {tab === 'setups' && <Setups {...props} />}
         {tab === 'acc' && <Accounts {...props} />}
-        {tab === 'fb' && <Feedback c={c} trades={d.trades} coach onOpenTrade={() => setTab('trades')} />}
+        {tab === 'fb' && <StudentLearn L={L} me={me} comments={c} readOnlyFor={p.user_id} trades={d.trades} />}
       </Suspense>}
   </div>
 }

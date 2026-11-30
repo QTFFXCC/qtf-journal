@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Feedback: 'Coach', Mentor: 'Mentor', 'Data & settings': 'Settings' }
+const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings' }
 // desktop shows full labels, the phone's bottom bar short ones
 const nav = async (page, label) => {
   const full = page.locator('aside button', { has: page.locator('em.full', { hasText: new RegExp(`^${label.replace(/[&]/g, '\\$&')}$`) }) })
@@ -24,7 +24,7 @@ test.afterEach(async ({}, info) => { expect(info.errors, 'no runtime errors').to
 test('every tab opens with demo data', async ({ page }) => {
   await nav(page, 'Data & settings')
   await page.getByRole('button', { name: 'Load demo' }).click()
-  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Setups', 'Analytics', 'Simulator', 'Accounts', 'Achievements']) {
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Setups', 'Analytics', 'Simulator', 'Accounts', 'Achievements', 'Mentoring']) {
     await nav(page, tab)
     await expect(page.locator('h1')).toHaveText(tab)
   }
@@ -170,7 +170,7 @@ test('login gate: nothing renders before sign-in, and accounts never share data'
 })
 
 test('mentor mode: admin reviews a student read-only and leaves feedback the student sees', async ({ page }) => {
-  await expect(page.locator('aside button', { hasText: /^Mentor$|Mentor/ })).toHaveCount(0)       // students have no Mentor tab
+  await expect(page.locator('aside em.full', { hasText: /^Mentor$/ })).toHaveCount(0)       // students have no Mentor tab
   await nav(page, 'Trades')
   await page.getByRole('button', { name: '+ Trade' }).click()
   await page.locator('.drawer label:text-is("Net P&L $ (after fees)") + input').fill('420')
@@ -201,11 +201,76 @@ test('mentor mode: admin reviews a student read-only and leaves feedback the stu
 
   await signIn(page, 'trader@test.dev')
   await expect(page.locator('.navbadge').first()).toHaveText('1')
-  await nav(page, 'Feedback')
+  await nav(page, 'Mentoring')
+  await page.getByRole('button', { name: /^Chat/ }).click()
   await expect(page.locator('.msg')).toContainText('Great patience')
   await nav(page, 'Trades'); await page.locator('tbody tr').first().click()
   await expect(page.locator('.drawer .msg')).toContainText('Great patience')
   await page.locator('.drawer .composer textarea').fill('Thanks, will do')
   await page.locator('.drawer').getByRole('button', { name: 'Send' }).click()
   await expect(page.locator('.drawer .msg')).toHaveCount(2)
+})
+
+test('homework & lessons: assign, submit, send back, resubmit, approve with grade', async ({ page }) => {
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+  await signIn(page, 'coach@test.dev')                                   // student "trader" exists from beforeEach
+  await nav(page, 'Mentor')
+  await page.getByRole('button', { name: /^Lessons/ }).click()
+  await page.getByRole('button', { name: '+ Lesson' }).click()
+  await page.getByPlaceholder('Module — e.g. 1. Foundations').fill('1. Risk')
+  await page.getByPlaceholder('Title', { exact: true }).fill('Position sizing')
+  await page.getByPlaceholder('Google Drive link').fill('https://drive.google.com/file/d/abc')
+  await page.getByRole('button', { name: 'Save lesson' }).click()
+  await expect(page.locator('.lesson')).toContainText('Position sizing')
+  await page.getByRole('button', { name: /^Homework/ }).click()
+  await page.getByRole('button', { name: '+ New homework' }).click()
+  await page.getByPlaceholder(/^Title/).fill('Backtest 20 ORB setups')
+  await page.getByPlaceholder(/What exactly to do/).fill('Log each one with a screenshot')
+  await page.getByRole('button', { name: '+3d' }).click()
+  await page.getByRole('button', { name: /Assign to 1 student/ }).click()
+  await page.getByRole('button', { name: /^All/ }).click()
+  await expect(page.locator('.hw')).toContainText('Backtest 20 ORB setups')
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await signIn(page, 'trader@test.dev')
+  await expect(page.locator('.navbadge').first()).toHaveText('1')
+  await nav(page, 'Mentoring')
+  await expect(page.locator('.hw')).toContainText('due in 3d')
+  await page.getByRole('button', { name: 'Submit homework' }).click()
+  await page.getByPlaceholder(/Your answer/).fill('Done: 14 wins, 6 losses')
+  await page.getByRole('button', { name: 'Submit', exact: true }).click()
+  await expect(page.locator('.hw .badge')).toHaveText('Submitted')
+  await page.getByRole('button', { name: /^Lessons/ }).click()
+  await page.locator('.lesson .check').click()
+  await expect(page.locator('.lesson.done')).toHaveCount(1)
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await signIn(page, 'coach@test.dev')
+  await expect(page.locator('aside .navbadge')).toHaveText('1')                // one submission to check
+  await nav(page, 'Mentor')
+  await expect(page.locator('.stu')).toContainText('1 HW to check')
+  await expect(page.locator('.stu')).toContainText('Lessons 100%')
+  await page.getByRole('button', { name: /^Homework/ }).click()
+  await expect(page.locator('.sub')).toContainText('14 wins')
+  await page.locator('.sub .grades button', { hasText: /^4$/ }).click()
+  await page.getByPlaceholder('Feedback for the student…').fill('Add screenshots please')
+  await page.getByRole('button', { name: '↺ Needs revision' }).click()
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await signIn(page, 'trader@test.dev')
+  await nav(page, 'Mentoring')
+  await expect(page.locator('.hw-review')).toContainText('Add screenshots please')
+  await page.getByPlaceholder(/Links/).fill('https://drive.google.com/folder/xyz')
+  await page.getByRole('button', { name: 'Submit', exact: true }).click()
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+
+  await signIn(page, 'coach@test.dev'); await nav(page, 'Mentor')
+  await page.getByRole('button', { name: /^Homework/ }).click()
+  await page.locator('.sub .grades button', { hasText: /^9$/ }).click()
+  await page.getByRole('button', { name: /Approve · 9\/10/ }).click()
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
+  await signIn(page, 'trader@test.dev'); await nav(page, 'Mentoring')
+  await expect(page.locator('.hw .badge')).toHaveText('Reviewed')
+  await expect(page.locator('.hw-grade')).toContainText('9/10')
+  await expect(page.locator('.learn-k')).toContainText('9.0')
 })

@@ -54,3 +54,37 @@ export function useComments(studentId, me) {
   const unread = list.filter(c => !c.read_at && c.author_id !== me).length
   return { list, of, add, remove, markRead, unread, reload: load, me, studentId }
 }
+
+// ——— lessons & homework ———
+export const api = {
+  lessons: async () => ok(await sb.from('lessons').select('*').order('module').order('position').order('created_at')),
+  saveLesson: async l => ok(await sb.from('lessons').upsert({ id: l.id, module: l.module || '', title: l.title, body: l.body || '', url: l.url || '', position: +l.position || 0 }).select().single()),
+  deleteLesson: async id => ok(await sb.from('lessons').delete().eq('id', id)),
+  progress: async () => ok(await sb.from('lesson_progress').select('*')),
+  setDone: async (lesson_id, done) => done ? ok(await sb.from('lesson_progress').insert({ lesson_id })) : ok(await sb.from('lesson_progress').delete().eq('lesson_id', lesson_id).eq('user_id', (await sb.auth.getUser()).data.user.id)),
+  assignments: async () => ok(await sb.from('assignments').select('*').order('created_at', { ascending: false })),
+  submissions: async () => ok(await sb.from('submissions').select('*')),
+  createAssignment: async (a, students) => {
+    const row = ok(await sb.from('assignments').insert({ title: a.title, body: a.body || '', url: a.url || '', due: a.due || null }).select().single())
+    if (students.length) ok(await sb.from('submissions').insert(students.map(student_id => ({ assignment_id: row.id, student_id }))))
+    return row
+  },
+  deleteAssignment: async id => ok(await sb.from('assignments').delete().eq('id', id)),
+  submit: async (aid, answer, links) => ok(await sb.rpc('submit_homework', { aid, answer, links })),
+  review: async (aid, student, grade, review, approve) => ok(await sb.rpc('review_homework', { aid, student, grade: grade === '' || grade == null ? null : +grade, review, approve })),
+}
+
+export function useLearning() {
+  const [s, set] = useState({ lessons: [], progress: [], assignments: [], submissions: [], loaded: false })
+  const load = useCallback(async () => {
+    try {
+      const [lessons, progress, assignments, submissions] = await Promise.all([api.lessons(), api.progress(), api.assignments(), api.submissions()])
+      set({ lessons, progress, assignments, submissions, loaded: true })
+    } catch (e) { set(x => ({ ...x, loaded: true, error: e.message })) }
+  }, [])
+  useEffect(() => {
+    load(); const t = setInterval(load, 60000), f = () => document.visibilityState === 'visible' && load()
+    document.addEventListener('visibilitychange', f); return () => { clearInterval(t); document.removeEventListener('visibilitychange', f) }
+  }, [load])
+  return { ...s, reload: load }
+}
