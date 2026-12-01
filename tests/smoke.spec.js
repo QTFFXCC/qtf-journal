@@ -309,3 +309,23 @@ test('mentor sees a student\'s achievements read-only', async ({ page }) => {
   await expect(page.locator('.drawer')).toContainText('TopStep')
   await expect(page.locator('.drawer').getByRole('button', { name: 'Save' })).toHaveCount(0)
 })
+
+test('trade form: two theories and fast time entry', async ({ page }) => {
+  await nav(page, 'Trades')
+  await page.getByRole('button', { name: '+ Trade' }).click()
+  const d = page.locator('.drawer')
+  const time = d.getByPlaceholder('e.g. 950 or 9:50')
+  await time.fill('950'); await time.press('Enter'); await expect(time).toHaveValue('9:50')
+  await time.fill('2:05pm'); await time.press('Enter'); await expect(time).toHaveValue('14:05')
+  await d.getByRole('button', { name: '+5m' }).click(); await expect(time).toHaveValue('14:10')
+  await d.getByRole('button', { name: 'Yesterday' }).click()
+  await d.getByRole('button', { name: 'T1', exact: true }).click()
+  await d.getByRole('button', { name: 'T3', exact: true }).click()
+  await d.getByRole('button', { name: 'M2', exact: true }).click()
+  await expect(d.locator('b', { hasText: 'T1+T3+M2' }).first()).toBeVisible()
+  await d.getByRole('button', { name: 'T2', exact: true }).click()                 // a third pick replaces the older one
+  await expect(d.locator('b', { hasText: /^T2\+T3\+M2/ }).first()).toBeVisible()
+  await d.getByPlaceholder(/Paste code/).fill('T1+T2+M1+I1+0.5+1:1/NQ 9:35'); await d.getByPlaceholder(/Paste code/).press('Enter')
+  await expect(d.locator('b', { hasText: 'T1+T2+M1+I1+0.5+1:1/NQ 9:35' }).first()).toBeVisible()
+  await expect(time).toHaveValue('9:35')
+})

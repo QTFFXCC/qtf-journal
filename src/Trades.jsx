@@ -5,7 +5,7 @@ import Calendar from './Calendar'
 import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS } from './config'
 import { hasSetup, parseSetupCode, setupCode } from './setup'
 import { tradeRisk, tradeWarnings } from './risk'
-import { accName, calcPnl, calcR, money, resizeImage, tone, todayStr, uid } from './utils'
+import { accName, calcPnl, calcR, money, resizeImage, tone, todayStr, uid, ymd } from './utils'
 
 const blank = accounts => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', accountId: accounts[0]?.id || '', account: accounts[0]?.name || '', setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
   entry: '', exit: '', stop: '', qty: 1, fees: '', pnl: '', r: '', mae: '', mfe: '', holdMin: '', tags: [], rating: 3, emotion: EMOTIONS[0], mistake: 'None', note: '', img: '' })
@@ -21,9 +21,12 @@ function TagPicker({ value, onChange, known }) {
       onKeyDown={e => { if (e.key === 'Enter' && txt.trim()) { e.preventDefault(); if (!value.includes(txt.trim())) onChange([...value, txt.trim()]); setTxt('') } }} /></div>
 }
 
-function Chips({ items, value, multi, onChange }) {
-  const on = c => multi ? (value || []).includes(c) : value === c
-  const tog = c => multi ? onChange(on(c) ? (value || []).filter(x => x !== c) : [...(value || []), c].sort()) : onChange(on(c) ? '' : c)
+function Chips({ items, value, multi, max, onChange }) {
+  // max: several picks stored as one "T1+T2" string (theories can combine)
+  const arr = max ? String(value || '').split('+').filter(Boolean) : null
+  const on = c => max ? arr.includes(c) : multi ? (value || []).includes(c) : value === c
+  const tog = c => max ? onChange((on(c) ? arr.filter(x => x !== c) : [...arr.slice(-(max - 1)), c]).sort().join('+'))
+    : multi ? onChange(on(c) ? (value || []).filter(x => x !== c) : [...(value || []), c].sort()) : onChange(on(c) ? '' : c)
   return <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>{items.map(it => <motion.button whileTap={{ scale: .97 }} key={it.code} title={it.name || ''} onClick={() => tog(it.code)} className="tag"
     style={{ cursor: 'pointer', padding: '4px 11px', background: on(it.code) ? 'rgba(255,255,255,.9)' : undefined, color: on(it.code) ? '#0a0a0b' : undefined, fontWeight: on(it.code) ? 600 : 400 }}>
     {it.code}{it.name ? <span style={{ opacity: .6, marginLeft: 6, fontWeight: 400 }}>{it.name}</span> : null}</motion.button>)}</div>
@@ -31,15 +34,47 @@ function Chips({ items, value, multi, onChange }) {
 function SetupBuilder({ t, setT, dims }) {
   const [txt, setTxt] = useState('')
   const apply = () => { const p = parseSetupCode(txt); if (!p) return; setT(o => ({ ...o, ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k === 'sI' ? v.length : v)) })); setTxt('') }
-  const row = (k, field, multi) => <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: 10, alignItems: 'center' }}>
-    <span className="note">{({ T: 'Theory', M: 'Entry model', I: 'Tools', target: 'Target', rr: 'RR' })[k]}</span>
-    <Chips items={dims[k] || []} value={t[field]} multi={multi} onChange={v => setT(o => ({ ...o, [field]: v }))} /></div>
+  const row = (k, field, multi, max) => <div style={{ display: 'grid', gridTemplateColumns: '96px 1fr', gap: 10, alignItems: 'center' }}>
+    <span className="note">{({ T: 'Theory', M: 'Entry model', I: 'Tools', target: 'Target', rr: 'RR' })[k]}{max && <small style={{ display: 'block', fontSize: 10, opacity: .7 }}>up to {max}</small>}</span>
+    <Chips items={dims[k] || []} value={t[field]} multi={multi} max={max} onChange={v => setT(o => ({ ...o, [field]: v }))} /></div>
   const code = setupCode(t)
   return <div style={{ border: '1px solid var(--line)', borderRadius: 14, padding: 14, display: 'grid', gap: 10, background: 'rgba(255,255,255,.02)' }}>
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
       <b style={{ fontSize: 15, letterSpacing: '-.01em' }}>{hasSetup(t) ? code : <span className="note">Pick parts below or paste a code</span>}</b></div>
     <input className="inp" placeholder="Paste code, e.g. T1+M2+I1+0.5+1:1/NQ 9:50 — Enter" value={txt} onChange={e => setTxt(e.target.value)} onBlur={apply} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); apply() } }} />
-    {row('T', 'sT')}{row('M', 'sM')}{row('I', 'sI', true)}{row('target', 'sTarget')}{row('rr', 'sRR')}
+    {row('T', 'sT', false, 2)}{row('M', 'sM')}{row('I', 'sI', true)}{row('target', 'sTarget')}{row('rr', 'sRR')}
+  </div>
+}
+
+// Entry time: type "950", "9.50", "14 05", "2:05pm" — or tap a chip. Your most-used times are offered.
+export function parseTime(raw) {
+  let s = String(raw || '').trim().toLowerCase(); if (!s) return ''
+  const pm = /p/.test(s), am = /a/.test(s); s = s.replace(/[apm\s]+$/g, '').trim()
+  let h, m
+  const sep = s.match(/^(\d{1,2})\s*[:.,\s]\s*(\d{1,2})$/)
+  if (sep) { h = +sep[1]; m = +sep[2].padEnd(2, '0') }
+  else if (/^\d{1,4}$/.test(s)) { if (s.length <= 2) { h = +s; m = 0 } else { h = +s.slice(0, s.length - 2); m = +s.slice(-2) } }
+  else return null
+  if (pm && h < 12) h += 12; if (am && h === 12) h = 0
+  if (h > 23 || m > 59) return null
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0')
+}
+const shift = (v, d) => { const [h, m] = (v || '00:00').split(':').map(Number); const x = ((h * 60 + m + d) % 1440 + 1440) % 1440; return String(Math.floor(x / 60)).padStart(2, '0') + ':' + String(x % 60).padStart(2, '0') }
+function TimeField({ value, onChange, recent = [] }) {
+  const [txt, setTxt] = useState(null), [bad, setBad] = useState(false)
+  const top = useMemo(() => { const c = {}; for (const t of recent.slice(-300)) if (t.time) { const [h, m] = t.time.split(':').map(Number); const k = shift(`${h}:${m - m % 5}`, 0); c[k] = (c[k] || 0) + 1 }
+    return Object.entries(c).sort((a, b) => b[1] - a[1]).slice(0, 4).map(x => x[0]).sort() }, [recent.length])
+  const commit = () => { if (txt == null) return; const v = parseTime(txt); if (v === null) { setBad(true); return } setBad(false); if (v) onChange(v); setTxt(null) }
+  const show = v => v ? v.replace(/^0(\d)/, '$1') : ''
+  return <div>
+    <input className={'inp' + (bad ? ' bad' : '')} inputMode="numeric" placeholder="e.g. 950 or 9:50" value={txt ?? show(value)}
+      onFocus={e => e.target.select()} onChange={e => { setTxt(e.target.value); setBad(false) }} onBlur={commit} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />
+    <div className="quick-t">
+      <button type="button" className="qt" onClick={() => onChange(new Date().toTimeString().slice(0, 5))}>Now</button>
+      <button type="button" className="qt" onClick={() => onChange(shift(value, -5))}>−5m</button>
+      <button type="button" className="qt" onClick={() => onChange(shift(value, 5))}>+5m</button>
+      {top.map(v => <button key={v} type="button" className={'qt' + (value === v ? ' on' : '')} onClick={() => onChange(v)}>{show(v)}</button>)}
+    </div>
   </div>
 }
 
@@ -96,8 +131,10 @@ function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, 
   return <>
     <h2>{isNew ? 'New trade' : 'Trade'}{readOnly && <span className="badge" style={{ marginLeft: 10, fontSize: 11, verticalAlign: 'middle' }}>read-only</span>}</h2>
     <fieldset className="rofs" disabled={readOnly}><div className="form">
-      <div><label>Date</label><input className="inp" type="date" value={t.date} onChange={e => set('date', e.target.value)} /></div>
-      <div><label>Entry time</label><input className="inp" type="time" value={t.time} onChange={e => set('time', e.target.value)} /></div>
+      <div><label>Date</label><input className="inp" type="date" value={t.date} onChange={e => set('date', e.target.value)} />
+        <div className="quick-t">{[['Today', 0], ['Yesterday', 1]].map(([l, n]) => { const d = new Date(); d.setDate(d.getDate() - n); const v = ymd(d)
+          return <button key={l} type="button" className={'qt' + (t.date === v ? ' on' : '')} onClick={() => set('date', v)}>{l}</button> })}</div></div>
+      <div><label>Entry time</label><TimeField value={t.time} onChange={v => set('time', v)} recent={allTrades} /></div>
       <div><label>Instrument</label>{sel('instr', Object.entries(INSTRUMENTS).map(([v, o]) => ({ v, l: o.label })))}</div>
       <div><label>Side</label><div className="seg"><button className={'l' + (t.side === 'Long' ? ' on' : '')} onClick={() => set('side', 'Long')}>Long</button><button className={'s' + (t.side === 'Short' ? ' on' : '')} onClick={() => set('side', 'Short')}>Short</button></div></div>
       <div><label>Account</label>{accounts.length ? <select className="sel" value={t.accountId} onChange={e => setT(p => ({ ...p, accountId: e.target.value, account: accounts.find(a => a.id === e.target.value)?.name || '' }))}><option value="">—</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>

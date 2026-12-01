@@ -24,7 +24,7 @@ export function parseSetupCode(str) {
   const [left, right = ''] = s.split('/')
   left.split(/[+\s]+/).filter(Boolean).forEach(tok => {
     const u = tok.toUpperCase()
-    if (/^T\d+$/.test(u)) out.sT = u
+    if (/^T\d+$/.test(u)) out.sT = [...new Set([...(out.sT ? out.sT.split('+') : []), u])].sort().slice(-2).join('+')
     else if (/^M\d+$/.test(u)) out.sM = u
     else if (/^I\d+$/.test(u)) out.sI.push(u)
     else if (/^\d+(\.\d+)?:\d+(\.\d+)?$/.test(u)) out.sRR = u
