@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Playbook: 'Playbook', Recap: 'Recap', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Planner: 'Plan', Share: 'Share', Guide: 'Guide' }
+const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Playbook: 'Playbook', Services: 'Services', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Planner: 'Plan', Share: 'Share', Guide: 'Guide' }
 // desktop shows full labels, the phone's bottom bar short ones
 const LIFE = ['Planner', 'Money', 'Habits'], BOTH = ['Data & settings', 'Guide']
 const nav = async (page, label) => {
@@ -26,7 +26,7 @@ test.afterEach(async ({}, info) => { expect(info.errors, 'no runtime errors').to
 test('every tab opens with demo data', async ({ page }) => {
   await nav(page, 'Data & settings')
   await page.getByRole('button', { name: 'Load demo' }).click()
-  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Playbook', 'Analytics', 'Recap', 'Simulator', 'Accounts', 'Achievements', 'Mentoring']) {
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Playbook', 'Analytics', 'Accounts', 'Services', 'Achievements', 'Mentoring']) {
     await nav(page, tab)
     await expect(page.locator('h1')).toHaveText(tab)
   }
@@ -35,7 +35,7 @@ test('every tab opens with demo data', async ({ page }) => {
 })
 
 test('number fields accept decimals and clearing', async ({ page }) => {
-  await nav(page, 'Simulator')
+  await nav(page, 'Accounts'); await page.getByRole('tab', { name: 'Simulator' }).click()
   await page.getByRole('button', { name: 'Trading', exact: true }).click()
   const rr = page.locator('label:text-is("Avg win / avg loss") + input').first()
   await rr.fill(''); await rr.pressSequentially('1.5')
@@ -45,7 +45,7 @@ test('number fields accept decimals and clearing', async ({ page }) => {
 })
 
 test('simulator runs, explains the math and saves to the leaderboard', async ({ page }) => {
-  await nav(page, 'Simulator')
+  await nav(page, 'Accounts'); await page.getByRole('tab', { name: 'Simulator' }).click()
   await page.getByRole('button', { name: '▶ Run simulation' }).click()
   await expect(page.getByText('How it adds up:')).toBeVisible({ timeout: 20_000 })
   await expect(page.getByText(/Alpha — what to change/)).toBeVisible({ timeout: 20_000 })
@@ -70,7 +70,7 @@ test('trade with setup code is parsed and listed', async ({ page }) => {
 test('no sideways scroll on the main tabs', async ({ page }) => {
   await nav(page, 'Data & settings')
   await page.getByRole('button', { name: 'Load demo' }).click()
-  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Playbook', 'Analytics', 'Recap', 'Simulator', 'Accounts', 'Data & settings']) {
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Playbook', 'Analytics', 'Accounts', 'Services', 'Data & settings']) {
     await nav(page, tab)
     const [sw, vw] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
     expect(sw, `${tab} fits the viewport`).toBeLessThanOrEqual(vw)
@@ -469,8 +469,22 @@ test('playbook play matches trades; analytics has setups; payout planner; recap 
   await nav(page, 'Accounts'); await page.getByRole('button', { name: /Set payout rules/ }).first().click()
   await page.locator('.pay').first().getByRole('button', { name: 'Winning days' }).click()
   await expect(page.locator('.pay-list li').first()).toContainText('days of')
-  await nav(page, 'Recap'); await page.getByRole('button', { name: 'Month' }).click(); await page.getByRole('button', { name: 'Previous' }).click()
+  await nav(page, 'Analytics'); await page.getByRole('tab', { name: 'Recap' }).click(); await page.getByRole('button', { name: 'Month' }).click(); await page.getByRole('button', { name: 'Previous' }).click()
   await expect(page.locator('.insights li').first()).toBeVisible()
   await page.getByRole('button', { name: 'Make a card for the channel' }).click()
   await expect(page.locator('.share-prev canvas')).toBeVisible(); await expect(page.locator('.share-opts')).toContainText('change it on the Recap page')
+})
+
+test('services: economic calendar with filters, reminder into planner', async ({ page }) => {
+  const at = (h) => new Date(Date.now() + h * 36e5).toISOString()
+  await page.route('**/api/calendar', r => r.fulfill({ json: { events: [
+    { t: 'CPI m/m', c: 'USD', at: at(2), i: 'High', f: '0.3%', p: '0.2%' }, { t: 'ECB Press Conference', c: 'EUR', at: at(3), i: 'High', f: '', p: '' },
+    { t: 'Crude Oil Inventories', c: 'USD', at: at(4), i: 'Medium', f: '', p: '-1.2M' }, { t: 'Treasury Currency Report', c: 'USD', at: at(5), i: 'Low', f: '', p: '' }] } }))
+  await nav(page, 'Services')
+  await expect(page.locator('.svc-next')).toHaveText('CPI m/m')
+  await expect(page.locator('.svc-row:not(.svc-hd)')).toHaveCount(2)                       // USD high + medium by default
+  await page.locator('.svc-filters').getByRole('button', { name: 'EUR' }).click(); await expect(page.locator('.svc-row:not(.svc-hd)')).toHaveCount(3)
+  await page.getByLabel('Search events').fill('cpi'); await expect(page.locator('.svc-row:not(.svc-hd)')).toHaveCount(1)
+  await page.getByLabel('Remind me: CPI m/m').click()
+  await nav(page, 'Planner'); await page.getByRole('tab', { name: 'Countdown' }).click(); await expect(page.locator('.crow')).toContainText('USD CPI m/m')
 })

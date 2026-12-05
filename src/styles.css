@@ -882,3 +882,19 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .news-row{display:grid;grid-template-columns:48px 1fr 8px;gap:10px;align-items:center;font-size:13px;padding:4px 0}
 .news-row>span:first-child{font-family:var(--mono);color:var(--mut);font-size:12px}.news-row small{display:block;font-size:11px;color:var(--mut)}
 .news-row i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.35)}.news-row.hi i{background:#ff453a}.news-row.past{opacity:.45}
+
+/* services · economic calendar */
+.svc-cal{display:flex;flex-direction:column;gap:12px}
+.svc-next{font-size:22px}.svc-soon{box-shadow:var(--ring),var(--lift),inset 0 0 0 1px rgba(255,69,58,.5)!important}.svc-soon small{color:#ff6961!important}
+.svc-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.svc-q{flex:1 1 200px;max-width:320px}
+.chipbtn i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:6px;vertical-align:1px;background:rgba(255,255,255,.4)}
+.imp-High i,.svc-i.imp-High{background:#ff453a}.imp-Medium i,.svc-i.imp-Medium{background:#c7c7cc}.imp-Low i,.svc-i.imp-Low{background:rgba(255,255,255,.25)}.imp-Holiday i,.svc-i.imp-Holiday{background:transparent;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5)}
+.svc-day.today{box-shadow:var(--ring),var(--lift),inset 0 2px 0 #f5f5f7}.svc-day.past{opacity:.55}
+.svc-rows{padding:4px 18px 12px}
+.svc-row{display:grid;grid-template-columns:60px 44px 10px 1fr 90px 90px 24px;gap:10px;align-items:center;padding:8px 0;font-size:13.5px;box-shadow:inset 0 -1px 0 rgba(255,255,255,.05)}
+.svc-hd{font:500 10px var(--mono);text-transform:uppercase;color:var(--mut);padding:6px 0;box-shadow:none}
+.svc-t{font-family:var(--mono);font-size:12.5px;color:#d1d1d6}.svc-c{font:600 11px var(--mono);color:var(--mut)}
+.svc-i{width:8px;height:8px;border-radius:50%;display:block}
+.svc-e small{display:block;font:11px var(--mono);color:var(--mut)}.svc-n{font-family:var(--mono);font-size:12.5px;color:var(--mut)}
+.svc-row.past{opacity:.45}.svc-row.next{background:rgba(255,255,255,.04);border-radius:6px}
+@media(max-width:820px){.svc-row{grid-template-columns:48px 36px 8px 1fr 22px}.svc-row>.svc-n,.svc-hd>span:nth-child(5),.svc-hd>span:nth-child(6){display:none}}

@@ -65,12 +65,12 @@ function Kpis({ s, trades, acc }) {
     <small>{l}{tipFor(l) && <Info text={tipFor(l)} />}</small><b className={warn ? 'danger' : ''}>{v}</b><span>{sub}</span>{bar != null && <i className="kbar"><i style={{ width: bar * 100 + '%' }} /></i>}</div>)}</div>
 }
 
-function News() {
+function News({ go }) {
   const ev = useNews(), now = Date.now()
   if (!ev) return <div className="note">Loading the economic calendar…</div>
   const todayNY = nyDate(new Date().toISOString())
-  const up = ev.filter(e => new Date(e.at).getTime() > now - 30 * 6e4 && (e.c === 'USD' || e.i === 'High')).slice(0, 40)
-  const today = up.filter(e => nyDate(e.at) === todayNY), next = up.find(e => e.i === 'High' && new Date(e.at).getTime() > now)
+  const up = ev.filter(e => new Date(e.at).getTime() > now - 30 * 6e4 && ((e.c === 'USD' && ['High', 'Medium'].includes(e.i)) || (e.c === 'All' && e.i !== 'Low'))).slice(0, 40)
+  const today = up.filter(e => nyDate(e.at) === todayNY), next = up.find(e => e.i === 'High' && e.c === 'USD' && new Date(e.at).getTime() > now)
   const soon = next && new Date(next.at).getTime() - now < 30 * 6e4
   if (!ev.length) return <div className="note">Economic calendar is unavailable right now.</div>
   return <div className="news">
@@ -79,10 +79,11 @@ function News() {
     {today.length ? today.map(e => { const past = new Date(e.at).getTime() < now
       return <div key={e.t + e.at} className={'news-row' + (past ? ' past' : '') + (e.i === 'High' ? ' hi' : '')}><span>{e.i === 'Holiday' ? 'all day' : nyTime(e.at)}</span><span>{e.t}<small>{e.c}{e.f ? ` · f ${e.f}` : ''}{e.p ? ` · p ${e.p}` : ''}</small></span><i title={e.i + ' impact'} /></div> })
       : <div className="note">No USD news today.</div>}
+    {go && <button className="lk-reset" onClick={() => go('services')}>Full calendar →</button>}
   </div>
 }
 
-function Today({ trades, accounts, settings }) {
+function Today({ trades, accounts, settings, go }) {
   const st = dayStatus(trades, accounts, settings)
   const today = trades.filter(t => t.date === todayStr()).sort((a, b) => (a.time || '').localeCompare(b.time || ''))
   const kept = st.items.filter(i => i.level !== 'stop').length
@@ -95,12 +96,12 @@ function Today({ trades, accounts, settings }) {
       <div className="now"><small>Now</small><b>{NY()} ET</b></div>
       {today.length ? <div className="tlist">{today.map(t => <div key={t.id}><span>{t.time}</span><span>{setupCode(t) || t.instr}</span><b className={+t.pnl >= 0 ? 'pos' : 'neg'}>{money(+t.pnl)}</b></div>)}
         <div className="tsum"><span>{today.length} trade{today.length > 1 ? 's' : ''}</span><b>{money(st.pnl)}</b></div></div> : <div className="note">No trades yet today.</div>}
-      <News />
+      <News go={go} />
     </div>
   </div>
 }
 
-export default function Dashboard({ trades, allTrades = trades, accounts = [], settings, setSettings }) {
+export default function Dashboard({ trades, allTrades = trades, accounts = [], settings, setSettings, go }) {
   const s = stats(trades)
   // focus account: the open account you traded last
   const open = accounts.filter(isOpen)
@@ -145,7 +146,7 @@ export default function Dashboard({ trades, allTrades = trades, accounts = [], s
           <Equity3D hist={hist} futures={fut.paths} target={acc?.target ?? null} floor={acc ? acc.floorP : null} />
           <div className="vfoot"><span className="vtag">Signal</span>{acc ? `${acc.target != null ? 'Pass' : 'Survive'} odds ${Math.round(acc.odds * 100)}% over the next 50 trades, replayed from your results on ${acc.name}.` : `Middle of 300 replays: ${money(median - hist[hist.length - 1])} over the next 50 trades.`}<span className="vhint">drag to turn</span></div>
         </div>),
-    today: () => <Today trades={allTrades} accounts={accounts} settings={settings} />,
+    today: () => <Today trades={allTrades} accounts={accounts} settings={settings} go={go} />,
     calendar: () => <DashCalendar trades={trades} />,
     scatter: () => (
         <div className="card vcard"><VHead title={useHold ? 'Hold time × result' : 'Entry time × result'} info="Each dot is a trade: filled = win, hollow = loss. The shaded side is where your win rate drops the most." />

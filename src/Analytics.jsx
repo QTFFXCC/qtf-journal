@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Setups from './Setups'
+import Recap from './Recap'
 import { motion } from 'framer-motion'
 import { ResultScatter, StippleBars, StippleLines, VHead } from './Viz'
 import { Tile, Tip, fadeUp } from './ui'
@@ -21,8 +22,8 @@ export default function Analytics(props) {
   const { settings, setSettings } = props, [view, setView] = useState(settings?.anView || 'overview')
   const go = v => { setView(v); setSettings?.(s => ({ ...s, anView: v })) }
   return <div>
-    <div className="seg pviews" role="tablist">{[['overview', 'Overview'], ['setups', 'Setups']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
-    {view === 'setups' ? <Setups trades={props.trades} settings={settings} /> : <Overview {...props} />}
+    <div className="seg pviews" role="tablist">{[['overview', 'Overview'], ['setups', 'Setups'], ['recap', 'Recap']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
+    {view === 'setups' ? <Setups trades={props.trades} settings={settings} /> : view === 'recap' ? <Recap {...props} /> : <Overview {...props} />}
   </div>
 }
 

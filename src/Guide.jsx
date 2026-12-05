@@ -24,9 +24,14 @@ const SECTIONS = [
     'Journal: write the plan before the session, tick your rules after it. Analytics then compares P&L on days you kept vs broke them.',
     'Data & settings → My rules is your checklist; Risk rules are hard limits (trades/day, daily loss, loss streak) that warn you live.',
   ]],
-  ['Analytics & Simulator', [
+  ['Services · economic calendar', [
+    'Trading → Services: the full week of economic news with forecast and previous values, filtered by currency and impact, in New York time or yours.',
+    'The next event counts down at the top. ◷ next to an event puts it into Planner → Countdown. The dashboard’s Today panel shows today’s USD news and warns 30 minutes before high impact.',
+  ]],
+  ['Analytics, Recap & Simulator', [
     'Analytics: Sharpe, SQN, MAE/MFE and per-argument stats. Tag trades with entry arguments to see which ones carry your edge.',
-    'Simulator: enter a firm’s rules and it replays your real trades thousands of times — pass odds, EV per attempt, risk of ruin. Save results to the leaderboard to compare firms.',
+    'Analytics → Recap: your week or month vs the one before, setups, rules, mistakes and auto takeaways — plus a share card for the channel.',
+    'Accounts → Simulator: enter a firm’s rules and it replays your real trades thousands of times — pass odds, EV per attempt, risk of ruin. Save results to the leaderboard to compare firms.',
   ]],
   ['Share cards', [
     'Share: choose P&L, Stats or All-time payouts, the period, the format (post, story, wide) and a background.',

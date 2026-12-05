@@ -1,5 +1,5 @@
 import { PayoutPanel } from './Payout'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Info, StippleLines } from './Viz'
 import { tipFor } from './help'
@@ -61,7 +61,18 @@ function Ring({ pct, color }) {
 }
 const Badge = ({ st }) => <span className={'badge st-' + st.toLowerCase()}>{st}</span>
 
-export default function Accounts({ accounts, setAccounts, trades, readOnly, settings, setSettings }) {
+const Simulator = lazy(() => import('./Simulator'))
+export default function Accounts(props) {
+  const { settings, setSettings, readOnly } = props, [view, setView] = useState(readOnly ? 'accounts' : settings?.accView || 'accounts')
+  const go = v => { setView(v); setSettings?.(s => ({ ...s, accView: v })) }
+  if (readOnly) return <AccountsMain {...props} />
+  return <div>
+    <div className="seg pviews" role="tablist">{[['accounts', 'Accounts'], ['sim', 'Simulator']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
+    {view === 'sim' ? <Suspense fallback={<div className="note">Loading…</div>}><Simulator trades={props.allTrades || props.trades} settings={settings} setSettings={setSettings} /></Suspense> : <AccountsMain {...props} />}
+  </div>
+}
+
+function AccountsMain({ accounts, setAccounts, trades, readOnly, settings, setSettings }) {
   const [buy, setBuy] = useState(false)
   const [edit, setEditS] = useState(null)
   const setEdit = v => !readOnly && setEditS(v)

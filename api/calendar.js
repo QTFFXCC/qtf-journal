@@ -1,5 +1,5 @@
 // Economic calendar proxy: this week's and next week's events from the public ForexFactory feed,
-// trimmed to what a futures trader needs. Cached at the edge for 30 minutes.
+// all currencies and impacts (the app filters). Cached at the edge for 30 minutes.
 const FEEDS = ['https://nfs.faireconomy.media/ff_calendar_thisweek.json', 'https://nfs.faireconomy.media/ff_calendar_nextweek.json']
 
 export default async function handler(req, res) {
@@ -10,8 +10,6 @@ export default async function handler(req, res) {
       if (!r.ok) continue
       const list = await r.json()
       for (const e of Array.isArray(list) ? list : []) {
-        if (!['High', 'Medium', 'Holiday'].includes(e.impact)) continue
-        if (!['USD', 'All'].includes(e.country) && e.impact !== 'High') continue
         out.push({ t: e.title, c: e.country, at: e.date, i: e.impact, f: e.forecast || '', p: e.previous || '' })
       }
     } catch { /* one feed failing is fine */ }
