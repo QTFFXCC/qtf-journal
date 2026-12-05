@@ -1,18 +1,11 @@
 import { motion } from 'framer-motion'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from 'recharts'
-import { Tile, Tip, fadeUp } from './ui'
 import { C } from './theme'
-import { dow, groupSum, money, plain, stats, WD } from './utils'
+import { useMemo, useState } from 'react'
+import { accOf, currentState, dow, groupSum, money, plain, stats, todayStr, WD } from './utils'
+import { Equity3D, ResultScatter, StippleBars, VHead, replay } from './Viz'
+import { dayStatus } from './risk'
+import { setupCode } from './setup'
 
-const axis = { stroke: C.axis, fontSize: 10, tickLine: false, axisLine: false }
-const PnlBars = ({ data, h = 200 }) => (
-  <ResponsiveContainer width="100%" height={h}>
-    <BarChart data={data} barCategoryGap="28%"><defs><linearGradient id="silverBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#bdbdc2" stopOpacity=".85" /></linearGradient></defs><CartesianGrid stroke={C.grid} vertical={false} />
-      <XAxis dataKey="name" {...axis} /><YAxis {...axis} width={50} tickFormatter={v => plain(v)} />
-      <Tooltip content={<Tip />} cursor={{ fill: 'rgba(255,255,255,.04)' }} /><ReferenceLine y={0} stroke="#444" />
-      <Bar dataKey="pnl" radius={[99, 99, 99, 99]} maxBarSize={34} isAnimationActive={false}>
-        {data.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? 'url(#silverBar)' : 'rgba(255,255,255,.22)'} />)}</Bar>
-    </BarChart></ResponsiveContainer>)
 
 function Edge({ trades, s }) {
   const p = trades.map(t => +t.pnl || 0), n = p.length
@@ -45,92 +38,112 @@ function Edge({ trades, s }) {
     </div></motion.div>
 }
 
-function Spark({ curve }) {
-  const v = curve.map(c => c.v); if (v.length < 2) return null
-  const lo = Math.min(0, ...v), hi = Math.max(...v), W = 100, H = 30
-  const pts = v.map((y, i) => [(i / (v.length - 1)) * W, H - ((y - lo) / (hi - lo || 1)) * H])
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(2) + ' ' + p[1].toFixed(2)).join(' ')
-  return <svg className="spark" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none">
-    <defs><linearGradient id="sp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" stopOpacity=".16" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></linearGradient></defs>
-    <path d={d + ` L${W} ${H} L0 ${H} Z`} fill="url(#sp)" /><path d={d} fill="none" stroke="rgba(255,255,255,.85)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" /></svg>
+const NY = () => new Date().toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }).replace(',', '').replace(/, /, ' · ')
+const mins = t => { const [h, m] = (t || '').split(':').map(Number); return isFinite(h) ? h * 60 + (m || 0) : null }
+const hhmm = v => `${Math.floor(v / 60)}:${String(Math.round(v % 60)).padStart(2, '0')}`
+const isOpen = a => !['Blown', 'Failed', 'Passed'].includes(a.status)
+
+let kFirst = true
+function Kpis({ s, trades, acc }) {
+  const [first] = useState(() => { const f = kFirst; kFirst = false; return f })
+  const range = trades.length ? `${trades.map(t => t.date).sort()[0].slice(5)} – ${trades.map(t => t.date).sort().pop().slice(5)} · ${new Set(trades.map(t => t.date)).size} days` : ''
+  const cells = [['Net P&L', money(s.total), range, 'big']]
+  if (acc) {
+    const toGo = acc.target != null ? Math.max(0, acc.target - acc.profit) : null
+    cells.push(acc.target != null ? ['To the target', plain(toGo), acc.name, null, Math.max(0, Math.min(1, acc.profit / acc.target))] : ['Funded profit', money(acc.profit), acc.name])
+    cells.push(['Room to floor', plain(Math.max(0, acc.buffer)), `floor at ${plain(acc.threshold)}`, null, null, acc.buffer < acc.maxDD * .3])
+  }
+  cells.push(['Win rate', s.winrate.toFixed(0) + '%', `${s.wins} of ${s.n} trades`])
+  cells.push(['Profit factor', isFinite(s.pf) ? s.pf.toFixed(2) : '∞', s.pf && isFinite(s.pf) ? `$1 lost, $${s.pf.toFixed(2)} back` : 'no losses yet'])
+  cells.push(['Expectancy', money(s.expectancy), 'a trade'])
+  if (acc && acc.odds != null) cells.push([acc.target != null ? 'Pass odds' : 'Survive odds', Math.round(acc.odds * 100) + '%', 'next 50 trades, replayed'])
+  else cells.push(['Max drawdown', money(-s.maxDD), `${s.n} trades`])
+  return <div className={'card kstrip' + (first ? ' first' : '')}>{cells.map(([l, v, sub, big, bar, warn]) => <div key={l} className={'kc' + (big ? ' kbig' : '')}>
+    <small>{l}</small><b className={warn ? 'danger' : ''}>{v}</b><span>{sub}</span>{bar != null && <i className="kbar"><i style={{ width: bar * 100 + '%' }} /></i>}</div>)}</div>
 }
 
-// ink-style "Last 30 days": daily P&L as white pills above the line, grey below
-function Last30({ trades }) {
-  const days = {}; for (const t of trades) days[t.date] = (days[t.date] || 0) + (+t.pnl || 0)
-  const keys = Object.keys(days).sort().slice(-30), v = keys.map(k => days[k])
-  const max = Math.max(1, ...v.map(Math.abs)), wins = v.filter(x => x > 0).length
-  const best = keys[v.indexOf(Math.max(...v))]
-  return <div className="l30">
-    <div className="l30-h"><span>Last {keys.length || 30} days</span><span>{keys.length ? `${wins}/${keys.length} green days` : 'no trades yet'}</span></div>
-    <div className="l30-bars">{v.map((x, i) => <i key={keys[i]} title={`${keys[i]}: ${money(x)}`} className={x >= 0 ? 'up' : 'dn'} style={{ height: Math.max(4, Math.abs(x) / max * 50) + '%' }} />)}</div>
-    <div className="l30-f"><span>{keys[0] || ''}</span>{best && <span>best day {best.slice(5)} · {money(Math.max(...v))}</span>}<span>{keys[keys.length - 1] || ''}</span></div>
-  </div>
-}
-
-function Hero({ s, trades }) {
-  let peak = 0, dd = 0
-  for (const c of s.curve) { peak = Math.max(peak, c.v); dd = Math.max(dd, peak - c.v) }
-  const rough = dd / (Math.abs(s.total) + dd || 1) * 0.3
-  const up = s.total >= 0
-  const chips = [
-    ['Win rate', s.winrate.toFixed(1) + '%', `${s.wins}W · ${s.losses}L`],
-    ['Profit factor', isFinite(s.pf) ? s.pf.toFixed(2) : '∞', `+${plain(s.avgWin)} / −${plain(s.avgLoss)}`],
-    ['Expectancy', money(s.expectancy), `avg R ${s.avgR.toFixed(2)}`],
-    ['Max drawdown', money(-dd), `${s.n} trades`],
-  ]
-  return <div className="card hero">
-    <div className="hero-l">
-      <div className="eyebrow"><i className={up ? 'dot pos' : 'dot neg'} />Net P&L</div>
-      <div className="big">{money(s.total)}</div>
-      <Spark curve={s.curve} />
-      <div className="chips">{chips.map(([l, v, sub]) => <div key={l} className="chip"><small>{l}</small><b className={l === 'Expectancy' ? (s.expectancy >= 0 ? 'pos' : 'neg') : l === 'Max drawdown' ? 'neg' : ''}>{v}</b><span>{sub}</span></div>)}</div>
+function Today({ trades, accounts, settings }) {
+  const st = dayStatus(trades, accounts, settings)
+  const today = trades.filter(t => t.date === todayStr()).sort((a, b) => (a.time || '').localeCompare(b.time || ''))
+  const kept = st.items.filter(i => i.level !== 'stop').length
+  return <div className="card vcard">
+    <VHead title="Today" right={st.configured ? `rules ${kept} of ${st.items.length} kept` : 'no rules'} />
+    <div className="today">
+      {!st.configured ? <div className="note">No daily limits yet. Set max trades, daily loss and loss streak in Data &amp; settings — this panel checks them live.</div>
+        : st.items.map(i => <div key={i.k} className={'rule ' + i.level}><i />{i.label}<b>{i.value}</b></div>)}
+      {st.acc.map(a => <div key={a.name} className={'rule ' + a.level}><i />{a.name}<b>{a.text}</b></div>)}
+      <div className="now"><small>Now</small><b>{NY()} ET</b></div>
+      {today.length ? <div className="tlist">{today.map(t => <div key={t.id}><span>{t.time}</span><span>{setupCode(t) || t.instr}</span><b className={+t.pnl >= 0 ? 'pos' : 'neg'}>{money(+t.pnl)}</b></div>)}
+        <div className="tsum"><span>{today.length} trade{today.length > 1 ? 's' : ''}</span><b>{money(st.pnl)}</b></div></div> : <div className="note">No trades yet today.</div>}
     </div>
-    <div className="hero-r"><Last30 trades={trades || []} /></div>
   </div>
 }
 
-export default function Dashboard({ trades }) {
+export default function Dashboard({ trades, allTrades = trades, accounts = [], settings }) {
   const s = stats(trades)
+  // focus account: the open account you traded last
+  const open = accounts.filter(isOpen)
+  const lastT = [...allTrades].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).reverse().find(t => open.some(a => a.id === accOf(accounts, t)?.id))
+  const [scope, setScope] = useState(null)
+  const focus = open.find(a => a.id === accOf(accounts, lastT || {})?.id)
+  const sel = scope === 'all' ? null : open.find(a => a.id === scope) || focus || null
+  const acc = useMemo(() => {
+    if (!sel) return null
+    const mine = allTrades.filter(t => accOf(accounts, t)?.id === sel.id), st = currentState(sel, mine)
+    const isEval = sel.status !== 'Funded' && !sel.instant && !sel.fromId
+    const profit = st.balance - (+sel.size || 0), threshold = st.threshold, floorP = threshold - (+sel.size || 0)
+    const pnls = (mine.length >= 10 ? mine : allTrades).map(t => +t.pnl || 0)
+    const r = replay(pnls, profit, 50, 600, 7, isEval && +sel.target ? +sel.target : null, floorP)
+    return { name: sel.name, profit, target: isEval && +sel.target ? +sel.target : null, buffer: st.buffer, threshold, maxDD: +sel.maxDD || 0, floorP,
+      odds: isEval && +sel.target ? r.pass : 1 - r.touch, mine }
+  }, [sel?.id, allTrades, accounts])
+  const eqTrades = acc ? acc.mine : trades
+  const hist = useMemo(() => { let v = 0; return [0, ...[...eqTrades].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).map(t => (v += +t.pnl || 0))] }, [eqTrades])
+  const fut = useMemo(() => replay(eqTrades.map(t => +t.pnl || 0), hist[hist.length - 1], 50, 300, 13), [eqTrades, hist])
+  const halfHour = useMemo(() => {
+    const m = {}; for (const t of trades) { const v = mins(t.time); if (v == null) continue; const k = Math.floor(v / 30) * 30; (m[k] ||= { k, pnl: 0, n: 0 }); m[k].pnl += +t.pnl || 0; m[k].n++ }
+    return Object.values(m).sort((a, b) => a.k - b.k).map(x => ({ ...x, name: hhmm(x.k) }))
+  }, [trades])
+  const split = halfHour.findIndex(x => x.k >= 8 * 60) - 1
+  const holdPts = trades.filter(t => +t.holdMin > 0)
+  const useHold = holdPts.length >= 8
+  const pts = (useHold ? holdPts : trades.filter(t => mins(t.time) != null)).map(t => ({ x: useHold ? +t.holdMin : mins(t.time), y: +t.pnl || 0, label: `${t.date} ${setupCode(t) || t.instr}` }))
   if (!trades.length) return <div className="card empty">No trades yet. Add your first trade or load demo data in Data.</div>
-  const up = s.total >= 0
   const wd = WD.map((n, i) => ({ ...groupSum(trades.filter(t => dow(t.date) === i), () => n)[0], name: n })).filter(x => x.pnl !== undefined && x.n)
-  const pie = [{ name: 'Win', v: s.wins, c: C.win }, { name: 'Loss', v: s.losses, c: C.loss }]
   const setups = groupSum(trades, t => (t.sT && t.sM ? t.sT + '+' + t.sM : t.setup)).sort((a, b) => b.pnl - a.pnl).slice(0, 9)
   const instr = groupSum(trades, t => t.instr)
   const mistakes = groupSum(trades.filter(t => t.mistake && t.mistake !== 'None'), t => t.mistake).sort((a, b) => a.pnl - b.pnl)
+  const bestHH = halfHour.reduce((b, x) => !b || x.pnl > b.pnl ? x : b, null)
+  const median = (() => { const e = fut.paths.map(p => p[p.length - 1]).sort((a, b) => a - b); return e[Math.floor(e.length / 2)] })()
   return (
     <div>
-      <Hero s={s} trades={trades} />
-      <Edge trades={trades} s={s} />
+      <Kpis s={s} trades={trades} acc={acc} />
       <div className="grid g21 mt">
-        <motion.div className="card"><h3>Equity curve</h3>
-          <ResponsiveContainer width="100%" height={280}>
-            <AreaChart data={s.curve}>
-              <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={C.acc} stopOpacity={.18} /><stop offset="100%" stopColor={C.acc} stopOpacity={0} /></linearGradient></defs>
-              <CartesianGrid stroke={C.grid} vertical={false} /><XAxis dataKey="label" {...axis} minTickGap={40} tickFormatter={v => v ? v.slice(5) : ''} /><YAxis {...axis} width={55} tickFormatter={v => plain(v)} />
-              <Tooltip content={<Tip />} /><ReferenceLine y={0} stroke="rgba(255,255,255,.2)" strokeDasharray="4 4" />
-              <Area type="monotone" dataKey="v" stroke={C.acc} strokeWidth={2.2} fill="url(#g)" isAnimationActive={false} />
-            </AreaChart></ResponsiveContainer></motion.div>
-        <motion.div className="card"><h3>Win / Loss</h3>
-          <ResponsiveContainer width="100%" height={200}><PieChart><Pie data={pie} dataKey="v" innerRadius={58} outerRadius={80} paddingAngle={3} stroke="none" isAnimationActive={false}>
-            {pie.map((p, i) => <Cell key={i} fill={p.c} />)}</Pie></PieChart></ResponsiveContainer>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 12, color: C.mut }}>
-            <div>Max drawdown<br /><b className="neg" style={{ fontSize: 15 }}>{plain(s.maxDD)}</b></div>
-            <div>Streak W / L<br /><b style={{ fontSize: 15, color: '#f4f4f5' }}>{s.bestStreak} / {s.worstStreak}</b></div>
-            <div>Best trade<br /><b className="pos" style={{ fontSize: 15 }}>{money(s.best)}</b></div>
-            <div>Worst trade<br /><b className="neg" style={{ fontSize: 15 }}>{money(s.worst)}</b></div>
-          </div></motion.div>
+        <div className="card vcard">
+          <VHead title={`Equity · next 50 trades replayed`} info="Your equity so far, then 300 possible next-50-trade paths made by resampling your own results. Drag to turn, double-click to reset."
+            right={<select className="sel vsel" value={sel ? sel.id : 'all'} onChange={e => setScope(e.target.value)}><option value="all">All trades</option>{open.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>} />
+          <Equity3D hist={hist} futures={fut.paths} target={acc?.target ?? null} floor={acc ? acc.floorP : null} />
+          <div className="vfoot"><span className="vtag">Signal</span>{acc ? `${acc.target != null ? 'Pass' : 'Survive'} odds ${Math.round(acc.odds * 100)}% over the next 50 trades, replayed from your results on ${acc.name}.` : `Middle of 300 replays: ${money(median - hist[hist.length - 1])} over the next 50 trades.`}<span className="vhint">drag to turn</span></div>
+        </div>
+        <Today trades={allTrades} accounts={accounts} settings={settings} />
       </div>
+      <div className="grid g2 mt">
+        <div className="card vcard"><VHead title={useHold ? 'Hold time × result' : 'Entry time × result'} info="Each dot is a trade: filled = win, hollow = loss. The shaded side is where your win rate drops the most." />
+          <ResultScatter points={pts} xLabel={useHold ? 'minutes held' : 'entry time'} xFmt={v => useHold ? Math.round(v) + 'm' : hhmm(v)} /></div>
+        <div className="card vcard"><VHead title="P&L by half hour · entry time" info="Net P&L of trades entered in each 30-minute window." right={bestHH ? `best ${bestHH.name} · ${money(bestHH.pnl)}` : ''} />
+          <StippleBars data={halfHour} height={300} gapAfter={split >= 0 && split < halfHour.length - 1 ? split : -1}
+            groups={split >= 0 && split < halfHour.length - 1 ? [{ label: 'London', x: (split + 1) / 2 / halfHour.length }, { label: 'New York', x: (split + 1 + (halfHour.length - split - 1) / 2) / halfHour.length }] : null} /></div>
+      </div>
+      <Edge trades={trades} s={s} />
       <div className="grid g3 mt">
-        <motion.div className="card"><h3>By weekday</h3><PnlBars data={wd} /></motion.div>
-        <motion.div className="card"><h3>By instrument</h3><PnlBars data={instr} /></motion.div>
-        <motion.div className="card"><h3>By theory + model</h3><PnlBars data={setups} /></motion.div>
+        <div className="card vcard"><VHead title="By weekday" /><StippleBars data={wd} /></div>
+        <div className="card vcard"><VHead title="By instrument" /><StippleBars data={instr} /></div>
+        <div className="card vcard"><VHead title="By theory + model" /><StippleBars data={setups} /></div>
       </div>
-      {mistakes.length > 0 && <motion.div className="card mt"><h3>Cost of mistakes</h3>
+      {mistakes.length > 0 && <div className="card vcard mt"><VHead title="Cost of mistakes" right={money(mistakes.reduce((a, m) => a + m.pnl, 0))} />
         <div className="grid g4">{mistakes.map(m => (
           <div key={m.name}><div style={{ display: 'flex', justifyContent: 'space-between' }}><span>{m.name}</span><b className={m.pnl < 0 ? 'neg' : 'pos'}>{money(m.pnl)}</b></div>
-            <div className="bar" style={{ marginTop: 6 }}><div style={{ width: Math.min(100, Math.abs(m.pnl) / Math.abs(mistakes[0].pnl || 1) * 100) + '%', background: C.loss }} /></div>
-            <small style={{ color: C.mut }}>{m.n} trades</small></div>))}</div></motion.div>}
+            <div className="bar" style={{ marginTop: 6 }}><div style={{ width: Math.min(100, Math.abs(m.pnl) / Math.abs(mistakes[0].pnl || 1) * 100) + '%', background: '#e5e5ea' }} /></div>
+            <small style={{ color: C.mut }}>{m.n} trades</small></div>))}</div></div>}
     </div>)
 }
