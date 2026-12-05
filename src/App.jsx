@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { Logo } from './ui'
 import Backdrop from './Backdrop'
+import { setLang } from './i18n'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { useJournal } from './useCloud'
@@ -50,7 +51,7 @@ const I = {
 }
 const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['trades', 'Trades', 'Log, review and browse every trade', true], ['journal', 'Journal', 'Daily plan, rules checklist and review', true], ['play', 'Playbook', 'Your setups: rules, examples and how each one actually performs', true], ['an', 'Analytics', 'Risk-adjusted metrics, MAE/MFE, arguments and which setups work', true],
   ['acc', 'Accounts', 'Prop accounts, payouts, history — and the challenge simulator', false], ['services', 'Services', 'Economic calendar and trading tools', false], ['ach', 'Achievements', 'All-time payouts and certificate gallery', false], ['share', 'Share', 'P&L, stats and payout cards for your socials', false], ['fb', 'Mentoring', 'Homework, lessons and chat with your mentor', false], ['mentor', 'Mentor', 'Your students — journals, stats and feedback', false], ['plan', 'Planner', 'Tasks, calendar, priorities, goals, focus timer and countdowns', false], ['money', 'Money', 'Income, spending, budgets and analysis — private to you', false], ['habits', 'Habits', 'Daily habits, streaks and how they line up with your trading', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false], ['guide', 'Guide', 'How everything works, step by step', false]]
-const SHORT = { dash: 'Home', trades: 'Trades', journal: 'Journal', play: 'Playbook', services: 'Services', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', share: 'Share', fb: 'Learn', mentor: 'Mentor', plan: 'Plan', money: 'Money', habits: 'Habits', data: 'Settings', guide: 'Guide' }
+const SHORT = { dash: 'Dash', trades: 'Trades', journal: 'Journal', play: 'Playbook', services: 'Services', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', share: 'Share', fb: 'Learn', mentor: 'Mentor', plan: 'Plan', money: 'Money', habits: 'Habits', data: 'Settings', guide: 'Guide' }
 const RANGES = [['all', 'All time'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['ytd', 'Year to date'], ['custom', 'Custom…']]
 
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -94,6 +95,7 @@ function Workspace({ j }) {
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur || settings.cards === 'solid') }, [settings.noBlur, settings.cards])
   useEffect(() => { document.body.dataset.cards = settings.cards || 'clear' }, [settings.cards])
   useEffect(() => { document.body.dataset.font = settings.font || 'geist' }, [settings.font])
+  useEffect(() => { setLang(settings.lang || 'en') }, [settings.lang])
   // migrate name-linked trades to account ids
   useEffect(() => {   // one-time: passed challenges tracked as one account become challenge + separate funded account
     const r = splitPassedAccounts(accounts, trades)
@@ -153,7 +155,7 @@ function Workspace({ j }) {
               {tab === 'mentor' && <Mentor me={j.user.id} profile={j.profile} />}
               {tab === 'share' && <Share trades={trades} accounts={accounts} certs={certs} settings={settings} setSettings={setSettings} />}
               {tab === 'plan' && <Planner plans={j.plans} setPlans={j.setPlans} settings={settings} setSettings={setSettings} />}
-              {tab === 'money' && <Money expenses={j.expenses} setExpenses={j.setExpenses} settings={settings} setSettings={setSettings} />}
+              {tab === 'money' && <Money expenses={j.expenses} setExpenses={j.setExpenses} accounts={accounts} settings={settings} setSettings={setSettings} go={setTab} />}
               {tab === 'habits' && <Habits habits={j.habits} setHabits={j.setHabits} trades={trades} />}
               {tab === 'guide' && <Guide trades={trades} accounts={accounts} days={days} settings={settings} expenses={j.expenses} habits={j.habits} plans={j.plans} go={setTab} />}
               {tab === 'data' && <Data {...props} trades={trades} certs={certs} setCerts={setCerts} />}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { money, plain } from './utils'
+import { getLang, tr } from './i18n'
 
 // ——— shared ———
 const reduce = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -118,11 +119,11 @@ export function Equity3D({ hist, futures, target, floor, height = 420 }) {
         ctx.beginPath(); g.median.forEach((v, i) => { const [px, py] = P([g.fx(i), g.Y(v), 0]); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py) })
         ctx.strokeStyle = `rgba(255,255,255,${.9 * fade})`; ctx.lineWidth = 1.4; ctx.stroke()
         const line = (v, name) => { const a = P([-1, g.Y(v), 0]), b = P([1, g.Y(v), 0]); ctx.setLineDash([3, 4]); ctx.strokeStyle = `rgba(255,255,255,${.35 * fade})`; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); ctx.setLineDash([]) }
-        label([g.hx(g.H.length - 1), g.Y(last), 0], `Today ${money(last)}`, null, -20, -14)
-        if (target != null) { line(target); label([1, g.Y(target), 0], 'Target', fmtK(target), -60, -8) }
-        if (floor != null) { line(floor); label([1, g.Y(floor), 0], 'Floor', fmtK(floor), -56, 16) }
-        const mEnd = g.median[g.median.length - 1]; if (mEnd != null) label([1, g.Y(mEnd), 0], `+${g.N - 1} trades · ${money(mEnd - last)}`, 'middle', 10, 4)
-        if (g.H.length > 3) { label([g.hx(g.hiI), g.Y(g.H[g.hiI]), 0], `High ${money(g.H[g.hiI])}`, null, -40, -12); if (g.H[g.loI] < 0) label([g.hx(g.loI), g.Y(g.H[g.loI]), 0], `Low ${money(g.H[g.loI])}`, null, 8, 18) }
+        label([g.hx(g.H.length - 1), g.Y(last), 0], `${tr('Today')} ${money(last)}`, null, -20, -14)
+        if (target != null) { line(target); label([1, g.Y(target), 0], tr('Target'), fmtK(target), -60, -8) }
+        if (floor != null) { line(floor); label([1, g.Y(floor), 0], tr('Floor'), fmtK(floor), -56, 16) }
+        const mEnd = g.median[g.median.length - 1]; if (mEnd != null) label([1, g.Y(mEnd), 0], `+${g.N - 1} ${tr('trades')} · ${money(mEnd - last)}`, tr('middle'), 10, 4)
+        if (g.H.length > 3) { label([g.hx(g.hiI), g.Y(g.H[g.hiI]), 0], `${getLang() === 'ru' ? 'Пик' : 'High'} ${money(g.H[g.hiI])}`, null, -40, -12); if (g.H[g.loI] < 0) label([g.hx(g.loI), g.Y(g.H[g.loI]), 0], `${getLang() === 'ru' ? 'Минимум' : 'Low'} ${money(g.H[g.loI])}`, null, 8, 18) }
       }
     }
     const loop = () => {

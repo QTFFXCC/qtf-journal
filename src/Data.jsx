@@ -88,6 +88,8 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
           <div className="full"><label>Time zone your entry times are in</label>
             <select className="sel" value={settings.tz} onChange={e => S('tz', e.target.value)}>{[...new Set([settings.tz, ...TZS])].map(z => <option key={z}>{z}</option>)}</select>
             <div className="note" style={{ marginTop: 6 }}>Default is New York — log times like “NQ 9:50” as exchange time. If you enter local times, pick your zone and analytics will convert to New York.</div></div>
+          <div><label>Language</label>
+            <div className="seg">{[['en', 'English'], ['ru', 'Русский']].map(([v, l]) => <button key={v} className={(settings.lang || 'en') === v ? 'on' : ''} onClick={() => S('lang', v)}>{l}</button>)}</div></div>
           <div><label>Font</label>
             <div className="seg">{[['manrope', 'Manrope'], ['geist', 'Geist'], ['instrument', 'Instrument'], ['onest', 'Onest']].map(([v, l]) => <button key={v} data-f={v} style={{ background: (settings.font || 'geist') === v ? 'rgba(255,255,255,.14)' : undefined, color: (settings.font || 'geist') === v ? '#fff' : undefined }} onClick={() => S('font', v)}>{l}</button>)}</div></div>
         </div></div>

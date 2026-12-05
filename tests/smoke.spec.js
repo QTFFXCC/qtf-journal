@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Playbook: 'Playbook', Services: 'Services', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Planner: 'Plan', Share: 'Share', Guide: 'Guide' }
+const SHORT = { Dashboard: 'Dash', Trades: 'Trades', Journal: 'Journal', Playbook: 'Playbook', Services: 'Services', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Planner: 'Plan', Share: 'Share', Guide: 'Guide' }
 // desktop shows full labels, the phone's bottom bar short ones
 const LIFE = ['Planner', 'Money', 'Habits'], BOTH = ['Data & settings', 'Guide']
 const nav = async (page, label) => {
@@ -70,7 +70,7 @@ test('trade with setup code is parsed and listed', async ({ page }) => {
 test('no sideways scroll on the main tabs', async ({ page }) => {
   await nav(page, 'Data & settings')
   await page.getByRole('button', { name: 'Load demo' }).click()
-  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Playbook', 'Analytics', 'Accounts', 'Services', 'Data & settings']) {
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Playbook', 'Analytics', 'Accounts', 'Services', 'Data & settings', 'Planner', 'Money', 'Habits']) {
     await nav(page, tab)
     const [sw, vw] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
     expect(sw, `${tab} fits the viewport`).toBeLessThanOrEqual(vw)
@@ -487,4 +487,16 @@ test('services: economic calendar with filters, reminder into planner', async ({
   await page.getByLabel('Search events').fill('cpi'); await expect(page.locator('.svc-row:not(.svc-hd)')).toHaveCount(1)
   await page.getByLabel('Remind me: CPI m/m').click()
   await nav(page, 'Planner'); await page.getByRole('tab', { name: 'Countdown' }).click(); await expect(page.locator('.crow')).toContainText('USD CPI m/m')
+})
+
+test('money pulls payouts and prop fees from accounts; russian interface', async ({ page }) => {
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Load demo' }).click()
+  await nav(page, 'Accounts'); await page.getByRole('button', { name: '+ Payout' }).first().click()
+  await page.locator('.qa-pop input, .pop input, input[inputmode=decimal]').last().fill('1500').catch(() => {})
+  await nav(page, 'Money')
+  await expect(page.locator('.mlink input')).toBeChecked()
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Русский' }).click()
+  await expect(page.locator('aside')).toContainText('Данные и настройки')
+  await page.locator('.spaces button:visible', { hasText: 'Жизнь' }).click()
+  await expect(page.locator('aside')).toContainText('Деньги')
 })

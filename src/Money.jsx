@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { MONTHS, todayStr, uid, ymd } from './utils'
 import { Info, StippleBars, StippleLines, VHead } from './Viz'
+import { ledgerOf } from './Accounts'
 
 // Money: everyday income and spending, monthly budgets and recurring bills. Private — mentors never see it.
 export const EXP_CATS = ['Food', 'Transport', 'Home', 'Bills', 'Health', 'Shopping', 'Fun', 'Education', 'Family', 'Trading', 'Other']
@@ -14,9 +15,14 @@ export const fmtCur = (n, cur = '$', sign = false) => {
   return cur.length > 1 && cur !== 'RM' ? `${s}${a} ${cur}` : `${s}${cur}${a}`
 }
 
-export default function Money({ expenses = [], setExpenses, settings, setSettings }) {
+export default function Money({ expenses: own = [], setExpenses, accounts = [], settings, setSettings, go: goTab }) {
   const M = settings.money || {}, cur = M.currency || '$'
   const setM = patch => setSettings(s => ({ ...s, money: { ...(s.money || {}), ...patch } }))
+  // trading money flows in automatically: payouts → income, challenge purchases / resets / activation fees → expenses
+  const link = M.linkTrading !== false, rate = cur === '$' ? 1 : +M.usdRate || 0
+  const linked = useMemo(() => !link || !rate ? [] : accounts.flatMap(ledgerOf).filter(r => r.date).map(r => ({ id: 'acc:' + r.id, date: r.date.slice(0, 10), type: r.amount > 0 ? 'income' : 'expense',
+    amount: +(Math.abs(r.amount) * rate).toFixed(2), cat: r.amount > 0 ? 'Payouts' : 'Prop fees', note: r.acc.name + (r.type === 'purchase' ? ' · purchase' : r.note ? ' · ' + r.note : r.type === 'payout' ? ' · payout' : ' · fee'), linked: true })), [accounts, link, rate])
+  const expenses = useMemo(() => [...own, ...linked], [own, linked])
   const now = new Date(), [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() })
   const key = `${ym.y}-${String(ym.m + 1).padStart(2, '0')}`
   const go = d => setYm(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } })
@@ -37,7 +43,7 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
   const month = useMemo(() => expenses.filter(x => x.date?.startsWith(key)).sort((a, b) => b.date.localeCompare(a.date)), [expenses, key])
   const inc = month.filter(x => x.type === 'income').reduce((a, x) => a + x.amount, 0)
   const exp = month.filter(x => x.type === 'expense').reduce((a, x) => a + x.amount, 0)
-  const byCat = expCats.map(c => ({ name: c, v: month.filter(x => x.type === 'expense' && x.cat === c).reduce((a, x) => a + x.amount, 0) })).filter(c => c.v || (M.budgets || {})[c.name])
+  const byCat = [...expCats, ...(linked.some(x => x.cat === 'Prop fees') && !expCats.includes('Prop fees') ? ['Prop fees'] : [])].map(c => ({ name: c, v: month.filter(x => x.type === 'expense' && x.cat === c).reduce((a, x) => a + x.amount, 0) })).filter(c => c.v || (M.budgets || {})[c.name])
   const dim = new Date(ym.y, ym.m + 1, 0).getDate()
   const daily = Array.from({ length: dim }, (_, i) => { const d = `${key}-${String(i + 1).padStart(2, '0')}`; const v = month.filter(x => x.date === d && x.type === 'expense').reduce((a, x) => a + x.amount, 0); return { name: String(i + 1), pnl: v, n: v } })
   const budgets = M.budgets || {}, totalBudget = Object.values(budgets).reduce((a, v) => a + (+v || 0), 0)
@@ -81,7 +87,10 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
     </form>
 
     <div className="mhead"><button className="btn sm" aria-label="Previous month" onClick={() => go(-1)}>←</button><b>{MONTHS[ym.m]} {ym.y}</b><button className="btn sm" aria-label="Next month" onClick={() => go(1)}>→</button>
+      <label className="mlink"><input type="checkbox" checked={link} onChange={e => setM({ linkTrading: e.target.checked })} /> Include trading <Info text="Payouts from your funded accounts count as income; challenge purchases, resets and activation fees as expenses. They come from Accounts automatically — edit them there." /></label>
+      {link && cur !== '$' && <label className="mrate">1 USD =<input className="inp" inputMode="decimal" value={M.usdRate ?? ''} placeholder="rate" onChange={e => setM({ usdRate: e.target.value.replace(',', '.') })} aria-label="Dollar exchange rate" />{cur}</label>}
       <select className="sel vsel" value={cur} onChange={e => setM({ currency: e.target.value })} aria-label="Currency">{CURRENCIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
+    {link && cur !== '$' && !rate && <div className="note neg" style={{ marginBottom: 8 }}>Set the dollar rate to bring in payouts and prop fees — they’re in USD.</div>}
 
     <div className="card kstrip">
       <div className="kc kbig"><small>Left this month<Info text="Income minus expenses for the month." /></small><b>{fmtCur(inc - exp, cur, true)}</b><span>{month.length} entries</span></div>
@@ -96,7 +105,7 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
       <div className="card vcard"><VHead title="Daily spending" info="How much you spent each day this month." right={fmtCur(exp, cur)} />
         <StippleBars data={daily} height={220} best={false} fmt={v => fmtCur(v, cur)} /></div>
       <div className="card vcard"><VHead title="Budgets" info="Set a monthly limit per category. The bar fills as you spend; it turns red past the limit." />
-        <div className="budgets">{expCats.map(c => {
+        <div className="budgets">{[...expCats, ...(linked.some(x => x.cat === 'Prop fees') && !expCats.includes('Prop fees') ? ['Prop fees'] : [])].map(c => {
           const v = byCat.find(x => x.name === c)?.v || 0, b = +budgets[c] || 0
           return <div key={c} className="bud"><span>{c}</span>
             <input className="inp sm" inputMode="decimal" placeholder="limit" value={budgets[c] ?? ''} onChange={e => setM({ budgets: { ...budgets, [c]: e.target.value } })} aria-label={c + ' budget'} />
@@ -115,6 +124,8 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
           {A.big && <li>Largest single expense: <b>{fmtCur(A.big.amount, cur)}</b> · {A.big.cat}{A.big.note ? ' — ' + A.big.note : ''} on {nice(A.big.date)}.</li>}
           {A.weDays > 0 && A.wdDays > 0 && <li>On weekends you spend <b>{fmtCur(A.we / A.weDays, cur)}</b> a day vs {fmtCur(A.wd / A.wdDays, cur)} on weekdays.</li>}
           {inc > 0 && <li>{inc - exp >= 0 ? 'You kept' : 'You overspent by'} <b>{fmtCur(Math.abs(inc - exp), cur)}</b> — {inc - exp >= 0 ? `${Math.round((inc - exp) / inc * 100)}% of income` : 'more than you earned'}.</li>}
+          {link && (() => { const ti = month.filter(x => x.linked && x.type === 'income').reduce((a, x) => a + x.amount, 0), te = month.filter(x => x.linked && x.type === 'expense').reduce((a, x) => a + x.amount, 0)
+            return (ti || te) ? <li>Trading this month: <b>{fmtCur(ti - te, cur, true)}</b> ({fmtCur(ti, cur)} payouts − {fmtCur(te, cur)} prop fees){exp ? `, covering ${Math.round(ti / exp * 100)}% of your spending` : ''}.</li> : null })()}
           {!month.length && <li>Log a few days of spending and this fills in.</li>}
         </ul>
         {A.catList.length > 0 && <StippleBars data={A.catList.map(([c, v]) => ({ name: c.length > 8 ? c.slice(0, 7) + '…' : c, pnl: v, n: v }))} height={190} best={false} fmt={v => fmtCur(v, cur)} />}
@@ -128,9 +139,9 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
         {groups.length ? <div className="elist">{groups.map(([d, xs]) => <div key={d}>
           <div className="eday"><span>{new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>
             <b>{fmtCur(xs.reduce((a, x) => a + (x.type === 'income' ? x.amount : -x.amount), 0), cur, true)}</b></div>
-          {xs.map(x => <div key={x.id} className="erow"><span className="ecat">{x.cat}</span><span className="enote">{x.note}</span>
+          {xs.map(x => <div key={x.id} className="erow"><span className="ecat">{x.cat}{x.linked && <small className="elink">trading</small>}</span><span className="enote">{x.note}</span>
             <b className={x.type === 'income' ? 'pos' : ''}>{fmtCur(x.type === 'income' ? x.amount : -x.amount, cur, true)}</b>
-            <button className="lk-x" aria-label="Delete entry" onClick={() => del(x.id)}>×</button></div>)}</div>)}</div>
+            {x.linked ? <button className="lk-x" title="From Accounts — edit it there" aria-label="Open in Accounts" onClick={() => goTab?.('acc')}>↗</button> : <button className="lk-x" aria-label="Delete entry" onClick={() => del(x.id)}>×</button>}</div>)}</div>)}</div>
           : <div className="note" style={{ padding: '14px 18px 18px' }}>Nothing logged this month. Add your first expense above — type an amount, tap a category, press Enter.</div>}
       </div>
       <div className="card vcard"><VHead title="Recurring bills" info="Rent, subscriptions, phone — add them once, then tick each month when paid." />
