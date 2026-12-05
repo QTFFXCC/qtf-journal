@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
 import { Logo } from './ui'
+import Backdrop from './Backdrop'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { useJournal } from './useCloud'
@@ -74,7 +75,8 @@ function Workspace({ j }) {
   const toCheck = L.submissions.filter(x => x.status === 'submitted' && x.student_id !== j.user.id).length
   const tabs = TABS.filter(t => t[0] !== 'mentor' || j.role === 'mentor' || j.role === 'admin')
   const [range, setRange] = useState({ k: 'all', from: '', to: todayStr() })
-  useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur) }, [settings.noBlur])
+  useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur || settings.cards === 'solid') }, [settings.noBlur, settings.cards])
+  useEffect(() => { document.body.dataset.cards = settings.cards || 'glass' }, [settings.cards])
   useEffect(() => { document.body.dataset.font = settings.font || 'geist' }, [settings.font])
   // migrate name-linked trades to account ids
   useEffect(() => {   // one-time: passed challenges tracked as one account become challenge + separate funded account
@@ -99,7 +101,7 @@ function Workspace({ j }) {
   const props = { trades: view, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud, comments }
   return (
     <MotionConfig reducedMotion="user"><div className="layout">
-      <div className="silk" aria-hidden="true"><i /><i /><i /></div><div className="grain" />
+      <Backdrop settings={settings} /><div className="grain" />
       <aside className="side">
         <div className="brand"><Logo /><span className="wordmark">QTF<em>Journal</em></span></div>
         {tabs.map(([k, l]) => <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>

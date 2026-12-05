@@ -1,3 +1,4 @@
+import { Look } from './Backdrop'
 import { useRef, useState } from 'react'
 import { INSTRUMENTS } from './config'
 import { demoData } from './demo'
@@ -80,13 +81,13 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
         <div className="form" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>{Object.entries(INSTRUMENTS).map(([k, o]) =>
           <div key={k}><label>{o.label}</label><NumInput min={0} value={settings.comm[k] ?? 0} onChange={v => S('comm', { ...settings.comm, [k]: v })} /></div>)}</div></div>
 
+      <Look settings={settings} setSettings={setSettings} uid={cloud?.user?.id} />
+
       <div className="card"><h3>Preferences</h3>
         <div className="form">
           <div className="full"><label>Time zone your entry times are in</label>
             <select className="sel" value={settings.tz} onChange={e => S('tz', e.target.value)}>{[...new Set([settings.tz, ...TZS])].map(z => <option key={z}>{z}</option>)}</select>
             <div className="note" style={{ marginTop: 6 }}>Default is New York — log times like “NQ 9:50” as exchange time. If you enter local times, pick your zone and analytics will convert to New York.</div></div>
-          <div className="full"><label>Appearance</label>
-            <div className="seg">{[[false, 'Glass'], [true, 'Solid (faster)']].map(([v, l]) => <button key={l} style={{ background: settings.noBlur === v ? 'rgba(255,255,255,.14)' : undefined, color: settings.noBlur === v ? '#fff' : undefined }} onClick={() => S('noBlur', v)}>{l}</button>)}</div></div>
           <div><label>Font</label>
             <div className="seg">{[['manrope', 'Manrope'], ['geist', 'Geist'], ['instrument', 'Instrument'], ['onest', 'Onest']].map(([v, l]) => <button key={v} data-f={v} style={{ background: (settings.font || 'geist') === v ? 'rgba(255,255,255,.14)' : undefined, color: (settings.font || 'geist') === v ? '#fff' : undefined }} onClick={() => S('font', v)}>{l}</button>)}</div></div>
         </div></div>
