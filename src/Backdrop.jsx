@@ -5,6 +5,7 @@ import { sb } from './cloud'
 // pictures come from your private storage. Everything drifts a little with the cursor.
 export const BACKGROUNDS = [
   ['none', 'None'], ['flow', 'Flow'], ['dust', 'Dust'], ['terrain', 'Terrain'], ['orbit', 'Orbit'], ['candles', 'Candles'], ['horizon', 'Horizon'],
+  ['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'],
 ]
 const KINDS = new Set(BACKGROUNDS.map(b => b[0]))
 export const bgOf = s => { const b = s.bg || 'flow'; return b.startsWith('pic:') || KINDS.has(b) ? b : 'flow' }
@@ -72,6 +73,89 @@ function drawScene(kind, ctx, w, h, t, thumb = false) {
       for (let q = 0; q < Math.min(n, 900); q++) dot(x + r2() * cw, yT + r2() * bh, Math.max(.8, 1.2 * u), bull ? .5 + r2() * .35 : .18 + r2() * .2)
     }
     const fade = ctx.createLinearGradient(0, top - h * .05, 0, h); fade.addColorStop(0, 'rgba(5,5,5,1)'); fade.addColorStop(.25, 'rgba(5,5,5,0)'); fade.addColorStop(1, 'rgba(5,5,5,.5)'); ctx.fillStyle = fade; ctx.fillRect(0, 0, w, h)
+  }
+
+  if (kind === 'winter') {                     // snow falling at three depths over snowy dotted hills
+    glow(w * .3, h * .05, Math.max(w, h) * .6, .06)
+    for (let l = 0; l < 3; l++) {
+      const base = h * (.72 + l * .09), ridge = x => base - (Math.sin(x / w * (1.3 + l * .5) * Math.PI + l * 2) * .5 + .5) * h * .06
+      ctx.beginPath(); ctx.moveTo(0, h); for (let x = 0; x <= w; x += 8) ctx.lineTo(x, ridge(x)); ctx.lineTo(w, h); ctx.fillStyle = '#060606'; ctx.fill()
+      const r = rng(60 + l), n = Math.round((900 + l * 400) * A), deep = h * .14
+      for (let i = 0; i < n; i++) { const x = r() * w, d = Math.pow(r(), 2.4) * deep; dot(x, ridge(x) + d, Math.max(.8, 1.2 * u), (1 - d / deep) * (.35 + l * .12)) }
+      for (let x = 0; x <= w; x += 2.5 * u + 1) dot(x, ridge(x), Math.max(.8, 1.3 * u), .45 + l * .1)
+    }
+    const r = rng(11), n = Math.round(1300 * A)
+    for (let i = 0; i < n; i++) {
+      const x0 = r() * w, y0 = r() * h, z = .2 + .8 * Math.pow(r(), 1.5), ph = r() * 6.28, sp = 18 + 40 * z
+      const y = mod(y0 + t * sp, h + 20) - 10, x = mod(x0 + Math.sin(t * .6 * (.5 + z) + ph) * 14 * z + t * 6 * z, w)
+      const sz = Math.max(1, (1 + 3 * z * z) * u * 1.3)
+      if (z > .8) { ctx.fillStyle = `rgba(255,255,255,${.35 * z})`; ctx.beginPath(); ctx.arc(x, y, sz * .7, 0, 7); ctx.fill() } else dot(x, y, sz, .15 + .5 * z)
+    }
+  }
+
+  if (kind === 'spring') {                     // soft rain over a dotted lake; every drop leaves a ring
+    const hy = h * .5
+    glow(w * .5, hy, Math.max(w, h) * .5, .05)
+    for (let zi = 0; zi < 46; zi++) {          // water surface in perspective
+      const z = 1 + zi * .45, y = hy + h * .5 / z; if (y > h) continue
+      for (let x = mod(zi * 7, 14 * u + 4); x < w; x += (14 * u + 4) / Math.sqrt(z) * 1.6) dot(x + Math.sin(t * .8 + zi + x * .01) * 2, y, Math.max(.8, 1.2 * u), Math.min(.75, 1.4 / z))
+    }
+    const r = rng(23), n = Math.round(110 * A)
+    for (let i = 0; i < n; i++) {             // ripples: expanding dotted ellipses
+      const per = 2.4 + r() * 2, off = r() * per, k = mod(t + off, per) / per, z = 1 + r() * 18
+      const cx = r() * w, cy = hy + h * .5 / z; if (cy > h) continue
+      const rx = k * 60 * u / Math.sqrt(z) * 2, ry = rx * .28, a = (1 - k) * Math.min(1, 2.4 / z)
+      const m = Math.max(10, Math.floor(rx / 2))
+      for (let q = 0; q < m; q++) { const an = q / m * 6.283; dot(cx + rx * Math.cos(an), cy + ry * Math.sin(an), Math.max(.8, u), a) }
+    }
+    const r2 = rng(31), m = Math.round(700 * A)
+    ctx.strokeStyle = 'rgba(255,255,255,.24)'; ctx.lineWidth = Math.max(.7, u)
+    ctx.beginPath()
+    for (let i = 0; i < m; i++) {             // rain streaks, slightly slanted
+      const x0 = r2() * w, y0 = r2() * h, z = .3 + .7 * r2(), L = (10 + 22 * z) * u
+      const y = mod(y0 + t * (380 + 300 * z) * u, h + L) - L, x = mod(x0 + y * .12, w)
+      ctx.moveTo(x, y); ctx.lineTo(x + L * .12, y + L)
+    }
+    ctx.stroke()
+  }
+
+  if (kind === 'summer') {                     // a stippled sun sinking into a warm, shimmering sea
+    const hy = h * .58, sx = w * .64, sr = Math.min(w, h) * .2
+    glow(sx, hy - sr * .3, Math.max(w, h) * .6, .1)
+    const r = rng(9), n = Math.round(5200 * A)
+    for (let i = 0; i < n; i++) {             // sun: dense in the middle, frays at the rim
+      const an = r() * 6.283, d = Math.sqrt(r()) * sr, x = sx + d * Math.cos(an), y = hy - sr * .35 + d * Math.sin(an)
+      if (y > hy) continue
+      dot(x, y, Math.max(.8, 1.3 * u), .25 + .6 * (1 - Math.pow(d / sr, 3)))
+    }
+    for (let zi = 0; zi < 60; zi++) {          // sea in perspective, a bright path under the sun
+      const z = 1 + zi * .4, y = hy + h * .42 / z; if (y > h) continue
+      const step = (12 * u + 3) / Math.sqrt(z) * 1.4
+      for (let x = mod(zi * 5, step); x < w; x += step) {
+        const sh = Math.sin(x * .03 + t * 1.4 + zi * .7) * 2.5 / Math.sqrt(z), near = Math.exp(-Math.pow((x - sx) / (sr * (.5 + 1.6 / z)), 2))
+        dot(x + sh, y + Math.sin(x * .05 - t + zi) * 1.2, Math.max(.8, 1.3 * u), Math.min(.85, .12 + near * .8 * (.6 + .4 * Math.sin(t * 3 + x * .2 + zi))) * Math.min(1, 1.6 / Math.sqrt(z)))
+      }
+    }
+    ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fillRect(0, hy, w, 1)
+  }
+
+  if (kind === 'autumn') {                     // leaves tumbling in gusts over a dotted ground of fallen ones
+    glow(w * .2, h * .15, Math.max(w, h) * .55, .05)
+    const gy = h * .86, r0 = rng(41), g = Math.round(2600 * A)
+    for (let i = 0; i < g; i++) { const x = r0() * w, d = Math.pow(r0(), 1.6) * (h - gy + 20); dot(x, gy - 6 + d + Math.sin(x * .02) * 6, Math.max(.8, 1.3 * u), .2 + .4 * (1 - d / (h - gy + 20))) }
+    const gust = Math.sin(t * .23) * .5 + .5
+    const r = rng(17), n = Math.round(90 * A) + 8
+    for (let i = 0; i < n; i++) {
+      const x0 = r() * w, y0 = r() * h, z = .3 + .7 * r(), ph = r() * 6.28, spin = (r() - .5) * 2
+      const y = mod(y0 + t * (14 + 22 * z) * u * 1.6, gy + 40) - 30
+      const x = mod(x0 + t * (10 + 30 * gust) * z + Math.sin(t * .9 + ph) * 30 * z, w + 60) - 30
+      const L = (7 + 9 * z) * u * 1.5, rot = t * spin + ph, flip = Math.cos(t * 1.3 * (spin + .3) + ph)
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(1, Math.max(.15, Math.abs(flip)))
+      ctx.fillStyle = `rgba(255,255,255,${.14 + .4 * z})`
+      ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(0, -L * .55, L, 0); ctx.quadraticCurveTo(0, L * .55, -L, 0); ctx.fill()
+      ctx.strokeStyle = 'rgba(5,5,5,.6)'; ctx.lineWidth = Math.max(.5, .7 * u); ctx.beginPath(); ctx.moveTo(-L * 1.25, 0); ctx.lineTo(L * .9, 0); ctx.stroke()
+      ctx.restore()
+    }
   }
 
   if (kind === 'horizon') {                    // a dotted floor rolling toward you under a soft horizon
