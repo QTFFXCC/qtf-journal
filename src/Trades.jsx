@@ -5,9 +5,13 @@ import Calendar from './Calendar'
 import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS } from './config'
 import { hasSetup, parseSetupCode, setupCode } from './setup'
 import { tradeRisk, tradeWarnings } from './risk'
-import { accName, accOf, calcPnl, calcR, money, resizeImage, tone, todayStr, tradePhase, uid, ymd } from './utils'
+import { accName, accOf, calcPnl, calcR, money, passedAt, resizeImage, tone, todayStr, tradePhase, uid, ymd } from './utils'
 
-const blank = accounts => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', accountId: accounts[0]?.id || '', account: accounts[0]?.name || '', setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
+const isOpenAcc = a => !['Blown', 'Failed', 'Passed'].includes(a.status)
+const lastAcc = (accounts, trades = []) => { const open = accounts.filter(isOpenAcc)
+  const last = [...trades].sort((x, y) => (x.date + (x.time || '')).localeCompare(y.date + (y.time || ''))).reverse().find(t => open.some(a => a.id === t.accountId))
+  return open.find(a => a.id === last?.accountId) || open[0] || accounts[0] }
+const blank = (accounts, trades) => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', ...(a => ({ accountId: a?.id || '', account: a?.name || '' }))(lastAcc(accounts, trades)), setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
   entry: '', exit: '', stop: '', qty: 1, fees: '', pnl: '', r: '', mae: '', mfe: '', holdMin: '', tags: [], rating: 3, emotion: EMOTIONS[0], mistake: 'None', note: '', img: '' })
 
 function TagPicker({ value, onChange, known }) {
@@ -130,7 +134,7 @@ function ShotDrop({ img, onImage, onRemove, readOnly }) {
 }
 
 const DETAIL_KEYS = ['entry', 'exit', 'stop', 'qty', 'fees', 'r', 'mae', 'mfe', 'holdMin', 'emotion', 'mistake']
-const hasDetails = t => { const b = blank([]); return DETAIL_KEYS.some(k => t[k] !== '' && t[k] != null && String(t[k]) !== String(b[k] ?? '')) || (t.tags || []).length > 0 }
+const hasDetails = t => { const b = blank([], []); return DETAIL_KEYS.some(k => t[k] !== '' && t[k] != null && String(t[k]) !== String(b[k] ?? '')) || (t.tags || []).length > 0 }
 function Form({ init, accounts, known, comm, dims, settings, setSettings, allTrades, onSave, onDelete, onClose, isNew , readOnly, comments }) {
   const [full, setFullS] = useState(() => !!settings?.tradeFormFull || hasDetails(init) || readOnly)
   const setFull = v => { setFullS(v); setSettings?.(s => ({ ...s, tradeFormFull: v })) }   // remembered for next time
@@ -152,7 +156,12 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
       <div><label>Entry time</label><TimeField value={t.time} onChange={v => set('time', v)} recent={allTrades} /></div>
       <div><label>Instrument</label>{sel('instr', Object.entries(INSTRUMENTS).map(([v, o]) => ({ v, l: o.label })))}</div>
       <div><label>Side</label><div className="seg"><button className={'l' + (t.side === 'Long' ? ' on' : '')} onClick={() => set('side', 'Long')}>Long</button><button className={'s' + (t.side === 'Short' ? ' on' : '')} onClick={() => set('side', 'Short')}>Short</button></div></div>
-      <div><label>Account</label>{accounts.length ? <select className="sel" value={t.accountId} onChange={e => setT(p => ({ ...p, accountId: e.target.value, account: accounts.find(a => a.id === e.target.value)?.name || '' }))}><option value="">—</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>
+      <div><label>Account</label>{accounts.length ? <><select className="sel" value={t.accountId} onChange={e => setT(p => ({ ...p, accountId: e.target.value, account: accounts.find(a => a.id === e.target.value)?.name || '', phase: '' }))}><option value="">—</option>
+        {accounts.filter(isOpenAcc).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+        {accounts.some(a => !isOpenAcc(a)) && <optgroup label="Closed">{accounts.filter(a => !isOpenAcc(a)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}</select>
+        {(acc => acc && (passedAt(acc) || acc.status === 'Funded') && !acc.instant && <div className="quick-t">
+          {[['', `Auto · ${tradePhase(acc, { ...t, phase: '' }) === 'Eval' ? 'challenge' : 'funded'}`], ['Eval', 'Challenge'], ['Funded', 'Funded']].map(([v, l]) =>
+            <button key={v} type="button" className={'qt' + ((t.phase || '') === v ? ' on' : '')} onClick={() => set('phase', v)}>{l}</button>)}</div>)(accounts.find(a => a.id === t.accountId))}</> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>
       <div><label>Net P&L $ (after fees)</label><PnlField value={t.pnl} onChange={v => set('pnl', v)} /></div>
       <div className="full"><label>Setup</label><SetupBuilder t={t} setT={setT} dims={dims} /></div>
       <div className="full"><label>Taken by plan?</label><div className="seg" style={{ maxWidth: 320 }}>
@@ -212,7 +221,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
         <input className="inp" placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} />
         {F('instr', 'Instrument', uniq('instr'))}{F('account', 'Account', uniq('account'))}{F('side', 'Side', ['Long', 'Short'])}{F('res', 'Result', [{ v: 'win', l: 'Win' }, { v: 'loss', l: 'Loss' }])}{F('tag', 'Argument', known)}
         <div style={{ flex: 1 }} /><span style={{ color: '#838994' }}>{rows.length} trades</span>
-        {!readOnly && <button className="btn primary" onClick={() => setEdit({ t: blank(accounts), isNew: true })}>+ Trade</button>}</div>
+        {!readOnly && <button className="btn primary" onClick={() => setEdit({ t: blank(accounts, allTrades), isNew: true })}>+ Trade</button>}</div>
 
       {view === 'table' && <div className="card" style={{ padding: 4, overflowX: 'auto' }}>
         {rows.length ? <table><thead><tr>{th('date', 'Date')}{th('instr', 'Instr.')}{th('side', 'Side')}{th('account', 'Account')}{th('sT', 'Setup')}{th('qty', 'Qty')}{th('pnl', 'P&L')}{th('r', 'R')}<th>Arguments</th>{th('rating', '★')}<th></th></tr></thead>

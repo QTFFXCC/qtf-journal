@@ -354,11 +354,21 @@ test('passing a challenge starts the funded balance fresh and archives the chall
   await addTrade(-300, '2099-01-02')                                            // a funded trade (after the pass)
   await nav(page, 'Accounts')
   await expect(page.locator('.card', { hasText: 'TopStep 50K #1' }).first()).toContainText('$49,700')
+  // a trade dated before the pass can be moved to funded by hand
+  await nav(page, 'Trades'); await page.getByRole('button', { name: '+ Trade' }).click()
+  await expect(d.locator('.sel').first()).toHaveValue(/.+/)                       // last used account preselected
+  await d.locator('label:text-is("Date") + input').fill('2026-11-19')
+  await d.getByPlaceholder('e.g. 250').fill('100')
+  await expect(d.getByRole('button', { name: /Auto · challenge/ })).toBeVisible()
+  await d.getByRole('button', { name: 'Funded', exact: true }).click()
+  await d.getByRole('button', { name: 'Save' }).click()
+  await nav(page, 'Accounts')
+  await expect(page.locator('.card', { hasText: 'TopStep 50K #1' }).first()).toContainText('$49,800')
   await page.getByRole('button', { name: /History · 1/ }).click()
   await expect(page.locator('table').last()).toContainText('Challenge')
   await expect(page.locator('table').last()).toContainText('+$3,200')
   await nav(page, 'Trades')
-  await expect(page.locator('tbody .ph.funded')).toHaveCount(1)
+  await expect(page.locator('tbody .ph.funded')).toHaveCount(2)
   await expect(page.locator('tbody .ph.eval')).toHaveCount(2)
 })
 

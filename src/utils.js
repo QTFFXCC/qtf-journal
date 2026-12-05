@@ -171,6 +171,7 @@ const nowLocal = () => { const d = new Date(); return ymd(d) + 'T' + d.toTimeStr
 export const stampNow = nowLocal
 export const passedAt = a => { const e = (a.events || []).find(e => e.type === 'passed'); return e ? (e.at || e.date + 'T23:59') : null }
 export function tradePhase(a, t) {
+  if (t.phase === 'Eval' || t.phase === 'Funded') return t.phase     // set by hand in the trade form
   if (a.instant) return 'Funded'
   const p = passedAt(a)
   if (!p) return a.status === 'Funded' ? 'Funded' : 'Eval'          // marked funded without a pass date: treat all as funded

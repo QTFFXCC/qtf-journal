@@ -226,7 +226,9 @@ function AccountForm({ edit, setEdit, isOld, onSave, onDelete }) {
     </div>
     <div className="evlist">
       {+edit.cost > 0 && <div className="evrow"><span className="badge ev-purchase">Purchase</span><span>{edit.bought || '—'}</span><span className="note" /><b className="neg">{money(-Math.abs(+edit.cost))}</b><i /></div>}
-      {E.map(e => <div key={e.id} className="evrow"><span className={'badge ev-' + e.type}>{EV[e.type]}{e.phase ? ` (${e.phase})` : ''}</span><span>{e.date}</span><span className="note">{e.note}</span>
+      {E.map(e => <div key={e.id} className="evrow"><span className={'badge ev-' + e.type}>{EV[e.type]}{e.phase ? ` (${e.phase})` : ''}</span>
+        {e.type === 'passed' ? <input className="inp evtime" type="datetime-local" title="When the challenge was passed — trades before this count as challenge" value={e.at || e.date + 'T23:59'}
+          onChange={ev => ev.target.value && setEdit(x => ({ ...x, events: evs(x).map(y => y.id === e.id ? { ...y, at: ev.target.value, date: ev.target.value.slice(0, 10) } : y) }))} /> : <span>{e.date}</span>}<span className="note">{e.note}</span>
         <b className={e.type === 'payout' ? 'pos' : e.type === 'fee' ? 'neg' : ''}>{e.type === 'payout' ? money(+e.amount) : e.type === 'fee' ? money(-e.amount) : ''}</b>
         <button className="x" title="Remove" onClick={() => setEdit(x => ({ ...x, events: evs(x).filter(y => y.id !== e.id) }))}>×</button></div>)}
       {!E.length && !(+edit.cost) && <div className="note">Nothing logged yet — add the purchase cost above, then payouts, resets and the pass/blow date here.</div>}
