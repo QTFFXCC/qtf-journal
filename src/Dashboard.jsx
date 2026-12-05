@@ -2,17 +2,16 @@ import { motion } from 'framer-motion'
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine } from 'recharts'
 import { Tile, Tip, fadeUp } from './ui'
 import { C } from './theme'
-import { Orb } from './Figures'
 import { dow, groupSum, money, plain, stats, WD } from './utils'
 
 const axis = { stroke: C.axis, fontSize: 10, tickLine: false, axisLine: false }
 const PnlBars = ({ data, h = 200 }) => (
   <ResponsiveContainer width="100%" height={h}>
-    <BarChart data={data}><CartesianGrid stroke={C.grid} vertical={false} />
+    <BarChart data={data} barCategoryGap="28%"><defs><linearGradient id="silverBar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fff" /><stop offset="1" stopColor="#bdbdc2" stopOpacity=".85" /></linearGradient></defs><CartesianGrid stroke={C.grid} vertical={false} />
       <XAxis dataKey="name" {...axis} /><YAxis {...axis} width={50} tickFormatter={v => plain(v)} />
       <Tooltip content={<Tip />} cursor={{ fill: 'rgba(255,255,255,.04)' }} /><ReferenceLine y={0} stroke="#444" />
-      <Bar dataKey="pnl" radius={[6, 6, 0, 0]} isAnimationActive={false}>
-        {data.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? C.win : C.loss} />)}</Bar>
+      <Bar dataKey="pnl" radius={[99, 99, 99, 99]} maxBarSize={34} isAnimationActive={false}>
+        {data.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? 'url(#silverBar)' : 'rgba(255,255,255,.22)'} />)}</Bar>
     </BarChart></ResponsiveContainer>)
 
 function Edge({ trades, s }) {
@@ -29,7 +28,7 @@ function Edge({ trades, s }) {
     <div className="edgegrid">
       <div>
         <div style={{ position: 'relative', height: 44, marginTop: 18 }}>
-          <div style={{ position: 'absolute', left: 0, right: 0, top: 18, height: 8, borderRadius: 8, background: 'linear-gradient(90deg, rgba(248,113,113,.35), rgba(255,255,255,.08) 50%, rgba(74,222,128,.35))' }} />
+          <div style={{ position: 'absolute', left: 0, right: 0, top: 18, height: 8, borderRadius: 8, background: 'linear-gradient(90deg, rgba(255,255,255,.05), rgba(255,255,255,.1) 50%, rgba(255,255,255,.28))' }} />
           <motion.div style={{ left: be + '%', position: 'absolute', top: 6, width: 2, height: 32, background: 'rgba(255,255,255,.6)', transform: 'translateX(-1px)' }}>
             <span className="note" style={{ position: 'absolute', top: -16, ...(be > 65 ? { right: 6 } : { left: 6 }), whiteSpace: 'nowrap', fontSize: 11 }}>break-even {be.toFixed(1)}%</span></motion.div>
           <motion.div style={{ left: Math.min(100, s.winrate) + '%', position: 'absolute', top: 13, width: 18, height: 18, borderRadius: 18, background: edge >= 0 ? C.win : C.loss, transform: 'translateX(-9px)', boxShadow: '0 0 0 4px rgba(0,0,0,.35)' }}>
@@ -56,7 +55,20 @@ function Spark({ curve }) {
     <path d={d + ` L${W} ${H} L0 ${H} Z`} fill="url(#sp)" /><path d={d} fill="none" stroke="rgba(255,255,255,.85)" strokeWidth="1.4" vectorEffect="non-scaling-stroke" /></svg>
 }
 
-function Hero({ s }) {
+// ink-style "Last 30 days": daily P&L as white pills above the line, grey below
+function Last30({ trades }) {
+  const days = {}; for (const t of trades) days[t.date] = (days[t.date] || 0) + (+t.pnl || 0)
+  const keys = Object.keys(days).sort().slice(-30), v = keys.map(k => days[k])
+  const max = Math.max(1, ...v.map(Math.abs)), wins = v.filter(x => x > 0).length
+  const best = keys[v.indexOf(Math.max(...v))]
+  return <div className="l30">
+    <div className="l30-h"><span>Last {keys.length || 30} days</span><span>{keys.length ? `${wins}/${keys.length} green days` : 'no trades yet'}</span></div>
+    <div className="l30-bars">{v.map((x, i) => <i key={keys[i]} title={`${keys[i]}: ${money(x)}`} className={x >= 0 ? 'up' : 'dn'} style={{ height: Math.max(4, Math.abs(x) / max * 50) + '%' }} />)}</div>
+    <div className="l30-f"><span>{keys[0] || ''}</span>{best && <span>best day {best.slice(5)} · {money(Math.max(...v))}</span>}<span>{keys[keys.length - 1] || ''}</span></div>
+  </div>
+}
+
+function Hero({ s, trades }) {
   let peak = 0, dd = 0
   for (const c of s.curve) { peak = Math.max(peak, c.v); dd = Math.max(dd, peak - c.v) }
   const rough = dd / (Math.abs(s.total) + dd || 1) * 0.3
@@ -70,12 +82,11 @@ function Hero({ s }) {
   return <div className="card hero">
     <div className="hero-l">
       <div className="eyebrow"><i className={up ? 'dot pos' : 'dot neg'} />Net P&L</div>
-      <div className={'big ' + (up ? 'pos' : 'neg')}>{money(s.total)}</div>
+      <div className="big">{money(s.total)}</div>
       <Spark curve={s.curve} />
       <div className="chips">{chips.map(([l, v, sub]) => <div key={l} className="chip"><small>{l}</small><b className={l === 'Expectancy' ? (s.expectancy >= 0 ? 'pos' : 'neg') : l === 'Max drawdown' ? 'neg' : ''}>{v}</b><span>{sub}</span></div>)}</div>
     </div>
-    <div className="hero-r"><Orb positive={s.expectancy >= 0} winrate={s.winrate} rough={rough} />
-      <div className="orb-cap">{s.expectancy >= 0 ? 'Positive edge' : 'Negative edge'} · ripple = drawdown</div></div>
+    <div className="hero-r"><Last30 trades={trades || []} /></div>
   </div>
 }
 
@@ -90,7 +101,7 @@ export default function Dashboard({ trades }) {
   const mistakes = groupSum(trades.filter(t => t.mistake && t.mistake !== 'None'), t => t.mistake).sort((a, b) => a.pnl - b.pnl)
   return (
     <div>
-      <Hero s={s} />
+      <Hero s={s} trades={trades} />
       <Edge trades={trades} s={s} />
       <div className="grid g21 mt">
         <motion.div className="card"><h3>Equity curve</h3>

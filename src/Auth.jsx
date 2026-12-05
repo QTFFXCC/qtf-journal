@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { Field } from './Figures'
 import { Logo } from './ui'
 import { idbGet, idbSet } from './db'
 
@@ -23,7 +22,7 @@ export function AuthScreen({ auth, recovery }) {
   const title = { in: 'Sign in to your journal', up: 'Create your journal', reset: 'Reset your password', newpw: 'Set a new password' }[mode]
   const cta = { in: 'Sign in', up: 'Create account', reset: 'Send reset link', newpw: 'Save password' }[mode]
   return <div className="authwrap">
-    <div className="bgfx"><i /><i /><Field /></div><div className="grain" />
+    <div className="silk" aria-hidden="true"><i /><i /><i /></div><div className="grain" />
     <form className="card authcard" onSubmit={e => { e.preventDefault(); go() }}>
       <div className="authbrand"><Logo size={44} /><span className="wordmark">QTF<em>Journal</em></span></div>
       <h2>{title}</h2>
@@ -42,7 +41,7 @@ export function AuthScreen({ auth, recovery }) {
 }
 
 export const Splash = ({ text = 'Loading your journal…', err, onRetry, onSignOut }) => <div className="authwrap">
-  <div className="bgfx"><i /><i /><Field /></div>
+  <div className="silk" aria-hidden="true"><i /><i /><i /></div><div className="grain" />
   <div className="splash"><Logo size={52} /><div>{err ? 'Could not load your journal' : text}</div>
     {err && <><div className="note">{err}</div><div style={{ display: 'flex', gap: 8 }}><button className="btn" onClick={onRetry}>Retry</button><button className="btn" onClick={onSignOut}>Sign out</button></div></>}</div>
 </div>

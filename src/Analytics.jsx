@@ -62,7 +62,7 @@ export default function Analytics({ trades, accounts = [], settings }) {
             <Area type="monotone" dataKey="dd" stroke="#ff6b5e" fill="rgba(255,107,94,.22)" strokeWidth={2} isAnimationActive={false} /></AreaChart></ResponsiveContainer></motion.div>
         <motion.div className="card"><h3>R distribution</h3>
           <ResponsiveContainer width="100%" height={220}><BarChart data={a.hist}><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="name" {...axis} interval={1} /><YAxis {...axis} width={30} allowDecimals={false} /><Tooltip content={<Tip f={v => v + ' trades'} />} cursor={{ fill: 'rgba(255,255,255,.04)' }} />
-            <Bar dataKey="n" radius={[5, 5, 0, 0]} isAnimationActive={false}>{a.hist.map((h, i) => <Cell key={i} fill={h.neg ? C.loss : C.win} />)}</Bar></BarChart></ResponsiveContainer></motion.div>
+            <Bar dataKey="n" radius={[99, 99, 99, 99]} maxBarSize={22} isAnimationActive={false}>{a.hist.map((h, i) => <Cell key={i} fill={h.neg ? C.loss : C.win} />)}</Bar></BarChart></ResponsiveContainer></motion.div>
       </div>
       {ex.length > 2 && <div className="grid g2 mt">
         <Scat data={ex} xKey="mae" title="MAE vs P&L" hint="If winners barely go against you while losers go deep, your stop can likely be tighter." />
@@ -75,7 +75,7 @@ export default function Analytics({ trades, accounts = [], settings }) {
         <motion.div className="card"><h3>P&L by hour (New York time)</h3>
           <ResponsiveContainer width="100%" height={Math.max(220, hours.length * 34)}><BarChart data={hours} layout="vertical"><XAxis type="number" {...axis} tickFormatter={v => plain(v)} /><YAxis type="category" dataKey="name" {...axis} width={46} />
             <Tooltip content={<Tip />} cursor={{ fill: 'rgba(255,255,255,.04)' }} /><ReferenceLine x={0} stroke="#444" />
-            <Bar dataKey="pnl" radius={4} isAnimationActive={false}>{hours.map((h, i) => <Cell key={i} fill={h.pnl >= 0 ? C.win : C.loss} />)}</Bar></BarChart></ResponsiveContainer></motion.div>
+            <Bar dataKey="pnl" radius={[99, 99, 99, 99]} maxBarSize={22} isAnimationActive={false}>{hours.map((h, i) => <Cell key={i} fill={h.pnl >= 0 ? C.win : C.loss} />)}</Bar></BarChart></ResponsiveContainer></motion.div>
       </div>
     </div>)
 }

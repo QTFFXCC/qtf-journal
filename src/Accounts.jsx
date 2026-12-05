@@ -132,7 +132,7 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
         {!active.length && <div className="card empty">No active accounts. Add a prop account to track target progress and drawdown.</div>}
         <div className="grid g3">
           {active.map(a => { const mine = trades.filter(t => accOf(accounts, t)?.id === a.id), st = currentState(a, mine), L = life(a), isF = L.st === 'Funded', from = accounts.find(x => x.id === a.fromId)
-            const col = st.breached ? C.loss : st.used > .8 ? C.loss : st.used > .5 ? C.warn : C.win
+            const col = st.breached || st.used > .8 ? C.danger : st.used > .5 ? C.warn : C.win
             return (
               <div key={a.id} className="card hover" onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{a.name}</b>{st.breached ? <span className="badge st-blown">Breached</span> : <Badge st={L.st} />}</div>

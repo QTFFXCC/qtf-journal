@@ -1,6 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MotionConfig } from 'framer-motion'
-import { Field } from './Figures'
 import { Logo } from './ui'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
@@ -76,7 +75,7 @@ function Workspace({ j }) {
   const tabs = TABS.filter(t => t[0] !== 'mentor' || j.role === 'mentor' || j.role === 'admin')
   const [range, setRange] = useState({ k: 'all', from: '', to: todayStr() })
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur) }, [settings.noBlur])
-  useEffect(() => { document.body.dataset.font = settings.font || 'manrope' }, [settings.font])
+  useEffect(() => { document.body.dataset.font = settings.font || 'geist' }, [settings.font])
   // migrate name-linked trades to account ids
   useEffect(() => {   // one-time: passed challenges tracked as one account become challenge + separate funded account
     const r = splitPassedAccounts(accounts, trades)
@@ -100,7 +99,7 @@ function Workspace({ j }) {
   const props = { trades: view, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud, comments }
   return (
     <MotionConfig reducedMotion="user"><div className="layout">
-      <div className="bgfx"><i /><i /><Field /></div><div className="grain" />
+      <div className="silk" aria-hidden="true"><i /><i /><i /></div><div className="grain" />
       <aside className="side">
         <div className="brand"><Logo /><span className="wordmark">QTF<em>Journal</em></span></div>
         {tabs.map(([k, l]) => <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
