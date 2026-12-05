@@ -17,4 +17,3 @@ Settings worth editing: `src/config.js` (instruments, point values, lists). Supa
 
 `.claude/skills/` holds Emil Kowalski's design-engineering and animation skills (MIT, github.com/emilkowalski/skills) — loaded automatically by Claude Code in this repo.
 
-- `.claude/skills/design-taste-frontend` — taste-skill 2.5.1 by Leonxlnx (MIT, see LICENSE-taste-skill): anti-slop frontend design rules, references and a browser "finish gate". Aimed at marketing/company sites; for the app UI use it as design principles.
