@@ -106,20 +106,6 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
           <button className="btn sm" title="Remove" onClick={() => S('rules', list.filter(x => x.id !== r.id))}>×</button></div>)}
         <button className="btn sm" onClick={() => { const list = settings.rules?.length ? settings.rules : DEFAULT_RULES; S('rules', [...list, { id: 'r' + Date.now().toString(36), text: '' }]) }}>+ Add rule</button></div>
 
-      <div className="card" style={{ gridColumn: '1 / -1' }}><h3>Setup building blocks</h3>
-        <p className="note">Codes used in the Setup builder and Setups analytics. Add a short name so you remember what T2 or I3 means.</p>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(230px,1fr))', gap: 18 }}>
-          {Object.keys(DEFAULT_DIMS).map(d => { const list = settings.dims[d] || []
-            const upd = l => S('dims', { ...settings.dims, [d]: l })
-            return <div key={d}><div style={{ fontWeight: 600, fontSize: 13, marginBottom: 8 }}>{DIM_LABEL[d]}</div>
-              {list.map((it, i) => <div key={i} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-                <input className="inp" style={{ width: 72 }} value={it.code} onChange={e => upd(list.map((x, j) => j === i ? { ...x, code: e.target.value.trim() } : x))} />
-                <input className="inp" placeholder="name (optional)" value={it.name} onChange={e => upd(list.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
-                <button className="btn sm" title="Remove" onClick={() => upd(list.filter((_, j) => j !== i))}>×</button></div>)}
-              <button className="btn sm" onClick={() => { const pre = { T: 'T', M: 'M', I: 'I' }[d]; upd([...list, { code: pre ? pre + (list.length + 1) : '', name: '' }]) }}>+ Add</button></div> })}
-        </div>
-        <div className="note" style={{ marginTop: 10 }}>Renaming a code here doesn't change trades already logged with the old code.</div></div>
-
       <div className="card"><h3>Demo data</h3><p className="note">Load sample trades and accounts to explore.</p>
         <button className="btn" onClick={() => { if (!trades.length || confirm('Replace current data with demo? A backup downloads first.')) { if (trades.length) backup(); const d = demoData(); setTrades(d.trades); setAccounts(d.accounts); setDays(d.days) } }}>Load demo</button></div>
       <div className="card"><h3>Danger zone</h3><p className="note">Delete all trades, accounts and journal days.</p>

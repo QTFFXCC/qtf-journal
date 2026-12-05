@@ -1,0 +1,5 @@
+Account,Symbol,Buy/Sell,Qty Filled,Avg Fill Price,Status,Update Time
+acc1,GCG7,B,2,2050.0,Filled,2026-12-01 09:31:00
+acc1,GCG7,S,1,2052.0,Filled,2026-12-01 09:40:00
+acc1,GCG7,S,1,2049.0,Filled,2026-12-01 09:50:00
+acc1,GCG7,B,1,2040.0,Cancelled,2026-12-01 09:55:00

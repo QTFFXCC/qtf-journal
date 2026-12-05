@@ -1,3 +1,5 @@
+import { useState } from 'react'
+import Setups from './Setups'
 import { motion } from 'framer-motion'
 import { ResultScatter, StippleBars, StippleLines, VHead } from './Viz'
 import { Tile, Tip, fadeUp } from './ui'
@@ -15,7 +17,16 @@ function Scat({ data, xKey, title, hint }) {
     <small className="note" style={{ display: 'block', padding: '0 18px 16px' }}>{hint}</small></div>
 }
 
-export default function Analytics({ trades, accounts = [], settings }) {
+export default function Analytics(props) {
+  const { settings, setSettings } = props, [view, setView] = useState(settings?.anView || 'overview')
+  const go = v => { setView(v); setSettings?.(s => ({ ...s, anView: v })) }
+  return <div>
+    <div className="seg pviews" role="tablist">{[['overview', 'Overview'], ['setups', 'Setups']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
+    {view === 'setups' ? <Setups trades={props.trades} settings={settings} /> : <Overview {...props} />}
+  </div>
+}
+
+function Overview({ trades, accounts = [], settings }) {
   if (trades.length < 3) return <div className="card empty">Add at least 3 trades to see analytics.</div>
   const a = advanced(trades)
   const ex = a.withEx.map(t => ({ mae: +t.mae || 0, mfe: +t.mfe || 0, pnl: +t.pnl || 0, date: t.date, instr: t.instr }))

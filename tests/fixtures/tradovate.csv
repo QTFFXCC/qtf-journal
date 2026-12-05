@@ -1,0 +1,4 @@
+symbol,_priceFormat,_priceFormatType,_tickSize,buyFillId,sellFillId,qty,buyPrice,sellPrice,pnl,boughtTimestamp,soldTimestamp,duration
+MNQZ6,-2,0,0.25,101,102,2,21000.25,21010.75,$42.00,12/04/2026 09:50:12,12/04/2026 09:58:40,8min 28sec
+NQZ6,-2,0,0.25,104,103,1,21000.00,21020.00,$400.00,12/04/2026 10:31:00,12/04/2026 10:20:05,10min 55sec
+NQZ6,-2,0,0.25,105,106,1,21030.00,21023.75,$(125.00),12/04/2026 11:02:00,12/04/2026 11:05:30,3min 30sec

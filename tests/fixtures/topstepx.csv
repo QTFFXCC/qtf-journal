@@ -1,0 +1,2 @@
+Id,ContractName,EnteredAt,ExitedAt,EntryPrice,ExitPrice,Fees,PnL,Size,Type,TradeDay,TradeDuration
+9001,MNQZ6,2026-12-02T14:35:00.000+00:00,2026-12-02T14:45:00.000+00:00,21000,21005,1.48,20,2,Long,2026-12-02,00:10:00

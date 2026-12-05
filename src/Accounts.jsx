@@ -1,3 +1,4 @@
+import { PayoutPanel } from './Payout'
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Info, StippleLines } from './Viz'
@@ -140,6 +141,7 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
                 {from && <div className="chline">✓ From challenge {from.name}{(e => e ? ` · passed ${e.date}` : '')((from.events || []).find(e => e.type === 'passed'))}</div>}
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.mut, marginBottom: 6 }}><span>Room to liquidation</span><span style={{ color: col }}>{plain(Math.max(0, st.buffer))} left</span></div>
                 <div className="bar"><div style={{ width: Math.min(100, st.used * 100) + '%', background: col }} /></div>
+                {isF && <PayoutPanel a={a} mine={mine} st={st} onUpdate={upd} readOnly={readOnly} />}
                 <div className="accmoney"><span>Spent <b className="neg">{plain(L.spent)}</b></span><span>Paid <b className="pos">{plain(L.paid)}</b></span><span>Net <b className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</b></span></div>
                 {!readOnly && <QuickActions a={a} onUpdate={upd} onPass={(orig, f) => setAccounts(cur => [...cur.map(x => x.id === orig.id ? orig : x), f])} memory={settings?.accMemory || {}} remember={(k, v) => setSettings?.(s => ({ ...s, accMemory: { ...(s.accMemory || {}), [k]: { ...(s.accMemory?.[k] || {}), ...v } } }))} />}
               </div>) })}

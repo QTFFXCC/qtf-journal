@@ -56,7 +56,7 @@ function render(cv, o, D) {
   const fit = (txt, size, maxW, weight = 700) => { let f = size; ctx.font = `${weight} ${f}px "Geist Variable", Inter, sans-serif`; while (f > 10 && ctx.measureText(txt).width > maxW) { f -= 2; ctx.font = `${weight} ${f}px "Geist Variable", Inter, sans-serif` } return f }
   // header
   logo(ctx, pad, pad - 6 * s, 56 * s); T(o.brand || 'QTF Journal', pad + 72 * s, pad + 32 * s, 30 * s, 600)
-  T(o.type === 'payouts' ? 'ALL TIME' : D.label.toUpperCase(), W - pad, pad + 30 * s, 24 * s, 500, 'rgba(255,255,255,.55)', mono, 'right')
+  T(o.type === 'payouts' ? 'ALL TIME' : o.type === 'recap' ? 'RECAP' : D.label.toUpperCase(), W - pad, pad + 30 * s, 24 * s, 500, 'rgba(255,255,255,.55)', mono, 'right')
   const top = pad + (tall ? 260 : wide ? 120 : 170) * s
   const hide = o.hide
 
@@ -66,6 +66,21 @@ function render(cv, o, D) {
     T(big, pad - 6 * s, top + (wide ? 150 : 190) * s, fit(big, (wide ? 150 : 190) * s, W - pad * 2), 700)
     const chartY = top + (wide ? 210 : tall ? 330 : 260) * s, chartH = (tall ? 620 : wide ? 260 : 330) * s
     stippleArea(ctx, D.curve, pad, chartY, W - pad * 2, chartH)
+    const row = [['Win rate', D.s.winrate.toFixed(0) + '%'], ['Trades', String(D.s.n)], ['Profit factor', isFinite(D.s.pf) ? D.s.pf.toFixed(2) : '∞'], [hide ? 'Green days' : 'Best day', hide ? D.green : usd(D.bestDay)]]
+    const ry = H - pad - (o.handle ? 110 : 40) * s, cw = (W - pad * 2) / 4
+    row.forEach(([l, v], i) => { T(l.toUpperCase(), pad + i * cw, ry - 64 * s, 21 * s, 500, 'rgba(255,255,255,.5)', mono); T(v, pad + i * cw, ry, fit(v, 52 * s, cw - 20 * s, 600), 600) })
+  }
+  if (o.type === 'recap') {
+    T(o.title || (D.recap?.label || 'RECAP').toUpperCase(), pad, top, 28 * s, 500, 'rgba(255,255,255,.55)', mono)
+    const big = hide ? (D.r != null ? (D.r >= 0 ? '+' : '−') + Math.abs(D.r).toFixed(1) + 'R' : D.s.winrate.toFixed(0) + '% wins') : usd(D.s.total)
+    T(big, pad - 6 * s, top + (wide ? 150 : 190) * s, fit(big, (wide ? 150 : 190) * s, W - pad * 2), 700)
+    const by = top + (wide ? 200 : 250) * s, bh = (tall ? 600 : wide ? 220 : 300) * s
+    const vals = D.days.map(d => d.v), mx = Math.max(1, ...vals.map(Math.abs)), bw = (W - pad * 2) / Math.max(1, vals.length), zero = by + bh * (Math.max(...vals, 0) / ((Math.max(...vals, 0) - Math.min(...vals, 0)) || 1)), r = rng(7)
+    ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(pad, zero, W - pad * 2, 2)
+    vals.forEach((v, i) => { const h = Math.abs(v) / mx * bh * .9, x = pad + i * bw + bw * .2, w = bw * .6, y = v >= 0 ? zero - h : zero
+      for (let k = 0; k < w * h / 22; k++) { ctx.fillStyle = `rgba(255,255,255,${(v >= 0 ? .45 : .2) + r() * .45})`; ctx.fillRect(x + r() * w, y + r() * h, 1.8, 1.8) }
+      if (v >= 0) { ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, 3) }
+      T(D.days[i].l, x + w / 2, by + bh + 40 * s, Math.max(14, Math.min(22 * s, bw * .3)), 500, 'rgba(255,255,255,.45)', mono, 'center') })
     const row = [['Win rate', D.s.winrate.toFixed(0) + '%'], ['Trades', String(D.s.n)], ['Profit factor', isFinite(D.s.pf) ? D.s.pf.toFixed(2) : '∞'], [hide ? 'Green days' : 'Best day', hide ? D.green : usd(D.bestDay)]]
     const ry = H - pad - (o.handle ? 110 : 40) * s, cw = (W - pad * 2) / 4
     row.forEach(([l, v], i) => { T(l.toUpperCase(), pad + i * cw, ry - 64 * s, 21 * s, 500, 'rgba(255,255,255,.5)', mono); T(v, pad + i * cw, ry, fit(v, 52 * s, cw - 20 * s, 600), 600) })
@@ -95,12 +110,13 @@ function render(cv, o, D) {
 
 export default function Share({ trades = [], accounts = [], certs = [], settings, setSettings }) {
   const saved = settings.share || {}
-  const [o, setO] = useState({ type: 'pnl', period: '30', format: 'square', scene: 'dust', hide: false, handle: '', title: '', brand: 'QTF Journal', stats: ['winrate', 'pf', 'n', 'exp', 'best', 'green'], ...saved })
+  const [o, setO] = useState(() => ({ type: 'pnl', period: '30', format: 'square', scene: 'dust', hide: false, handle: '', title: '', brand: 'QTF Journal', stats: ['winrate', 'pf', 'n', 'exp', 'best', 'green'], ...saved }))
   const set = patch => { setO(x => ({ ...x, ...patch })); setSettings(s => ({ ...s, share: { ...(s.share || {}), ...patch } })) }
   const cv = useRef(), [msg, setMsg] = useState('')
 
   const D = useMemo(() => {
-    const list = inPeriod(trades, o.period), s = stats(list)
+    const rc = o.type === 'recap' && o.recap
+    const list = rc ? trades.filter(t => t.date >= rc.from && t.date <= rc.to) : inPeriod(trades, o.period), s = stats(list)
     const sorted = [...list].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))); let v = 0
     const curve = [0, ...sorted.map(t => (v += +t.pnl || 0))]
     const days = {}; list.forEach(t => { days[t.date] = (days[t.date] || 0) + (+t.pnl || 0) })
@@ -117,8 +133,9 @@ export default function Share({ trades = [], accounts = [], certs = [], settings
       best: hide ? ['Green days', green] : ['Best day', usd(Math.max(0, ...dv))], green: ['Green days', green], streak: ['Best win streak', String(s.bestStreak)],
       dd: hide ? ['Max drawdown', s.total ? Math.round(s.maxDD / Math.max(1, Math.abs(s.total)) * 100) + '% of P&L' : '—'] : ['Max drawdown', usd(-s.maxDD)],
     })[k]
-    return { s, curve, green, bestDay: Math.max(0, ...dv), r, pay, stat, label: periodLabel(o.period, trades) }
-  }, [trades, accounts, certs, o.period])
+    const dayBars = []; if (rc) for (let d = rc.from; d <= rc.to;) { const x = new Date(d + 'T12:00'); if (![0, 6].includes(x.getDay()) || days[d]) dayBars.push({ v: days[d] || 0, l: (rc.to.slice(0, 7) === rc.from.slice(0, 7) && (new Date(rc.to) - new Date(rc.from)) > 8 * 864e5) ? String(x.getDate()) : x.toLocaleDateString('en-US', { weekday: 'short' }) }); x.setDate(x.getDate() + 1); d = x.toISOString().slice(0, 10) }
+    return { s, curve, green, bestDay: Math.max(0, ...dv), r, pay, stat, recap: rc, days: dayBars, label: rc ? rc.label : periodLabel(o.period, trades) }
+  }, [trades, accounts, certs, o.period, o.type, o.recap?.from])
 
   useEffect(() => { if (cv.current) document.fonts?.ready.then(() => render(cv.current, o, D)) }, [o, D])
 
@@ -133,8 +150,9 @@ export default function Share({ trades = [], accounts = [], certs = [], settings
   return <div className="share">
     <div className="share-prev card"><canvas ref={cv} style={{ aspectRatio: `${W} / ${H}` }} aria-label="Share card preview" /></div>
     <div className="share-opts card">
-      <div className="lk-lab">Card</div><Seg k="type" opts={[['pnl', 'P&L'], ['stats', 'Stats'], ['payouts', 'Payouts']]} />
-      {o.type !== 'payouts' && <><div className="lk-lab">Period</div><Seg k="period" opts={PERIODS} /></>}
+      <div className="lk-lab">Card</div><Seg k="type" opts={[['pnl', 'P&L'], ['stats', 'Stats'], ['payouts', 'Payouts'], ...(o.recap ? [['recap', 'Recap']] : [])]} />
+      {o.type === 'recap' && <div className="note">{o.recap?.label} — change it on the Recap page.</div>}
+      {!['payouts', 'recap'].includes(o.type) && <><div className="lk-lab">Period</div><Seg k="period" opts={PERIODS} /></>}
       <div className="lk-lab">Format</div><Seg k="format" opts={Object.entries(FORMATS).map(([k, v]) => [k, v[2]])} />
       <div className="lk-lab">Background</div><Seg k="scene" opts={SCENES} />
       {o.type === 'stats' && <><div className="lk-lab">Stats · pick up to 6</div>

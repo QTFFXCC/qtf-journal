@@ -97,3 +97,16 @@ export async function pushChanges(uid, cols, settings, snap) {
   if (sh !== snap.settings) { const { error } = await sb.from('settings').upsert({ user_id: uid, data: settings, updated_at: stamp }); if (error) throw error; next.settings = sh }
   return next
 }
+
+// any picture of yours (playbook examples, backgrounds…) → resized JPEG in your private folder
+export async function uploadUserImage(uid, file, folder) {
+  const bmp = await createImageBitmap(file), s = Math.min(1, 2000 / Math.max(bmp.width, bmp.height))
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s)
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height)
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85))
+  const path = `${uid}/${folder}/${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}.jpg`
+  const { error } = await sb.storage.from(BUCKET).upload(path, blob, { contentType: 'image/jpeg', upsert: true })
+  if (error) throw error
+  return path
+}
+export const removeUserImage = path => sb.storage.from(BUCKET).remove([path])

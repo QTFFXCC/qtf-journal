@@ -1,5 +1,6 @@
 import { Thread } from './Thread'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+const ImportTrades = lazy(() => import('./Import'))
 import { AnimatePresence, motion } from 'framer-motion'
 import Calendar from './Calendar'
 import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS } from './config'
@@ -198,7 +199,7 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
 
 export default function Trades({ trades, allTrades, setTrades, accounts, settings, setSettings, focus, clearFocus, readOnly, comments }) {
   const cnt = useMemo(() => { const m = {}; for (const c of comments?.list || []) if (c.target_type === 'trade') m[c.target_id] = (m[c.target_id] || 0) + 1; return m }, [comments?.list])
-  const [view, setView] = useState('table')
+  const [view, setView] = useState('table'), [imp, setImp] = useState(false), [msg, setMsg] = useState('')
   const [q, setQ] = useState(''), [f, setF] = useState({ instr: '', account: '', side: '', res: '', tag: '' }), [sort, setSort] = useState({ k: 'date', d: -1 }), [edit, setEdit] = useState(null)
   useEffect(() => { if (focus) { const t = trades.find(x => x.id === focus); if (t) setEdit({ t, isNew: false }); clearFocus?.() } }, [focus])
   const known = useMemo(() => [...new Set(trades.flatMap(t => t.tags || []))], [trades])
@@ -219,7 +220,12 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
         <input className="inp" placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} />
         {F('instr', 'Instrument', uniq('instr'))}{F('account', 'Account', uniq('account'))}{F('side', 'Side', ['Long', 'Short'])}{F('res', 'Result', [{ v: 'win', l: 'Win' }, { v: 'loss', l: 'Loss' }])}{F('tag', 'Argument', known)}
         <div style={{ flex: 1 }} /><span style={{ color: '#838994' }}>{rows.length} trades</span>
+        {!readOnly && <button className="btn" onClick={() => setImp(true)}>Import</button>}
         {!readOnly && <button className="btn primary" onClick={() => setEdit({ t: blank(accounts, allTrades), isNew: true })}>+ Trade</button>}</div>
+      {imp && <div className="imp-modal" role="dialog" aria-label="Import trades" onClick={e => e.target === e.currentTarget && setImp(false)}>
+        <div className="card imp-card"><div className="imp-h"><b>Import trades from your platform</b><button className="lk-x" aria-label="Close" onClick={() => setImp(false)}>×</button></div>
+          <Suspense fallback={<div className="note">Loading…</div>}><ImportTrades trades={allTrades} setTrades={setTrades} accounts={accounts} settings={settings} onClose={n => { setImp(false); if (n) setMsg(`Imported ${n} trade${n === 1 ? '' : 's'}.`) }} /></Suspense></div></div>}
+      {msg && <div className="card imp-msg" role="status">{msg}<button className="lk-x" aria-label="Dismiss" onClick={() => setMsg('')}>×</button></div>}
 
       {view === 'table' && <div className="card" style={{ padding: 4, overflowX: 'auto' }}>
         {rows.length ? <table><thead><tr>{th('date', 'Date')}{th('instr', 'Instr.')}{th('side', 'Side')}{th('account', 'Account')}{th('sT', 'Setup')}{th('qty', 'Qty')}{th('pnl', 'P&L')}{th('r', 'R')}<th>Arguments</th>{th('rating', '★')}<th></th></tr></thead>

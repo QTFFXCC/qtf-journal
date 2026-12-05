@@ -6,6 +6,7 @@ import { Equity3D, Info, ResultScatter, StippleBars, VHead, replay } from './Viz
 import { tipFor } from './help'
 import { dayStatus } from './risk'
 import { setupCode } from './setup'
+import { nyDate, nyTime, untilText, useNews } from './news'
 import { Board, DashCalendar } from './Board'
 
 
@@ -64,6 +65,23 @@ function Kpis({ s, trades, acc }) {
     <small>{l}{tipFor(l) && <Info text={tipFor(l)} />}</small><b className={warn ? 'danger' : ''}>{v}</b><span>{sub}</span>{bar != null && <i className="kbar"><i style={{ width: bar * 100 + '%' }} /></i>}</div>)}</div>
 }
 
+function News() {
+  const ev = useNews(), now = Date.now()
+  if (!ev) return <div className="note">Loading the economic calendar…</div>
+  const todayNY = nyDate(new Date().toISOString())
+  const up = ev.filter(e => new Date(e.at).getTime() > now - 30 * 6e4 && (e.c === 'USD' || e.i === 'High')).slice(0, 40)
+  const today = up.filter(e => nyDate(e.at) === todayNY), next = up.find(e => e.i === 'High' && new Date(e.at).getTime() > now)
+  const soon = next && new Date(next.at).getTime() - now < 30 * 6e4
+  if (!ev.length) return <div className="note">Economic calendar is unavailable right now.</div>
+  return <div className="news">
+    {next && <div className={'news-next' + (soon ? ' soon' : '')}><small>{soon ? 'High-impact news soon' : 'Next high-impact'}</small><b>{next.t}</b><span>{next.c} · {nyDate(next.at) === todayNY ? 'today' : new Date(next.at).toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short' })} {nyTime(next.at)} ET · {untilText(new Date(next.at).getTime() - now)}</span></div>}
+    <small className="news-h">Today's news (ET)</small>
+    {today.length ? today.map(e => { const past = new Date(e.at).getTime() < now
+      return <div key={e.t + e.at} className={'news-row' + (past ? ' past' : '') + (e.i === 'High' ? ' hi' : '')}><span>{e.i === 'Holiday' ? 'all day' : nyTime(e.at)}</span><span>{e.t}<small>{e.c}{e.f ? ` · f ${e.f}` : ''}{e.p ? ` · p ${e.p}` : ''}</small></span><i title={e.i + ' impact'} /></div> })
+      : <div className="note">No USD news today.</div>}
+  </div>
+}
+
 function Today({ trades, accounts, settings }) {
   const st = dayStatus(trades, accounts, settings)
   const today = trades.filter(t => t.date === todayStr()).sort((a, b) => (a.time || '').localeCompare(b.time || ''))
@@ -77,6 +95,7 @@ function Today({ trades, accounts, settings }) {
       <div className="now"><small>Now</small><b>{NY()} ET</b></div>
       {today.length ? <div className="tlist">{today.map(t => <div key={t.id}><span>{t.time}</span><span>{setupCode(t) || t.instr}</span><b className={+t.pnl >= 0 ? 'pos' : 'neg'}>{money(+t.pnl)}</b></div>)}
         <div className="tsum"><span>{today.length} trade{today.length > 1 ? 's' : ''}</span><b>{money(st.pnl)}</b></div></div> : <div className="note">No trades yet today.</div>}
+      <News />
     </div>
   </div>
 }

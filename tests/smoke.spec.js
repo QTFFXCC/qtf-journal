@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Planner: 'Plan', Share: 'Share', Guide: 'Guide' }
+const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Playbook: 'Playbook', Recap: 'Recap', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Planner: 'Plan', Share: 'Share', Guide: 'Guide' }
 // desktop shows full labels, the phone's bottom bar short ones
 const LIFE = ['Planner', 'Money', 'Habits'], BOTH = ['Data & settings', 'Guide']
 const nav = async (page, label) => {
@@ -26,7 +26,7 @@ test.afterEach(async ({}, info) => { expect(info.errors, 'no runtime errors').to
 test('every tab opens with demo data', async ({ page }) => {
   await nav(page, 'Data & settings')
   await page.getByRole('button', { name: 'Load demo' }).click()
-  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Setups', 'Analytics', 'Simulator', 'Accounts', 'Achievements', 'Mentoring']) {
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Playbook', 'Analytics', 'Recap', 'Simulator', 'Accounts', 'Achievements', 'Mentoring']) {
     await nav(page, tab)
     await expect(page.locator('h1')).toHaveText(tab)
   }
@@ -70,7 +70,7 @@ test('trade with setup code is parsed and listed', async ({ page }) => {
 test('no sideways scroll on the main tabs', async ({ page }) => {
   await nav(page, 'Data & settings')
   await page.getByRole('button', { name: 'Load demo' }).click()
-  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Setups', 'Analytics', 'Simulator', 'Accounts', 'Data & settings']) {
+  for (const tab of ['Dashboard', 'Trades', 'Journal', 'Playbook', 'Analytics', 'Recap', 'Simulator', 'Accounts', 'Data & settings']) {
     await nav(page, tab)
     const [sw, vw] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
     expect(sw, `${tab} fits the viewport`).toBeLessThanOrEqual(vw)
@@ -437,4 +437,40 @@ test('money: custom expense type and insights', async ({ page }) => {
   await page.locator('.qamt').fill('5'); await page.locator('.qamt').press('Enter')
   await expect(page.locator('.erow').first()).toContainText('Coffee')
   await expect(page.locator('.insights')).toContainText('Coffee is your biggest category')
+})
+
+test('import trades from Tradovate, NinjaTrader, TopstepX and raw fills; duplicates skipped', async ({ page }) => {
+  await nav(page, 'Trades')
+  const up = async (f, expectNew, total) => {
+    await page.getByRole('button', { name: 'Import', exact: true }).click()
+    await page.locator('.imp input[type=file]').setInputFiles('tests/fixtures/' + f)
+    await expect(page.locator('.imp-sum')).toContainText(`${expectNew} new`)
+    if (total) await expect(page.locator('.imp-tot')).toHaveText(total)
+    if (expectNew) await page.getByRole('button', { name: /^Import \d+ trade/ }).click(); else await page.locator('.imp-card').getByRole('button', { name: 'Cancel' }).click()
+  }
+  await up('tradovate.csv', 3, '+$317')          // gross 42+400−125 = 317 (no commissions set)
+  await up('ninja.csv', 2, '+$183')              // (250−4.5) + (−60−2.1)
+  await up('topstepx.csv', 1, '+$19')            // 20 − 1.48, 14:35 UTC → 09:35 New York
+  await up('fills.csv', 2, '+$100')              // GC: +2pt×100 −1pt×100, cancelled fill ignored
+  await expect(page.locator('tbody tr')).toHaveCount(8)
+  await up('tradovate.csv', 0)                   // same file again → nothing new
+  await expect(page.locator('tbody tr')).toHaveCount(8)
+})
+
+test('playbook play matches trades; analytics has setups; payout planner; recap makes a card', async ({ page }) => {
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Load demo' }).click()
+  await nav(page, 'Analytics'); await page.getByRole('tab', { name: 'Setups' }).click(); await expect(page.locator('.card').first()).toBeVisible()
+  await nav(page, 'Playbook'); await page.getByRole('button', { name: '+ New play' }).first().click()
+  await page.getByLabel('Play name').fill('Open drive'); await page.locator('.pb-pick').first().getByRole('button').first().click()
+  await page.getByLabel('Rule 1').fill('Wait for the first 5-minute candle'); await page.getByRole('button', { name: 'Save play' }).click()
+  await expect(page.locator('.pb-card')).toContainText('Open drive'); await expect(page.locator('.pb-card')).toContainText('Wait for the first 5-minute candle')
+  expect(+(await page.locator('.pb-stats b').first().innerText())).toBeGreaterThan(0)
+  await page.getByRole('tab', { name: 'Building blocks' }).click(); await expect(page.locator('.pb-brow').first()).toBeVisible()
+  await nav(page, 'Accounts'); await page.getByRole('button', { name: /Set payout rules/ }).first().click()
+  await page.locator('.pay').first().getByRole('button', { name: 'Winning days' }).click()
+  await expect(page.locator('.pay-list li').first()).toContainText('days of')
+  await nav(page, 'Recap'); await page.getByRole('button', { name: 'Month' }).click(); await page.getByRole('button', { name: 'Previous' }).click()
+  await expect(page.locator('.insights li').first()).toBeVisible()
+  await page.getByRole('button', { name: 'Make a card for the channel' }).click()
+  await expect(page.locator('.share-prev canvas')).toBeVisible(); await expect(page.locator('.share-opts')).toContainText('change it on the Recap page')
 })
