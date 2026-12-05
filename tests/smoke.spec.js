@@ -437,6 +437,12 @@ test('money: custom expense type and insights', async ({ page }) => {
   await page.locator('.qamt').fill('5'); await page.locator('.qamt').press('Enter')
   await expect(page.locator('.erow').first()).toContainText('Coffee')
   await expect(page.locator('.insights')).toContainText('Coffee is your biggest category')
+  // capital: set what you have now, then a new expense lowers it
+  await page.getByRole('button', { name: 'Set how much you have' }).click()
+  await page.getByLabel('How much money you have now').fill('1000'); await page.getByLabel('How much money you have now').press('Enter')
+  await expect(page.locator('.cap-v')).toHaveText('$1,000')
+  await page.locator('.qamt').fill('50'); await page.locator('.qamt').press('Enter')
+  await expect(page.locator('.cap-v')).toHaveText('$950')
 })
 
 test('import trades from Tradovate, NinjaTrader, TopstepX and raw fills; duplicates skipped', async ({ page }) => {

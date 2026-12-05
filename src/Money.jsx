@@ -67,6 +67,24 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
   }, [expenses, month, ym])
   const pct = (a, b) => b ? Math.round((a - b) / b * 100) : null
 
+  // capital: you tell it what you have on some day (the anchor); every entry before/after moves the total back/forward from there
+  const base = M.base || null
+  const C = useMemo(() => {
+    const sorted = expenses.filter(x => x.date).sort((a, b) => a.date.localeCompare(b.date))
+    const flow = x => x.type === 'income' ? x.amount : -x.amount
+    const cum = d => sorted.reduce((a, x) => x.date <= d ? a + flow(x) : a, 0)          // net flow of every entry up to and incl. day d
+    const anchor = base ? +base.amount - (base.flowAt ?? cum(base.date)) : 0         // total = anchor + cum(day)
+    const at = d => anchor + cum(d)
+    const endOf = (y, m) => ymd(new Date(y, m + 1, 0)), today = todayStr()
+    const sel = endOf(ym.y, ym.m), prev = endOf(ym.y, ym.m - 1)
+    const first = sorted[0]?.date || today, fd = new Date(first + 'T12:00')
+    const span = Math.min(12, Math.max(2, (ym.y - fd.getFullYear()) * 12 + ym.m - fd.getMonth() + 2))
+    const hist = Array.from({ length: span }, (_, i) => { const d = new Date(ym.y, ym.m - span + 1 + i, 1); const e = endOf(d.getFullYear(), d.getMonth()); return { l: MONTHS[d.getMonth()].slice(0, 3), v: at(e < today ? e : today) } })
+    return { now: at(sel < today ? sel : today), prev: at(prev), hist, cumToday: cum(today), since: base ? at(today) - +base.amount : 0, has: sorted.length > 0 || !!base }
+  }, [expenses, base, ym])
+  const [haveNow, setHaveNow] = useState(null)
+  const saveHave = e => { e.preventDefault(); const v = +String(haveNow).replace(/[\s,]/g, ''); if (!isFinite(v) || haveNow === '') return setHaveNow(null); setM({ base: { amount: v, date: todayStr(), flowAt: +C.cumToday.toFixed(2) } }); setHaveNow(null) }
+
   // recurring bills: tick them off for this month
   const rec = M.recurring || [], [nr, setNr] = useState({ name: '', amount: '', cat: 'Bills' })
   const paidThisMonth = r => month.some(x => x.recId === r.id)
@@ -91,6 +109,22 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
       {link && cur !== '$' && <label className="mrate">1 USD =<input className="inp" inputMode="decimal" value={M.usdRate ?? ''} placeholder="rate" onChange={e => setM({ usdRate: e.target.value.replace(',', '.') })} aria-label="Dollar exchange rate" />{cur}</label>}
       <select className="sel vsel" value={cur} onChange={e => setM({ currency: e.target.value })} aria-label="Currency">{CURRENCIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
     {link && cur !== '$' && !rate && <div className="note neg" style={{ marginBottom: 8 }}>Set the dollar rate to bring in payouts and prop fees — they’re in USD.</div>}
+
+    <div className="card cap">
+      <div className="cap-l">
+        <small>All your money<Info text="What you have in total. Tell it once how much you have today — every income and expense you log moves it up or down from there, past months included, so you see the growth. Trading payouts and prop fees count too if linked. “Fix the total” re-syncs with reality any time; your entries stay as they are." /></small>
+        <b className="cap-v">{fmtCur(C.now, cur)}</b>
+        <div className="cap-d">
+          <span className={C.now - C.prev >= 0 ? 'pos' : 'neg'}>{fmtCur(C.now - C.prev, cur, true)}{C.prev > 0 && ` · ${C.now >= C.prev ? '+' : ''}${pct(C.now, C.prev)}%`}</span> this month
+          {base && base.date !== todayStr() && <span className="mut"> · {fmtCur(C.since, cur, true)} since {nice(base.date)}{base.date.slice(0, 4) !== String(now.getFullYear()) && ' ' + base.date.slice(0, 4)}</span>}
+        </div>
+        {haveNow == null
+          ? <button className="btn sm cap-fix" onClick={() => setHaveNow('')}>{base ? 'Fix the total' : 'Set how much you have'}</button>
+          : <form className="cap-form" onSubmit={saveHave}><input className="inp" inputMode="decimal" autoFocus placeholder={`I have now, ${cur}`} value={haveNow} onChange={e => setHaveNow(e.target.value)} aria-label="How much money you have now" /><button className="btn sm primary">Save</button><button type="button" className="btn sm" onClick={() => setHaveNow(null)}>Cancel</button></form>}
+        {!base && <div className="note">Type what you have across cash, cards and accounts today — growth is tracked from here.</div>}
+      </div>
+      {C.has && <div className="cap-r"><StippleLines height={170} labels={C.hist.map(h => h.l)} fmt={v => fmtCur(v, cur)} zero={false} series={[{ name: 'Total', data: C.hist.map(h => h.v), main: true }]} /></div>}
+    </div>
 
     <div className="card kstrip">
       <div className="kc kbig"><small>Left this month<Info text="Income minus expenses for the month." /></small><b>{fmtCur(inc - exp, cur, true)}</b><span>{month.length} entries</span></div>

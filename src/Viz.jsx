@@ -240,14 +240,16 @@ export function ResultScatter({ points, xLabel, xFmt, height = 300 }) {
 
 // ——— stippled lines: any number of series, the main one gets a dot fill that gathers from dust ———
 // series: [{ name, data: (number|null)[], main?, dashed?, alpha? }]; labels: x labels (same length)
-export function StippleLines({ series, labels = [], height = 220, fmt = money, refs = [] }) {
+export function StippleLines({ series, labels = [], height = 220, fmt = money, refs = [], zero = true }) {
   const ref = useRef(), st = useRef({ hov: -1, prog: 1 })
   const key = series.map(s => s.name + s.data.length + Math.round(s.data.reduce((a, v) => a + (v || 0), 0))).join('|') + height
   useEffect(() => {
     const cv = ref.current; if (!cv) return
     const ctx = cv.getContext('2d'); let alive = true, w = 0, geo = null
-    const N = Math.max(...series.map(s => s.data.length)), vals = series.flatMap(s => s.data.filter(v => v != null)).concat(refs.map(r => r.y), [0])
-    const mn = Math.min(...vals), mx = Math.max(...vals), L = 52, T = 14, B = 22
+    const N = Math.max(...series.map(s => s.data.length)), vals = series.flatMap(s => s.data.filter(v => v != null)).concat(refs.map(r => r.y), zero ? [0] : [])
+    let mn = Math.min(...vals), mx = Math.max(...vals); const L = 52, T = 14, B = 22
+    if (!zero) { const pad = Math.max((mx - mn) * .25, Math.abs(mx) * .02, 1); mn -= pad; mx += pad }
+    const base = zero ? 0 : mn
     const layout = () => {
       const b = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); w = b.width; cv.width = w * d; cv.height = height * d; ctx.setTransform(d, 0, 0, d, 0, 0)
       const X = i => L + (N <= 1 ? 0 : i / (N - 1)) * (w - L - 8), Y = v => T + (1 - (v - mn) / ((mx - mn) || 1)) * (height - T - B)
@@ -256,7 +258,7 @@ export function StippleLines({ series, labels = [], height = 220, fmt = money, r
         const n = Math.min(5000, Math.round(w * 6))
         for (let k = 0; k < n; k++) {
           const t = r() * (N - 1), i = Math.floor(t), f = t - i, a = s.data[i], c = s.data[i + 1] ?? a; if (a == null || c == null) continue
-          const v = a + (c - a) * f, y0 = Y(v), z = Y(0), y = y0 + (z - y0) * Math.pow(r(), 1.8)
+          const v = a + (c - a) * f, y0 = Y(v), z = Y(base), y = y0 + (z - y0) * Math.pow(r(), 1.8)
           dots.push({ x: X(t), y, a: .2 + .55 * (1 - Math.abs(y - y0) / (Math.abs(z - y0) || 1)), sx: r() * w, sy: r() * height, del: r() * .35 })
         }
       })

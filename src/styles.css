@@ -903,3 +903,11 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .elink{display:inline-block;margin-left:6px;font:10px var(--mono);padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.08);color:var(--mut)}
 .mhead{flex-wrap:wrap}
 @media(max-width:620px){.mhead b{min-width:0;flex:1}.mlink{margin-left:0;flex:1 1 100%}.mhead .vsel{margin-left:auto}}
+/* Money · capital */
+.cap{display:grid;grid-template-columns:minmax(240px,1fr) 2fr;gap:18px;align-items:center;margin-bottom:12px}
+.cap small{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+.cap-v{display:block;font-size:40px;font-weight:600;letter-spacing:-.02em;line-height:1.1;margin:6px 0 4px;font-variant-numeric:tabular-nums}
+.cap-d{font-size:13px;color:var(--mut)}.cap-d .pos,.cap-d .neg{font-weight:600}
+.cap-fix{margin-top:12px}.cap-form{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}.cap-form .inp{flex:1;min-width:140px}
+.cap-r{min-width:0}
+@media(max-width:760px){.cap{grid-template-columns:1fr}.cap-v{font-size:32px}}
