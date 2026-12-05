@@ -40,13 +40,19 @@ export function NumInput({ value, onChange, min, max, step = 'any', className = 
     onBlur={() => { setFocus(false); let n = +String(txt).replace(',', '.'); if (txt === '' || !isFinite(n)) n = min ?? 0; if (min != null) n = Math.max(min, n); if (max != null) n = Math.min(max, n); onChange(n); setTxt(n) }} />
 }
 
-// Brand mark: a Q whose tail breaks out of the ring as a rising equity line.
-export function Logo({ size = 30 }) {
-  return <svg className="logo" width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-    <defs><linearGradient id="lg-t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3f3f46" /><stop offset="1" stopColor="#111113" /></linearGradient>
-      <linearGradient id="lg-s" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stopColor="#a1a1aa" /><stop offset="1" stopColor="#fff" /></linearGradient></defs>
-    <rect x="1" y="1" width="62" height="62" rx="18" fill="url(#lg-t)" stroke="rgba(255,255,255,.16)" />
-    <path d="M41.5 41.5A14 14 0 1 1 46 31" fill="none" stroke="url(#lg-s)" strokeWidth="5" strokeLinecap="round" />
-    <path className="logo-tail" d="M33 37l6-6 4 4 9-11" fill="none" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" pathLength="1" />
+// Brand mark "Stipple": a Q made of dots, the tail is one solid dot. The dots gather into place once per page load.
+const ringDots = n => Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2 - Math.PI / 2; return [30 + 17 * Math.cos(a), 30 + 17 * Math.sin(a)] })
+let logoPlayed = false
+export function Logo({ size = 30, plain = false }) {
+  const [gather] = useState(() => { const g = !logoPlayed; logoPlayed = true; return g })
+  const n = size <= 24 ? 12 : 20, r = size <= 24 ? 3.6 : 2.7
+  const ink = plain ? '#f5f5f7' : '#0a0a0b'
+  return <svg className={'logo' + (gather ? ' gather' : '')} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
+    {!plain && <><defs><linearGradient id="lg-silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fafafa" /><stop offset="1" stopColor="#d1d1d6" /></linearGradient></defs>
+      <rect x="0" y="0" width="64" height="64" rx="18" fill="url(#lg-silver)" /></>}
+    <g transform="translate(-1.5 -1.5) scale(1.05)">
+      {ringDots(n).map(([x, y], i) => <circle key={i} cx={x} cy={y} r={r} fill={ink} style={{ '--i': i, '--dx': (Math.cos(i * 2.4) * 22).toFixed(1) + 'px', '--dy': (Math.sin(i * 3.7) * 22).toFixed(1) + 'px' }} />)}
+      <circle className="logo-tail" cx="49" cy="49" r="6" fill={ink} />
+    </g>
   </svg>
 }

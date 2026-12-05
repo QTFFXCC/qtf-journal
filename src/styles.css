@@ -201,9 +201,9 @@ body{font-family:var(--font),ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-
 .wordmark{font-weight:800;letter-spacing:-.04em;font-size:17px;display:flex;align-items:baseline;gap:6px}
 .wordmark em{font-style:normal;font-weight:500;letter-spacing:-.02em;color:rgba(255,255,255,.5);font-size:15px}
 /* tail draws once on load — rare, first-impression moment */
-.logo-tail{stroke-dasharray:1;stroke-dashoffset:1;animation:tail .7s var(--ease-out) .15s forwards}
+
 @keyframes tail{to{stroke-dashoffset:0}}
-@media (prefers-reduced-motion:reduce){.logo-tail{stroke-dashoffset:0;animation:none}}
+
 .big{font-feature-settings:"tnum" 0;letter-spacing:-.05em;font-weight:700}
 .head h1{font-weight:700}
 
@@ -564,3 +564,10 @@ html{background:#050505}body{background:transparent!important}
 .kstrip.first .kc:nth-child(2) b{animation-delay:60ms}.kstrip.first .kc:nth-child(3) b{animation-delay:120ms}.kstrip.first .kc:nth-child(4) b{animation-delay:180ms}.kstrip.first .kc:nth-child(n+5) b{animation-delay:240ms}
 @keyframes condense{from{filter:blur(8px);opacity:0;letter-spacing:.08em}to{filter:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.kstrip.first .kc b{animation:none}}
+
+/* logo: dots gather into the Q once per load */
+.logo.gather circle{animation:lgather 650ms var(--ease-out) both;animation-delay:calc(var(--i,0) * 18ms)}
+.logo.gather .logo-tail{animation:lpop 400ms var(--ease-out) 420ms both;transform-box:fill-box;transform-origin:center}
+@keyframes lgather{from{transform:translate(var(--dx),var(--dy));opacity:0}to{transform:none;opacity:1}}
+@keyframes lpop{from{transform:scale(0);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.logo.gather circle,.logo.gather .logo-tail{animation:none}}
