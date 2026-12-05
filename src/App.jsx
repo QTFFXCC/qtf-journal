@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import Music from './Music'
 import { MotionConfig } from 'framer-motion'
 import { Logo } from './ui'
 import Backdrop from './Backdrop'
@@ -121,7 +122,7 @@ function Workspace({ j }) {
   const props = { trades: view, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud, comments }
   return (
     <MotionConfig reducedMotion="user"><div className="layout">
-      <Backdrop settings={settings} /><div className="grain" />
+      <Backdrop settings={settings} /><div className="grain" /><Music settings={settings} setSettings={setSettings} />
       <aside className="side">
         <div className="brand"><Logo /><span className="wordmark">QTF<em>Journal</em></span></div>
         {spaces('d')}
