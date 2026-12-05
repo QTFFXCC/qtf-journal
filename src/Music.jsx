@@ -98,7 +98,7 @@ const ytId = u => (String(u || '').match(/(?:youtu\.be\/|v=|\/embed\/|\/live\/|\
 const ytList = u => (String(u || '').match(/[?&]list=([\w-]+)/) || [])[1]
 
 export default function Music({ settings, setSettings }) {
-  const M = settings.music || {}, e = useEngine(), [open, setOpen] = useState(false), [yt, setYt] = useState(false), [link, setLink] = useState(M.yt || '')
+  const M = settings.music || {}, e = useEngine(), [open, setOpen] = useState(false), [yt, setYt] = useState(false), [link, setLink] = useState(M.yt || ''), [sp, setSp] = useState(null), [spLink, setSpLink] = useState(M.sp || ''), [ot, setOt] = useState(null), [otLink, setOtLink] = useState(M.other || '')
   const box = useRef()
   useEffect(() => { if (M.vol != null && !e.src) setVol(M.vol) }, [])  // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!open) return; const h = ev => { if (box.current && !box.current.contains(ev.target)) setOpen(false) }; const k = ev => ev.key === 'Escape' && setOpen(false)
