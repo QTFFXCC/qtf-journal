@@ -18,7 +18,7 @@ export default function Calendar({ trades, onOpen }) {
   const key = d => `${ym.y}-${String(ym.m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`
   const monthTotal = Object.entries(byDay).filter(([k]) => k.startsWith(key(1).slice(0, 7))).reduce((a, [, v]) => a + v.pnl, 0)
   const maxAbs = Math.max(1, ...Object.values(byDay).map(v => Math.abs(v.pnl)))
-  const bg = v => v > 0 ? `rgba(123,216,143,${.1 + .32 * v / maxAbs})` : v < 0 ? `rgba(255,107,94,${.1 + .32 * -v / maxAbs})` : undefined
+  const bg = v => v > 0 ? `rgba(255,255,255,${.05 + .26 * v / maxAbs})` : v < 0 ? `rgba(255,255,255,${.015 + .04 * -v / maxAbs})` : undefined
   return (
     <div className="card">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>

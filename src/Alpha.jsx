@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { CartesianGrid, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { StippleLines } from './Viz'
 import { C } from './theme'
 import { fadeUp } from './ui'
 import { money, plain } from './utils'
@@ -39,11 +39,7 @@ export default function Alpha({ a, c, apply }) {
     <div style={{ display: 'grid', gap: 8 }}>{items.map((t, i) => <motion.div key={i} style={{ display: 'flex', gap: 10, fontSize: 14 }}><span style={{ color: C.win }}>→</span><span>{t}</span></motion.div>)}</div>
     <div className="grid g2 mt">
       <div><div className="note" style={{ marginBottom: 6 }}>EV per attempt vs sizing (× your current {journal ? 'size multiplier' : 'risk'})</div>
-        <ResponsiveContainer width="100%" height={220}><LineChart data={chart}><CartesianGrid stroke={C.grid} vertical={false} />
-          <XAxis dataKey="m" stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} /><YAxis stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} width={55} tickFormatter={v => plain(v)} />
-          <ReferenceLine y={0} stroke="rgba(255,255,255,.2)" /><Tooltip {...tip} formatter={v => money(v)} /><Legend wrapperStyle={{ fontSize: 12 }} />
-          <Line connectNulls dataKey="challenge" name="Challenge sizing" stroke="#e4e4e7" strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} />
-          <Line connectNulls dataKey="funded" name="Funded sizing" stroke={C.win} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} /></LineChart></ResponsiveContainer></div>
+        <StippleLines height={230} labels={chart.map(c => c.m)} series={[{ name: 'Challenge', data: chart.map(c => c.challenge), main: true }, { name: 'Funded', data: chart.map(c => c.funded), dashed: true, alpha: .7 }]} /></div>
       {!journal && a.levers ? <div><div className="note" style={{ marginBottom: 10 }}>What moves EV per attempt (vs now)</div>
         <div style={{ display: 'grid', gap: 9 }}>{leverData.map((x, i) => { const mx = Math.max(1, ...leverData.map(y => Math.abs(y.d)))
           return <div key={i} style={{ display: 'grid', gridTemplateColumns: '120px 1fr 80px', alignItems: 'center', gap: 10, fontSize: 13 }}>

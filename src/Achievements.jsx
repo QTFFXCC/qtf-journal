@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { StippleBars } from './Viz'
 import { FIRMS } from './config'
 import { C } from './theme'
 import { NumInput } from './ui'
@@ -89,12 +89,7 @@ export default function Achievements({ certs = [], setCerts, readOnly }) {
         </div>
       </div>
       <div className="hero-r paychart">
-        {monthly.length > 0 ? <ResponsiveContainer width="100%" height="100%"><BarChart data={monthly} margin={{ top: 10, right: 0, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke={C.grid} vertical={false} /><XAxis dataKey="m" stroke={C.axis} fontSize={11} tickLine={false} minTickGap={20} />
-          <YAxis stroke={C.axis} fontSize={11} tickLine={false} width={48} tickFormatter={v => '$' + (v >= 1000 ? (v / 1000).toFixed(0) + 'k' : v)} />
-          <Tooltip {...tip} formatter={v => [money(v), 'Paid']} />
-          <Bar dataKey="v" fill={C.win} radius={[6, 6, 2, 2]} isAnimationActive={false} />
-        </BarChart></ResponsiveContainer> : <div className="note" style={{ alignSelf: 'center' }}>Monthly payouts appear here.</div>}
+        {monthly.length > 0 ? <StippleBars data={monthly.map(m => ({ name: m.m, pnl: m.v }))} height={230} /> : <div className="note" style={{ alignSelf: 'center' }}>Monthly payouts appear here.</div>}
       </div>
     </div>
 

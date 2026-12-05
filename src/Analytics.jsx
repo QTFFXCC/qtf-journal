@@ -1,5 +1,5 @@
 import { motion } from 'framer-motion'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from 'recharts'
+import { ResultScatter, StippleBars, StippleLines, VHead } from './Viz'
 import { Tile, Tip, fadeUp } from './ui'
 import { C } from './theme'
 import { advanced, groupSum, hourIn, money, plain, stats, tagStats, tone } from './utils'
@@ -10,12 +10,9 @@ const ScatterTip = ({ active, payload }) => active && payload?.length ? <div cla
   <div>{payload[0].name}: {plain(payload[0].value)}</div><div className={tone(payload[1]?.value)}>P&L: {money(payload[1]?.value || 0)}</div></div> : null
 
 function Scat({ data, xKey, title, hint }) {
-  return <motion.div className="card"><h3>{title}</h3>
-    <ResponsiveContainer width="100%" height={240}><ScatterChart><CartesianGrid stroke="rgba(255,255,255,.06)" />
-      <XAxis type="number" dataKey={xKey} name={xKey.toUpperCase()} {...axis} tickFormatter={v => plain(v)} /><YAxis type="number" dataKey="pnl" name="P&L" {...axis} width={55} tickFormatter={v => plain(v)} /><ZAxis range={[40, 40]} />
-      <ReferenceLine y={0} stroke="#444" /><Tooltip content={<ScatterTip />} cursor={{ strokeDasharray: '3 3' }} />
-      <Scatter data={data} isAnimationActive={false}>{data.map((d, i) => <Cell key={i} fill={d.pnl >= 0 ? C.win : C.loss} fillOpacity={.75} />)}</Scatter></ScatterChart></ResponsiveContainer>
-    <small style={{ color: '#8b909c' }}>{hint}</small></motion.div>
+  return <div className="card vcard"><VHead title={title} />
+    <ResultScatter points={data.map(d => ({ x: +d[xKey] || 0, y: +d.pnl || 0, label: `${d.date} ${d.instr || ''}` }))} xLabel={xKey.toUpperCase()} xFmt={v => plain(v)} height={260} />
+    <small className="note" style={{ display: 'block', padding: '0 18px 16px' }}>{hint}</small></div>
 }
 
 export default function Analytics({ trades, accounts = [], settings }) {
@@ -57,12 +54,10 @@ export default function Analytics({ trades, accounts = [], settings }) {
           <Tile i={15} label="Net P&L of off-plan trades" value={sf.total} fmt={v => money(v)} color={sf.total >= 0 ? 'pos' : 'neg'} sub="what deviating from the plan cost or made" />
         </div> })()}
       <div className="grid g2 mt">
-        <motion.div className="card"><h3>Drawdown (underwater)</h3>
-          <ResponsiveContainer width="100%" height={220}><AreaChart data={a.under}><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="i" {...axis} /><YAxis {...axis} width={55} tickFormatter={v => plain(v)} /><Tooltip content={<Tip />} />
-            <Area type="monotone" dataKey="dd" stroke="#ff6b5e" fill="rgba(255,107,94,.22)" strokeWidth={2} isAnimationActive={false} /></AreaChart></ResponsiveContainer></motion.div>
-        <motion.div className="card"><h3>R distribution</h3>
-          <ResponsiveContainer width="100%" height={220}><BarChart data={a.hist}><CartesianGrid stroke="rgba(255,255,255,.06)" vertical={false} /><XAxis dataKey="name" {...axis} interval={1} /><YAxis {...axis} width={30} allowDecimals={false} /><Tooltip content={<Tip f={v => v + ' trades'} />} cursor={{ fill: 'rgba(255,255,255,.04)' }} />
-            <Bar dataKey="n" radius={[99, 99, 99, 99]} maxBarSize={22} isAnimationActive={false}>{a.hist.map((h, i) => <Cell key={i} fill={h.neg ? C.loss : C.win} />)}</Bar></BarChart></ResponsiveContainer></motion.div>
+        <div className="card vcard"><VHead title="Drawdown (underwater)" right={a.under.length ? money(Math.min(...a.under.map(d => d.dd))) : ''} />
+          <StippleLines series={[{ name: 'Drawdown', data: a.under.map(d => d.dd), main: true }]} labels={a.under.map(d => '#' + d.i)} height={240} /></div>
+        <div className="card vcard"><VHead title="R distribution" info="How many trades ended at each R. Below the line: losing buckets." />
+          <StippleBars data={(() => { const h = a.hist, f = h.findIndex(x => x.n), l = h.length - 1 - [...h].reverse().findIndex(x => x.n); return f < 0 ? [] : h.slice(f, l + 1) })().map(h => ({ name: h.name, pnl: h.neg ? -h.n : h.n, n: h.n }))} height={240} fmt={v => Math.abs(v) + ' trades'} /></div>
       </div>
       {ex.length > 2 && <div className="grid g2 mt">
         <Scat data={ex} xKey="mae" title="MAE vs P&L" hint="If winners barely go against you while losers go deep, your stop can likely be tighter." />
@@ -72,10 +67,7 @@ export default function Analytics({ trades, accounts = [], settings }) {
           {tags.length ? <div style={{ overflowX: 'auto' }}><table><thead><tr><th>Argument</th><th>Trades</th><th>Win rate</th><th>PF</th><th>Avg R</th><th>Expect.</th><th>P&L</th></tr></thead><tbody>
             {tags.map(g => <tr key={g.name} style={{ cursor: 'default' }}><td><span className="tag">{g.name}</span></td><td>{g.n}</td><td>{g.winrate.toFixed(0)}%</td><td>{isFinite(g.pf) ? g.pf.toFixed(2) : '∞'}</td><td className={tone(g.avgR)}>{g.avgR.toFixed(2)}</td><td className={tone(g.exp)}>{money(g.exp)}</td><td className={tone(g.pnl)}><b>{money(g.pnl)}</b></td></tr>)}</tbody></table></div>
             : <div className="empty">Tag your trades with arguments — per-argument stats will appear here</div>}</motion.div>
-        <motion.div className="card"><h3>P&L by hour (New York time)</h3>
-          <ResponsiveContainer width="100%" height={Math.max(220, hours.length * 34)}><BarChart data={hours} layout="vertical"><XAxis type="number" {...axis} tickFormatter={v => plain(v)} /><YAxis type="category" dataKey="name" {...axis} width={46} />
-            <Tooltip content={<Tip />} cursor={{ fill: 'rgba(255,255,255,.04)' }} /><ReferenceLine x={0} stroke="#444" />
-            <Bar dataKey="pnl" radius={[99, 99, 99, 99]} maxBarSize={22} isAnimationActive={false}>{hours.map((h, i) => <Cell key={i} fill={h.pnl >= 0 ? C.win : C.loss} />)}</Bar></BarChart></ResponsiveContainer></motion.div>
+        <div className="card vcard"><VHead title="P&L by hour · New York time" /><StippleBars data={hours} height={260} /></div>
       </div>
     </div>)
 }

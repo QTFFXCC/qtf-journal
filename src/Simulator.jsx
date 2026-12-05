@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Bar, BarChart, CartesianGrid, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { StippleBars, StippleLines } from './Viz'
 import Alpha from './Alpha'
 import { C } from './theme'
 import { NumInput, Tile, fadeUp } from './ui'
@@ -215,14 +215,10 @@ export default function Simulator({ trades, settings, setSettings }) {
             {alpha ? <Alpha a={alpha} c={rc} apply={apply} /> : <div className="card mt empty" style={{ padding: 24 }}>Searching for better sizing…</div>}
             <div className="grid g21 mt">
               <motion.div className="card"><h3>40 challenge paths · avg {r.avgDays.toFixed(1)} days to pass</h3>
-                <ResponsiveContainer width="100%" height={240}><LineChart data={chart}><CartesianGrid stroke={C.grid} vertical={false} />
-                  <XAxis dataKey="d" stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} /><YAxis stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} width={50} tickFormatter={v => plain(v)} />
-                  <ReferenceLine y={rc.target} stroke={C.win} strokeDasharray="5 4" /><ReferenceLine y={-rc.maxDD} stroke={C.loss} strokeDasharray="5 4" />
-                  {r.paths.map((x, j) => <Line key={j} type="linear" dataKey={'p' + j} dot={false} strokeWidth={1.2} isAnimationActive={false} stroke={x.res === 'pass' ? C.win : x.res === 'blow' ? C.loss : C.mut} strokeOpacity={.55} />)}
-                </LineChart></ResponsiveContainer></motion.div>
+                <StippleLines height={260} labels={chart.map(c => 'day ' + c.d)} fmt={v => plain(v)} refs={[{ y: rc.target, label: 'target' }, { y: -rc.maxDD, label: 'max DD' }]}
+                  series={r.paths.map((x, j) => ({ name: j < 3 ? x.res : '', data: chart.map(c => c['p' + j] ?? null), alpha: x.res === 'pass' ? .55 : x.res === 'blow' ? .2 : .32, dashed: x.res === 'blow' }))} /></motion.div>
               <motion.div className="card"><h3>Days to pass</h3>
-                <ResponsiveContainer width="100%" height={240}><BarChart data={dh}><XAxis dataKey="name" stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} /><YAxis stroke={C.axis} fontSize={10} tickLine={false} axisLine={false} width={30} />
-                  <Tooltip {...tip} /><Bar dataKey="n" fill={C.win} radius={[5, 5, 0, 0]} isAnimationActive={false} /></BarChart></ResponsiveContainer></motion.div>
+                <StippleBars data={dh.map(d => ({ name: d.name, pnl: d.n, n: d.n }))} height={260} fmt={v => v + ' runs'} /></motion.div>
             </div>
           </>}
         </div>

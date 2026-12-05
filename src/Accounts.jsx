@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { StippleLines } from './Viz'
 import { FIRMS } from './config'
 import { C } from './theme'
 import { NumInput } from './ui'
@@ -107,14 +107,7 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
 
       {(flow.length > 1 || byFirm.length > 0) && <div className="grid g2" style={{ marginTop: 14 }}>
         <div className="card"><h3>Cash flow</h3>
-          {flow.length > 1 ? <ResponsiveContainer width="100%" height={220}><LineChart data={flow} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-            <CartesianGrid stroke={C.grid} vertical={false} /><XAxis dataKey="date" stroke={C.axis} fontSize={11} tickLine={false} minTickGap={40} />
-            <YAxis stroke={C.axis} fontSize={11} tickLine={false} width={56} tickFormatter={v => '$' + (Math.abs(v) >= 1000 ? (v / 1000).toFixed(1) + 'k' : v)} />
-            <Tooltip {...tip} formatter={v => money(v)} />
-            <Line dataKey="Payouts" stroke={C.win} dot={false} strokeWidth={1.6} isAnimationActive={false} />
-            <Line dataKey="Spent" stroke={C.loss} dot={false} strokeWidth={1.6} isAnimationActive={false} />
-            <Line dataKey="Net" stroke="#fff" dot={false} strokeWidth={2.2} isAnimationActive={false} />
-          </LineChart></ResponsiveContainer> : <div className="note">Log purchase costs and payouts with dates to see the curve.</div>}
+          {flow.length > 1 ? <StippleLines labels={flow.map(f => f.date)} series={[{ name: 'Net', data: flow.map(f => f.Net), main: true }, { name: 'Payouts', data: flow.map(f => f.Payouts), alpha: .7 }, { name: 'Spent', data: flow.map(f => f.Spent), dashed: true, alpha: .5 }]} height={230} /> : <div className="note">Log purchase costs and payouts with dates to see the curve.</div>}
         </div>
         <div className="card"><h3>By firm</h3>
           <div style={{ overflowX: 'auto' }}><table><thead><tr><th>Firm</th><th>Accts</th><th>Pass</th><th>Spent</th><th>Paid</th><th>Net</th><th>ROI</th></tr></thead>

@@ -227,3 +227,68 @@ export function ResultScatter({ points, xLabel, xFmt, height = 300 }) {
     {zone && <div className="zone-note">{`${zone.after ? 'Past' : 'Before'} ${xFmt(zone.x)} · won ${zone.w}, lost ${zone.l}`}</div>}
   </div>
 }
+
+// ——— stippled lines: any number of series, the main one gets a dot fill that gathers from dust ———
+// series: [{ name, data: (number|null)[], main?, dashed?, alpha? }]; labels: x labels (same length)
+export function StippleLines({ series, labels = [], height = 220, fmt = money, refs = [] }) {
+  const ref = useRef(), st = useRef({ hov: -1, prog: 1 })
+  const key = series.map(s => s.name + s.data.length + Math.round(s.data.reduce((a, v) => a + (v || 0), 0))).join('|') + height
+  useEffect(() => {
+    const cv = ref.current; if (!cv) return
+    const ctx = cv.getContext('2d'); let alive = true, w = 0, geo = null
+    const N = Math.max(...series.map(s => s.data.length)), vals = series.flatMap(s => s.data.filter(v => v != null)).concat(refs.map(r => r.y), [0])
+    const mn = Math.min(...vals), mx = Math.max(...vals), L = 52, T = 14, B = 22
+    const layout = () => {
+      const b = cv.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1); w = b.width; cv.width = w * d; cv.height = height * d; ctx.setTransform(d, 0, 0, d, 0, 0)
+      const X = i => L + (N <= 1 ? 0 : i / (N - 1)) * (w - L - 8), Y = v => T + (1 - (v - mn) / ((mx - mn) || 1)) * (height - T - B)
+      const r = rng(9), dots = []
+      series.filter(s => s.main).forEach(s => {
+        const n = Math.min(5000, Math.round(w * 6))
+        for (let k = 0; k < n; k++) {
+          const t = r() * (N - 1), i = Math.floor(t), f = t - i, a = s.data[i], c = s.data[i + 1] ?? a; if (a == null || c == null) continue
+          const v = a + (c - a) * f, y0 = Y(v), z = Y(0), y = y0 + (z - y0) * Math.pow(r(), 1.8)
+          dots.push({ x: X(t), y, a: .2 + .55 * (1 - Math.abs(y - y0) / (Math.abs(z - y0) || 1)), sx: r() * w, sy: r() * height, del: r() * .35 })
+        }
+      })
+      geo = { X, Y, dots }
+    }
+    const draw = () => {
+      const { X, Y, dots } = geo, { hov, prog } = st.current
+      ctx.clearRect(0, 0, w, height)
+      ctx.font = '10px "Geist Mono Variable",monospace'; ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.textAlign = 'right'
+      ;[mx, (mx + mn) / 2, mn].forEach(v => { ctx.fillText(fmtK(v), L - 8, Y(v) + 3); ctx.fillStyle = 'rgba(255,255,255,.05)'; ctx.fillRect(L, Y(v), w - L, 1); ctx.fillStyle = 'rgba(255,255,255,.35)' })
+      if (mn < 0 && mx > 0) { ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(L, Y(0), w - L, 1) }
+      refs.forEach(r => { ctx.setLineDash([4, 4]); ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.beginPath(); ctx.moveTo(L, Y(r.y)); ctx.lineTo(w, Y(r.y)); ctx.stroke(); ctx.setLineDash([]); ctx.textAlign = 'left'; ctx.fillStyle = 'rgba(255,255,255,.6)'; ctx.fillText(r.label, L + 4, Y(r.y) - 4) })
+      for (const d of dots) { const k = prog >= 1 ? 1 : Math.max(0, Math.min(1, (prog - d.del) / .55)), e = 1 - Math.pow(1 - k, 3); ctx.fillStyle = `rgba(255,255,255,${d.a * (.3 + .7 * e)})`; ctx.fillRect(d.sx + (d.x - d.sx) * e, d.sy + (d.y - d.sy) * e, 1.15, 1.15) }
+      const lk = Math.max(0, (prog - .45) / .55)
+      series.forEach(s => {
+        ctx.beginPath(); let on = false
+        s.data.forEach((v, i) => { if (v == null || i > (N - 1) * lk) return; const x = X(i), y = Y(v); on ? ctx.lineTo(x, y) : ctx.moveTo(x, y); on = true })
+        ctx.setLineDash(s.dashed ? [4, 4] : []); ctx.strokeStyle = `rgba(255,255,255,${s.alpha ?? (s.main ? 1 : .55)})`; ctx.lineWidth = s.main ? 1.8 : 1.2; ctx.stroke(); ctx.setLineDash([])
+      })
+      ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.35)'
+      const every = Math.max(1, Math.ceil(labels.length / Math.max(2, Math.floor((w - L) / 70))))
+      labels.forEach((l, i) => { if (i % every === 0) ctx.fillText(l, X(i), height - 6) })
+      if (hov >= 0 && prog >= 1) {
+        ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(X(hov), T, 1, height - T - B)
+        const rows = series.filter(s => s.name && s.data[hov] != null).slice(0, 4).map(s => `${s.name} ${fmt(s.data[hov])}`)
+        if (labels[hov] != null) rows.unshift(String(labels[hov]))
+        ctx.font = '12px "Geist Variable",sans-serif'; const tw = Math.max(...rows.map(t => ctx.measureText(t).width)) + 16, th = rows.length * 16 + 8
+        let bx = X(hov) + 10; if (bx + tw > w) bx = X(hov) - tw - 10
+        ctx.fillStyle = 'rgba(14,14,15,.94)'; ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.beginPath(); ctx.roundRect(bx, T, tw, th, 6); ctx.fill(); ctx.stroke()
+        ctx.textAlign = 'left'; rows.forEach((t, i) => { ctx.fillStyle = i === 0 && labels[hov] != null ? 'rgba(255,255,255,.5)' : '#f5f5f7'; ctx.fillText(t, bx + 8, T + 18 + i * 16) })
+      }
+    }
+    const loop = () => { draw(); if (alive && st.current.prog < 1) requestAnimationFrame(loop) }
+    const ro = new ResizeObserver(() => { layout(); draw() }); ro.observe(cv); layout()
+    const move = e => { const x = e.clientX - cv.getBoundingClientRect().left; let i = Math.round((x - 52) / ((w - 60) || 1) * (N - 1)); i = Math.max(0, Math.min(N - 1, i)); if (i !== st.current.hov) { st.current.hov = i; draw() } }
+    const leave = () => { st.current.hov = -1; draw() }
+    cv.addEventListener('pointermove', move); cv.addEventListener('pointerleave', leave)
+    if (!played.has('lines:' + key) && !reduce()) { played.add('lines:' + key); const t0 = performance.now(); st.current.prog = 0
+      const step = now => { st.current.prog = Math.min(1, (now - t0) / 1000); if (alive && st.current.prog < 1) requestAnimationFrame(step) }; requestAnimationFrame(step); requestAnimationFrame(loop) }
+    else { st.current.prog = 1; draw() }
+    return () => { alive = false; ro.disconnect(); cv.removeEventListener('pointermove', move); cv.removeEventListener('pointerleave', leave) }
+  }, [key])
+  if (!series.length || !series[0].data.length) return <div className="note">No data yet.</div>
+  return <canvas ref={ref} className="slines" style={{ height, width: '100%', display: 'block' }} />
+}

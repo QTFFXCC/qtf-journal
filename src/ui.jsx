@@ -7,9 +7,11 @@ export function CountUp({ value, fmt = v => v.toFixed(0) }) { return <>{fmt(valu
 // Card entrances removed: tabs are switched many times a day, a stagger there reads as delay.
 export const fadeUp = () => ({})
 
+const condensed = new Set()
 export function Tile({ label, value, fmt, color, sub, i = 0 }) {
+  const [first] = useState(() => { const f = !condensed.has(label); condensed.add(label); return f })
   return (
-    <motion.div className="card tile hover">
+    <motion.div className={'card tile hover' + (first ? ' condense' : '')} style={first ? { '--d': (i % 8) * 50 + 'ms' } : undefined}>
       <small>{label}</small>
       <b className={color}>{typeof value === 'number' ? <CountUp value={value} fmt={fmt} /> : value}</b>
       {sub && <div><span>{sub}</span></div>}
@@ -46,10 +48,10 @@ let logoPlayed = false
 export function Logo({ size = 30, plain = false }) {
   const [gather] = useState(() => { const g = !logoPlayed; logoPlayed = true; return g })
   const n = size <= 24 ? 12 : 20, r = size <= 24 ? 3.6 : 2.7
-  const ink = plain ? '#f5f5f7' : '#0a0a0b'
+  const ink = '#f5f5f7'
   return <svg className={'logo' + (gather ? ' gather' : '')} width={size} height={size} viewBox="0 0 64 64" aria-hidden="true">
-    {!plain && <><defs><linearGradient id="lg-silver" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fafafa" /><stop offset="1" stopColor="#d1d1d6" /></linearGradient></defs>
-      <rect x="0" y="0" width="64" height="64" rx="18" fill="url(#lg-silver)" /></>}
+    {!plain && <><defs><linearGradient id="lg-ink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#2a2a2d" /><stop offset="1" stopColor="#0b0b0c" /></linearGradient></defs>
+      <rect x=".5" y=".5" width="63" height="63" rx="16" fill="url(#lg-ink)" stroke="rgba(255,255,255,.18)" /></>}
     <g transform="translate(-1.5 -1.5) scale(1.05)">
       {ringDots(n).map(([x, y], i) => <circle key={i} cx={x} cy={y} r={r} fill={ink} style={{ '--i': i, '--dx': (Math.cos(i * 2.4) * 22).toFixed(1) + 'px', '--dy': (Math.sin(i * 3.7) * 22).toFixed(1) + 'px' }} />)}
       <circle className="logo-tail" cx="49" cy="49" r="6" fill={ink} />

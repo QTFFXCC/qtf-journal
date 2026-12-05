@@ -664,3 +664,5 @@ body[data-read=low] .card{text-shadow:0 1px 3px rgba(0,0,0,.85)}
 .dc.now small{color:#fff;font-weight:600}.dc.now{outline:1px solid rgba(255,255,255,.55);outline-offset:-1px}
 .dc.wk{background:rgba(255,255,255,.035)}
 @media(max-width:620px){.dc{min-height:46px;padding:4px}.dc span{display:none}.dc b{font-size:10px}}
+.tile.condense>b{animation:condense 700ms var(--ease-out) both;animation-delay:var(--d,0ms)}
+@media (prefers-reduced-motion:reduce){.tile.condense>b{animation:none}}
