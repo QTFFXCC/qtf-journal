@@ -81,6 +81,9 @@ function setVol(v) { E.vol = v; if (E.audio) E.audio.volume = v; if (E.gain) E.g
 
 function useEngine() { const [, f] = useState(0); useEffect(() => { const h = () => f(x => x + 1); E.listeners.add(h); return () => E.listeners.delete(h) }, []); return E }
 
+// Spotify: any track / album / playlist / episode / show link; plays in full when you're signed in to Spotify in this browser
+const SPOTIFY = [['playlist/37i9dQZF1DWZeKCadgRdKQ', 'Deep Focus', 'Spotify · ambient for concentration'], ['playlist/37i9dQZF1DWWQRwui0ExPn', 'Lofi Beats', 'Spotify · chill beats'], ['playlist/37i9dQZF1DX4sWSpwq3LiO', 'Peaceful Piano', 'Spotify · calm piano']]
+const spId = u => { const m = String(u || '').match(/spotify(?:\.com\/(?:intl-\w+\/)?|:)(track|album|playlist|episode|show|artist)[/:]([A-Za-z0-9]{22})/); return m ? m[1] + '/' + m[2] : null }
 const ytId = u => (String(u || '').match(/(?:youtu\.be\/|v=|\/embed\/|\/live\/|\/shorts\/)([\w-]{11})/) || [])[1]
 const ytList = u => (String(u || '').match(/[?&]list=([\w-]+)/) || [])[1]
 
@@ -91,11 +94,12 @@ export default function Music({ settings, setSettings }) {
   useEffect(() => { if (!open) return; const h = ev => { if (box.current && !box.current.contains(ev.target)) setOpen(false) }; const k = ev => ev.key === 'Escape' && setOpen(false)
     addEventListener('pointerdown', h); addEventListener('keydown', k); return () => { removeEventListener('pointerdown', h); removeEventListener('keydown', k) } }, [open])
   const save = patch => setSettings(s => ({ ...s, music: { ...(s.music || {}), ...patch } }))
-  const pick = src => { setYt(false); if (e.src === src) return stop(); play(src); save({ last: src }) }
-  const playing = !!e.src || yt
+  const pick = src => { setYt(false); setSp(null); if (e.src === src) return stop(); play(src); save({ last: src }) }
+  const playing = !!e.src || yt || !!sp
+  const playSp = id => { stop(); setYt(false); setSp(id); save({ last: 'sp:' + id }) }
   const id = ytId(M.yt), list = ytList(M.yt)
-  const toggleMain = () => { if (playing) { stop(); setYt(false) } else if (M.last === 'yt' && id) { stop(); setYt(true) } else play(M.last || 'radio:groovesalad') }
-  const nowName = yt ? 'YouTube' : e.src?.startsWith('radio:') ? RADIO.find(r => 'radio:' + r[0] === e.src)?.[1] : NOISE.find(n => 'noise:' + n[0] === e.src)?.[1]
+  const toggleMain = () => { if (playing) { stop(); setYt(false); setSp(null) } else if (M.last === 'yt' && id) { stop(); setYt(true) } else if (M.last?.startsWith('sp:')) setSp(M.last.slice(3)); else play(M.last || 'radio:groovesalad') }
+  const nowName = sp ? 'Spotify' : yt ? 'YouTube' : e.src?.startsWith('radio:') ? RADIO.find(r => 'radio:' + r[0] === e.src)?.[1] : NOISE.find(n => 'noise:' + n[0] === e.src)?.[1]
 
   return <div className={'mus' + (open ? ' open' : '') + (playing ? ' on' : '')} ref={box}>
     {open && <div className="mus-panel" role="dialog" aria-label="Focus music">
@@ -104,19 +108,29 @@ export default function Music({ settings, setSettings }) {
       {RADIO.map(([k, l, d]) => <button key={k} className={'mus-row' + (e.src === 'radio:' + k ? ' on' : '')} onClick={() => pick('radio:' + k)}><i className="mus-eq" /><span><b>{l}</b><small>{d}</small></span></button>)}
       <div className="mus-lab">Sounds · work offline</div>
       {NOISE.map(([k, l, d]) => <button key={k} className={'mus-row' + (e.src === 'noise:' + k ? ' on' : '')} onClick={() => pick('noise:' + k)}><i className="mus-eq" /><span><b>{l}</b><small>{d}</small></span></button>)}
+      <div className="mus-lab">Spotify</div>
+      {SPOTIFY.map(([k, l, d]) => <button key={k} className={'mus-row' + (sp === k ? ' on' : '')} onClick={() => sp === k ? setSp(null) : playSp(k)}><i className="mus-eq" /><span><b>{l}</b><small>{d}</small></span></button>)}
+      <form className="mus-yt" onSubmit={ev => { ev.preventDefault(); const k = spId(spLink); if (!k) return; save({ sp: spLink }); playSp(k) }}>
+        <input className="inp" placeholder="Paste a Spotify link" value={spLink} onChange={ev => setSpLink(ev.target.value)} aria-label="Spotify link" />
+        <button className="btn sm">Play</button>
+      </form>
+      {spLink && !spId(spLink) && <div className="note neg">That doesn’t look like a Spotify link.</div>}
+      <div className="note">Full tracks play if you’re signed in to Spotify in this browser, otherwise 30-second previews.</div>
       <div className="mus-lab">Your YouTube</div>
-      <form className="mus-yt" onSubmit={ev => { ev.preventDefault(); if (!ytId(link)) return; save({ yt: link, last: 'yt' }); stop(); setYt(true) }}>
+      <form className="mus-yt" onSubmit={ev => { ev.preventDefault(); if (!ytId(link)) return; save({ yt: link, last: 'yt' }); stop(); setSp(null); setYt(true) }}>
         <input className="inp" placeholder="Paste a YouTube link" value={link} onChange={ev => setLink(ev.target.value)} aria-label="YouTube link" />
         <button className="btn sm">Play</button>
       </form>
       {link && !ytId(link) && <div className="note neg">That doesn’t look like a YouTube video link.</div>}
-      {!yt && <div className="mus-vol"><span>Volume</span><input type="range" min="0" max="100" value={Math.round(e.vol * 100)} onChange={ev => { setVol(+ev.target.value / 100); save({ vol: +ev.target.value / 100 }) }} aria-label="Volume" /></div>}
+      {!yt && !sp && <div className="mus-vol"><span>Volume</span><input type="range" min="0" max="100" value={Math.round(e.vol * 100)} onChange={ev => { setVol(+ev.target.value / 100); save({ vol: +ev.target.value / 100 }) }} aria-label="Volume" /></div>}
       {e.err && <div className="note neg">{e.err}</div>}
       {e.src?.startsWith('radio:') && e.note && <div className="note">Connection is slow — switched to a lighter stream.</div>}
       <div className="note">Radio by SomaFM — free and listener-supported.</div>
     </div>}
     {yt && id && <div className="mus-video"><iframe title="YouTube player" src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&loop=1${list ? '&list=' + list : '&playlist=' + id}`} allow="autoplay; encrypted-media" />
       <button className="mus-x" aria-label="Stop YouTube" onClick={() => setYt(false)}>×</button></div>}
+    {sp && <div className="mus-video mus-sp"><iframe title="Spotify player" src={`https://open.spotify.com/embed/${sp}?utm_source=generator&theme=0`} allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />
+      <button className="mus-x" aria-label="Close Spotify" onClick={() => setSp(null)}>×</button></div>}
     <div className="mus-bar">
       <button className="mus-play" onClick={toggleMain} aria-label={playing ? 'Stop music' : 'Play focus music'}>{playing ? <span className="mus-bars"><i /><i /><i /></span> : <svg viewBox="0 0 24 24" width="16" height="16"><path d="M9 18V6l10-2v12M9 18a3 3 0 1 1-3-3 3 3 0 0 1 3 3Zm10-2a3 3 0 1 1-3-3 3 3 0 0 1 3 3Z" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>}</button>
       {playing && <span className="mus-now">{nowName}</span>}
