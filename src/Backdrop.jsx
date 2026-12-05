@@ -220,6 +220,11 @@ function grainTexture() {
 export default function Backdrop({ settings }) {
   useEffect(() => { document.documentElement.style.setProperty('--grain-img', `url(${grainTexture()})`) }, [])
   useEffect(() => { document.documentElement.style.setProperty('--grain-o', String((settings.grain ?? 55) / 100)) }, [settings.grain])
+  useEffect(() => {                                       // readability: one knob for how see-through every card is
+    const v = settings.readability, b = document.body
+    if (v == null) { delete b.dataset.read; return }
+    b.dataset.read = v < 35 ? 'low' : 'on'; b.style.setProperty('--ca', String(v / 100))
+  }, [settings.readability])
   const bg = bgOf(settings), dim = settings.bgDim ?? defaultDim(bg)
   const pic = bg.startsWith('pic:') ? bg.slice(4) : null, url = usePicUrl(pic)
   const wrap = useRef()
@@ -307,6 +312,11 @@ export function Look({ settings, setSettings, uid }) {
 
     <div className="lk-lab">Grain · {settings.grain ?? 55}%</div>
     <input className="lk-range" type="range" min="0" max="100" value={settings.grain ?? 55} onChange={e => S('grain', +e.target.value)} />
+
+    <div className="lk-lab">Readability · {settings.readability == null ? 'auto' : settings.readability + '%'}
+      {settings.readability != null && <button className="lk-reset" onClick={() => S('readability', undefined)}>reset</button>}</div>
+    <input className="lk-range" type="range" min="0" max="100" value={settings.readability ?? 50} onChange={e => S('readability', +e.target.value)} />
+    <div className="note">How see-through the cards are: left shows more background, right makes cards solid and text easiest to read.</div>
 
     <div className="lk-lab">Cards</div>
     <div className="lk-grid">{CARD_STYLES.map(([v, l]) => <button key={v} className={'lk-t' + ((settings.cards || 'clear') === v ? ' on' : '')} onClick={() => S('cards', v)}>
