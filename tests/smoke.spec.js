@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 
-const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings' }
+const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Share: 'Share', Guide: 'Guide' }
 // desktop shows full labels, the phone's bottom bar short ones
 const nav = async (page, label) => {
   const full = page.locator('aside button', { has: page.locator('em.full', { hasText: new RegExp(`^${label.replace(/[&]/g, '\\$&')}$`) }) })
@@ -380,4 +380,26 @@ test('quick trade form: lite by default, details on demand and remembered', asyn
   await d.getByRole('button', { name: 'Cancel' }).click()
   await page.getByRole('button', { name: '+ Trade' }).click()                     // remembered
   await expect(d.locator('label:text-is("MFE $ (max favorable)")')).toHaveCount(1)
+})
+
+for (const missing of [false, true]) test(`money & habits are saved and come back${missing ? ' (tables not created yet → stored with settings)' : ''}`, async ({ page }, info) => {
+  if (missing) { info.db.missing = ['expenses', 'habits']; await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click(); await signIn(page) }
+  await nav(page, 'Money')
+  await page.locator('.qamt').fill('42.5'); await page.locator('.qcats button', { hasText: 'Transport' }).click(); await page.locator('.qamt').press('Enter')
+  await expect(page.locator('.erow')).toHaveCount(1)
+  await nav(page, 'Habits'); await page.locator('.hsug button', { hasText: 'Workout' }).click()
+  await page.locator('.hdot').last().click(); await expect(page.locator('.hdot.on')).toHaveCount(1)
+  await page.waitForTimeout(1500)
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click(); await signIn(page)
+  await nav(page, 'Money'); await expect(page.locator('.erow')).toHaveCount(1); await expect(page.locator('.erow')).toContainText('Transport')
+  await nav(page, 'Habits'); await expect(page.locator('.hname')).toHaveText(['Workout']); await expect(page.locator('.hdot.on')).toHaveCount(1)
+  if (missing) { expect(JSON.stringify(info.db.tables.settings)).toContain('"life"'); info.errors = info.errors.filter(e => !/404|Failed to load resource/.test(e)) }
+})
+
+test('share card renders and info hints open', async ({ page }) => {
+  await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Load demo' }).click()
+  await nav(page, 'Share'); await expect(page.locator('.share-prev canvas')).toBeVisible()
+  const blank = await page.locator('.share-prev canvas').evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < d.length; i += 400) if (d[i] > 200) lit++; return lit })
+  expect(blank).toBeGreaterThan(50)
+  await nav(page, 'Analytics'); await page.locator('button.vi').first().click(); await expect(page.locator('.tip')).toBeVisible()
 })

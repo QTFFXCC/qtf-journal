@@ -19,9 +19,17 @@ const Data = lazy(() => import('./Data'))
 const Achievements = lazy(() => import('./Achievements'))
 const Journal = lazy(() => import('./Journal'))
 const Mentor = lazy(() => import('./Mentor'))
+const Share = lazy(() => import('./Share'))
+const Money = lazy(() => import('./Money'))
+const Habits = lazy(() => import('./Habits'))
+const Guide = lazy(() => import('./Guide'))
 const StudentLearn = lazy(() => import('./Learn').then(m => ({ default: m.StudentLearn })))
 
 const I = {
+  share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13',
+  money: 'M3 7h18v12H3zM3 11h18M7 15h3',
+  habits: 'M4 12l5 5L20 6M4 5h6',
+  guide: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7M12 17h.01',
   dash: 'M3 13h8V3H3v10zm0 8h8v-6H3v6zm10 0h8V11h-8v10zm0-18v6h8V3h-8z',
   trades: 'M4 6h16M4 12h16M4 18h10',
   journal: 'M6 3h11a2 2 0 0 1 2 2v16l-4-3-4 3-4-3V5a2 2 0 0 1 2-2zM9 8h6M9 12h4',
@@ -35,8 +43,8 @@ const I = {
   data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
 }
 const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['trades', 'Trades', 'Log, review and browse every trade', true], ['journal', 'Journal', 'Daily plan, rules checklist and review', true], ['setups', 'Setups', 'Which combinations of theory, model, tools, target, RR and time work best', true], ['an', 'Analytics', 'Risk-adjusted metrics, MAE/MFE and arguments', true],
-  ['sim', 'Simulator', 'Monte Carlo for prop challenges and budget', true], ['acc', 'Accounts', 'Prop accounts, purchases, payouts, passed and blown history', false], ['ach', 'Achievements', 'All-time payouts and certificate gallery', false], ['fb', 'Mentoring', 'Homework, lessons and chat with your mentor', false], ['mentor', 'Mentor', 'Your students — journals, stats and feedback', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false]]
-const SHORT = { dash: 'Home', trades: 'Trades', journal: 'Journal', setups: 'Setups', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', fb: 'Learn', mentor: 'Mentor', data: 'Settings' }
+  ['sim', 'Simulator', 'Monte Carlo for prop challenges and budget', true], ['acc', 'Accounts', 'Prop accounts, purchases, payouts, passed and blown history', false], ['ach', 'Achievements', 'All-time payouts and certificate gallery', false], ['share', 'Share', 'P&L, stats and payout cards for your socials', false], ['fb', 'Mentoring', 'Homework, lessons and chat with your mentor', false], ['mentor', 'Mentor', 'Your students — journals, stats and feedback', false], ['money', 'Money', 'Income, spending, budgets and bills — private to you', false], ['habits', 'Habits', 'Daily habits, streaks and how they line up with your trading', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false], ['guide', 'Guide', 'How everything works, step by step', false]]
+const SHORT = { dash: 'Home', trades: 'Trades', journal: 'Journal', setups: 'Setups', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', share: 'Share', fb: 'Learn', mentor: 'Mentor', money: 'Money', habits: 'Habits', data: 'Settings', guide: 'Guide' }
 const RANGES = [['all', 'All time'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['ytd', 'Year to date'], ['custom', 'Custom…']]
 
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -104,9 +112,9 @@ function Workspace({ j }) {
       <Backdrop settings={settings} /><div className="grain" />
       <aside className="side">
         <div className="brand"><Logo /><span className="wordmark">QTF<em>Journal</em></span></div>
-        {tabs.map(([k, l]) => <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
+        {tabs.map(([k, l]) => [k === 'money' && <div key="life" className="navsec">Life</div>, <button key={k} className={'nav' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
           {tab === k && <div className="pill" />}
-          <span><Icon d={I[k]} /><em className="full">{l}</em><em className="short">{SHORT[k]}</em>{k === 'fb' && comments.unread + hwOpen > 0 && <i className="navbadge">{comments.unread + hwOpen}</i>}{k === 'mentor' && toCheck > 0 && <i className="navbadge">{toCheck}</i>}</span></button>)}
+          <span><Icon d={I[k]} /><em className="full">{l}</em><em className="short">{SHORT[k]}</em>{k === 'fb' && comments.unread + hwOpen > 0 && <i className="navbadge">{comments.unread + hwOpen}</i>}{k === 'mentor' && toCheck > 0 && <i className="navbadge">{toCheck}</i>}</span></button>])}
         <button className="nav syncbtn" style={{ marginTop: 'auto', fontSize: 12 }} onClick={() => setTab('data')} title={cloud.status.msg || ''}>
           <span><i style={{ width: 8, height: 8, borderRadius: 9, flex: 'none', background: { synced: '#4ade80', saving: '#a1a1aa', error: '#f87171', offline: '#a1a1aa' }[cloud.status.state] || '#52525b' }} />
             <span className="syncmail"><b>{({ synced: 'Saved', saving: 'Saving…', error: 'Not saved — retrying', offline: 'Offline — not saved' })[cloud.status.state] || 'Cloud'}</b><small>{cloud.user.email}</small></span></span></button>
@@ -132,6 +140,10 @@ function Workspace({ j }) {
               {tab === 'ach' && <Achievements certs={certs} setCerts={setCerts} />}
               {tab === 'fb' && <StudentLearn L={L} me={j.user.id} comments={comments} trades={trades} />}
               {tab === 'mentor' && <Mentor me={j.user.id} profile={j.profile} />}
+              {tab === 'share' && <Share trades={trades} accounts={accounts} certs={certs} settings={settings} setSettings={setSettings} />}
+              {tab === 'money' && <Money expenses={j.expenses} setExpenses={j.setExpenses} settings={settings} setSettings={setSettings} />}
+              {tab === 'habits' && <Habits habits={j.habits} setHabits={j.setHabits} trades={trades} />}
+              {tab === 'guide' && <Guide trades={trades} accounts={accounts} days={days} settings={settings} expenses={j.expenses} habits={j.habits} go={setTab} />}
               {tab === 'data' && <Data {...props} trades={trades} certs={certs} setCerts={setCerts} />}
             </Suspense></div>
           </div>}

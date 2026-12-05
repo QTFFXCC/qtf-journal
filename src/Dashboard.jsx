@@ -2,7 +2,8 @@ import { motion } from 'framer-motion'
 import { C } from './theme'
 import { useMemo, useState } from 'react'
 import { accOf, currentState, dow, groupSum, money, plain, stats, todayStr, WD } from './utils'
-import { Equity3D, ResultScatter, StippleBars, VHead, replay } from './Viz'
+import { Equity3D, Info, ResultScatter, StippleBars, VHead, replay } from './Viz'
+import { tipFor } from './help'
 import { dayStatus } from './risk'
 import { setupCode } from './setup'
 import { Board, DashCalendar } from './Board'
@@ -18,7 +19,7 @@ function Edge({ trades, s }) {
   const need = mean > 0 && sd ? Math.ceil((2 * sd / mean) ** 2) : null
   const verdict = n < 20 ? ['Too few trades to judge', C.mut] : t >= 2 ? ['Edge is statistically solid', C.win] : t >= 1 ? ['Promising — not proven yet', '#e4e4e7'] : mean > 0 ? ['Positive but could be luck', '#e4e4e7'] : ['No edge in this sample', C.loss]
   return <motion.div className="card">
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}><h3 style={{ margin: 0 }}>Your edge vs break-even</h3><b style={{ color: verdict[1], fontSize: 14, fontWeight: 600 }}>{verdict[0]}</b></div>
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}><h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>Your edge vs break-even<Info text="Compares your win rate with the win rate you need to break even at your average win/loss. The t-stat says how unlikely your edge is to be luck." /></h3><b style={{ color: verdict[1], fontSize: 14, fontWeight: 600 }}>{verdict[0]}</b></div>
     <div className="edgegrid">
       <div>
         <div style={{ position: 'relative', height: 44, marginTop: 18 }}>
@@ -60,7 +61,7 @@ function Kpis({ s, trades, acc }) {
   if (acc && acc.odds != null) cells.push([acc.target != null ? 'Pass odds' : 'Survive odds', Math.round(acc.odds * 100) + '%', 'next 50 trades, replayed'])
   else cells.push(['Max drawdown', money(-s.maxDD), `${s.n} trades`])
   return <div className={'card kstrip' + (first ? ' first' : '')}>{cells.map(([l, v, sub, big, bar, warn]) => <div key={l} className={'kc' + (big ? ' kbig' : '')}>
-    <small>{l}</small><b className={warn ? 'danger' : ''}>{v}</b><span>{sub}</span>{bar != null && <i className="kbar"><i style={{ width: bar * 100 + '%' }} /></i>}</div>)}</div>
+    <small>{l}{tipFor(l) && <Info text={tipFor(l)} />}</small><b className={warn ? 'danger' : ''}>{v}</b><span>{sub}</span>{bar != null && <i className="kbar"><i style={{ width: bar * 100 + '%' }} /></i>}</div>)}</div>
 }
 
 function Today({ trades, accounts, settings }) {

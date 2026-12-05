@@ -17,7 +17,7 @@ const rng = seed => { let x = seed >>> 0 || 1; return () => (x = (x * 1664525 + 
 const mod = (a, n) => ((a % n) + n) % n
 
 // ——— our scenes: everything is made of dots, like the logo and the charts ———
-function drawScene(kind, ctx, w, h, t, thumb = false) {
+export function drawScene(kind, ctx, w, h, t, thumb = false) {
   const u = Math.max(.35, Math.min(w, h) / 900), A = Math.max(.02, (w * h) / (1600 * 900))
   const B = thumb ? 2.4 : 1.7, S = thumb ? 1.5 : 1
   const dot = (x, y, s, a) => { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a * B)})`; ctx.fillRect(x, y, s * S, s * S) }

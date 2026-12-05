@@ -63,6 +63,7 @@ export async function fakeSupabase(page, db = { tables: {}, profiles: {}, commen
       const row = { ...b, id: 'c' + db.comments.length, author_id: me, author_email: db.profiles[me].email, author_role: db.profiles[me].role, created_at: new Date().toISOString(), read_at: null }
       db.comments.push(row); return route.fulfill({ status: 201, json: one ? row : [row] })
     }
+    if ((db.missing || []).includes(name)) return route.fulfill({ status: 404, json: { code: 'PGRST205', message: `Could not find the table 'public.${name}' in the schema cache` } })
     const t = (db.tables[name] ||= {})
     if (req.method() === 'GET') return send(filt(Object.values(t).filter(r => can(me, r.user_id)), q))
     for (const r of [].concat(req.postDataJSON())) { const row = { user_id: me, ...r }; if (row.user_id !== me) return route.fulfill({ status: 403, json: { message: 'denied' } }); t[name === 'settings' ? me : me + ':' + r.id] = row }

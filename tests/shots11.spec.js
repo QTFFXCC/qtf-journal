@@ -1,0 +1,30 @@
+import { test, expect } from '@playwright/test'
+import { fakeSupabase, signIn } from './fake.js'
+test.skip(!process.env.SHOTS, 'screenshots only')
+test.use({ viewport: { width: 1600, height: 1000 } })
+test('life + share', async ({ page }, info) => {
+  test.setTimeout(240000); const errs = []; page.on('pageerror', e => errs.push(e.message))
+  await fakeSupabase(page); await page.goto('/'); await signIn(page)
+  const n = info.project.name
+  const go = async l => page.locator('aside button:visible', { hasText: l }).first().click()
+  await go(/Settings|Data/); await page.getByRole('button', { name: 'Load demo' }).click(); await page.waitForTimeout(300)
+  await go(/^Share|Share/); await page.waitForTimeout(1200); await page.screenshot({ path: `/tmp/l-share-${n}.png`, fullPage: true })
+  await page.getByRole('button', { name: 'Stats', exact: true }).click(); await page.getByRole('button', { name: 'Story · 9:16' }).click(); await page.waitForTimeout(800)
+  await page.locator('.share-prev canvas').screenshot({ path: `/tmp/l-share-stats-${n}.png` })
+  await page.getByRole('button', { name: 'Payouts', exact: true }).click(); await page.getByRole('button', { name: 'Square · post' }).click(); await page.waitForTimeout(800)
+  await page.locator('.share-prev canvas').screenshot({ path: `/tmp/l-share-pay-${n}.png` })
+  await go(/Money/); await page.waitForTimeout(800);  const amt = page.locator('.qamt')
+  for (const [a, c] of [['12.5', 'Food'], ['40', 'Transport'], ['120', 'Shopping']]) { await amt.fill(a); await page.locator('.qcats button', { hasText: c }).click(); await amt.press('Enter') }
+  await page.getByRole('button', { name: 'Income', exact: true }).click(); await amt.fill('3000'); await amt.press('Enter')
+  await page.getByLabel('Food budget').fill('300'); await page.getByLabel('Bill name').fill('Rent'); await page.getByLabel('Bill amount', { exact: true }).fill('600'); await page.getByLabel('Bill amount', { exact: true }).press('Enter')
+  await expect(page.locator('.erow')).toHaveCount(4)
+  await page.waitForTimeout(600); await page.screenshot({ path: `/tmp/l-money-${n}.png`, fullPage: true })
+  await go(/Habits/)
+  for (const s of ['Workout', 'Read 20 minutes', 'Journaled after the session']) await page.locator('.hsug button', { hasText: s }).click()
+  await page.locator('.hdot').first().click(); await page.locator('.hdot').nth(8).click()
+  await expect(page.locator('.hdot.on')).toHaveCount(2)
+  await page.screenshot({ path: `/tmp/l-habits-${n}.png`, fullPage: true })
+  await go(/Guide/); await page.waitForTimeout(300); await page.screenshot({ path: `/tmp/l-guide-${n}.png`, fullPage: true })
+  await go(/Analytics/); await page.locator('button.vi').first().hover(); await page.waitForTimeout(300); await page.screenshot({ path: `/tmp/l-tip-${n}.png` })
+  console.log('ERRS', JSON.stringify(errs))
+})

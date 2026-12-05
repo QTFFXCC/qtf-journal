@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { animate, motion } from 'framer-motion'
 import { money, plain, tone } from './utils'
+import { Info } from './Viz'
+import { tipFor } from './help'
 
 // Numbers are data the user reads: render the value, never count up from zero on mount.
 export function CountUp({ value, fmt = v => v.toFixed(0) }) { return <>{fmt(value)}</> }
@@ -8,11 +10,12 @@ export function CountUp({ value, fmt = v => v.toFixed(0) }) { return <>{fmt(valu
 export const fadeUp = () => ({})
 
 const condensed = new Set()
-export function Tile({ label, value, fmt, color, sub, i = 0 }) {
+export function Tile({ label, value, fmt, color, sub, i = 0, info }) {
+  const tip = info ?? tipFor(label)
   const [first] = useState(() => { const f = !condensed.has(label); condensed.add(label); return f })
   return (
     <motion.div className={'card tile hover' + (first ? ' condense' : '')} style={first ? { '--d': (i % 8) * 50 + 'ms' } : undefined}>
-      <small>{label}</small>
+      <small>{label}{tip && <Info text={tip} />}</small>
       <b className={color}>{typeof value === 'number' ? <CountUp value={value} fmt={fmt} /> : value}</b>
       {sub && <div><span>{sub}</span></div>}
     </motion.div>

@@ -3,7 +3,7 @@ import { downloadImg, loadAll, pushChanges, sb, uploadPendingImages } from './cl
 import { mergeSettings } from './settings'
 import { getProfile, touch } from './mentor'
 
-const EMPTY = { trades: [], accounts: [], days: [], certs: [] }
+const EMPTY = { trades: [], accounts: [], days: [], certs: [], expenses: [], habits: [] }
 const redirect = () => /^https?:/.test(location.href) ? location.origin + location.pathname : undefined
 
 // The journal lives only in the cloud. Data is loaded for the signed-in user,
@@ -39,7 +39,7 @@ export function useJournal() {
     loadAll(uid).then(({ data: d, snap: s }) => {
       if (!alive) return
       snap.current = s; owner.current = uid
-      setData({ trades: d.trades, accounts: d.accounts, days: d.days, certs: d.certs }); setSettingsS(mergeSettings(d.settings))
+      setData({ trades: d.trades, accounts: d.accounts, days: d.days, certs: d.certs, expenses: d.expenses || [], habits: d.habits || [] }); setSettingsS(mergeSettings(d.settings))
       setLoaded(true); setStatus({ state: 'synced', at: Date.now() })
       fetchImages(d.trades, setCol('trades')); fetchImages(d.certs, setCol('certs'))
     }).catch(e => alive && setStatus({ state: 'error', msg: e.message || String(e) }))
@@ -96,5 +96,6 @@ export function useJournal() {
     session, user: session?.user, profile, role: profile?.role || 'student', recovery, loaded, status, auth, syncNow: save,
     trades: data.trades, setTrades: setCol('trades'), accounts: data.accounts, setAccounts: setCol('accounts'),
     days: data.days, setDays: setCol('days'), certs: data.certs, setCerts: setCol('certs'), settings, setSettings,
+    expenses: data.expenses || [], setExpenses: setCol('expenses'), habits: data.habits || [], setHabits: setCol('habits'),
   }
 }

@@ -57,32 +57,42 @@ export function diffCollection(local, snap) {
   return { toPush, snap: next }
 }
 
-export const COLLECTIONS = ['trades', 'accounts', 'days', 'certs']
+export const COLLECTIONS = ['trades', 'accounts', 'days', 'certs', 'expenses', 'habits']
+// Life apps get their own private tables (no mentor access). Until those tables exist, their data rides
+// inside your settings row instead, and moves into the tables automatically once they appear.
+const LIFE = new Set(['expenses', 'habits'])
+const isMissing = e => e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(e.message || ''))
 
 // Everything for the signed-in user, straight from the cloud (RLS limits rows to this user).
 export async function loadAll(uid) {
-  const remote = await Promise.all(COLLECTIONS.map(c => pullAll(c, uid)))
+  const missing = []
+  const remote = await Promise.all(COLLECTIONS.map(c => pullAll(c, uid).catch(e => { if (LIFE.has(c) && isMissing(e)) { missing.push(c); return [] } throw e })))
   const rs = await sb.from('settings').select('data').eq('user_id', uid).maybeSingle()
   if (rs.error) throw rs.error
-  const out = {}, snap = {}
+  const stored = rs.data?.data || null, life = stored?.life || {}
+  const out = {}, snap = { missing }
   COLLECTIONS.forEach((c, i) => {
     out[c] = remote[i].filter(r => !r.deleted).map(r => ({ ...r.data, id: r.id, img: '' }))
     snap[c] = Object.fromEntries(out[c].map(x => [x.id, { h: hashOf(x) }]))
+    if (life[c]?.length) { const have = new Set(out[c].map(x => x.id)); out[c] = [...out[c], ...life[c].filter(x => !have.has(x.id))] }   // fallback copy → pushed to the table on next save
   })
-  out.settings = rs.data?.data || null
-  snap.settings = JSON.stringify(out.settings)
+  if (stored) { const { life: _l, ...rest } = stored; out.settings = rest } else out.settings = null
+  snap.settings = JSON.stringify(stored)
   return { data: out, snap }
 }
 
 // Push local edits; returns the new snapshot.
 export async function pushChanges(uid, cols, settings, snap) {
   const stamp = new Date().toISOString(), next = { ...snap }
+  const missing = new Set(snap.missing || [])
   for (const c of COLLECTIONS) {
+    if (missing.has(c)) continue
     const D = diffCollection(cols[c] || [], snap[c] || {})
     if (D.toPush.length) await upsert(c, D.toPush.map(r => ({ ...r, user_id: uid, updated_at: stamp })))
     if (c === 'trades' || c === 'certs') { const gone = D.toPush.filter(r => r.deleted).map(r => `${uid}/${r.id}.jpg`); if (gone.length) sb.storage.from(BUCKET).remove(gone).catch(() => {}) }
     next[c] = D.snap
   }
+  if (missing.size) settings = { ...settings, life: Object.fromEntries([...missing].map(c => [c, cols[c] || []])) }
   const sh = JSON.stringify(settings)
   if (sh !== snap.settings) { const { error } = await sb.from('settings').upsert({ user_id: uid, data: settings, updated_at: stamp }); if (error) throw error; next.settings = sh }
   return next

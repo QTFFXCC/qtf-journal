@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { money, plain } from './utils'
 
 // ——— shared ———
@@ -6,7 +7,15 @@ const reduce = () => typeof matchMedia !== 'undefined' && matchMedia('(prefers-r
 const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296 }
 const played = new Set()                       // entrance runs once per page load, not on every tab switch
 const fmtK = v => (v < 0 ? '−' : '') + '$' + (Math.abs(v) >= 1000 ? (Math.abs(v) / 1000).toFixed(Math.abs(v) >= 10000 ? 0 : 1) + 'k' : Math.round(Math.abs(v)))
-export const Info = ({ text }) => <span className="vi" title={text} aria-label={text}>i</span>
+// (i) hint: hover, focus or tap shows a short explanation; rendered on top of everything so cards never clip it
+export function Info({ text }) {
+  const [box, setBox] = useState(null), ref = useRef()
+  const show = () => { const r = ref.current.getBoundingClientRect(); setBox({ x: Math.min(Math.max(12, r.left + r.width / 2), innerWidth - 12), y: r.bottom + 8, up: r.bottom > innerHeight - 160, top: r.top - 8 }) }
+  useEffect(() => { if (!box) return; const off = () => setBox(null); addEventListener('scroll', off, true); return () => removeEventListener('scroll', off, true) }, [box])
+  return <><button type="button" ref={ref} className="vi" aria-label={text} onMouseEnter={show} onMouseLeave={() => setBox(null)} onFocus={show} onBlur={() => setBox(null)}
+    onClick={e => { e.stopPropagation(); show() }}>i</button>
+    {box && createPortal(<div className="tip" role="tooltip" style={{ left: box.x, top: box.up ? undefined : box.y, bottom: box.up ? innerHeight - box.top : undefined }}>{text}</div>, document.body)}</>
+}
 export function VHead({ title, info, right, children }) {
   return <div className="vh"><div className="vh-l"><b>{title}</b>{children}{info && <Info text={info} />}</div>{right && <div className="vh-r">{right}</div>}</div>
 }

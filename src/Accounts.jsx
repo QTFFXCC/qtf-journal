@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { StippleLines } from './Viz'
+import { Info, StippleLines } from './Viz'
+import { tipFor } from './help'
 import { FIRMS } from './config'
 import { C } from './theme'
 import { NumInput } from './ui'
@@ -103,7 +104,7 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
         <div className="seg">{['All', ...firms].map(f => <button key={f} className={firm === f ? 'on' : ''} onClick={() => setFirm(f)}>{f}</button>)}</div>
       </div>
 
-      <div className="grid g6 kpis">{kpis.map(([l, v, c, sub]) => <div key={l} className="card tile"><small>{l}</small><b className={c}>{v}</b><div><span>{sub}</span></div></div>)}</div>
+      <div className="grid g6 kpis">{kpis.map(([l, v, c, sub]) => <div key={l} className="card tile"><small>{l}{tipFor(l) && <Info text={tipFor(l)} />}</small><b className={c}>{v}</b><div><span>{sub}</span></div></div>)}</div>
 
       {(flow.length > 1 || byFirm.length > 0) && <div className="grid g2" style={{ marginTop: 14 }}>
         <div className="card"><h3>Cash flow</h3>
