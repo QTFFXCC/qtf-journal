@@ -4,7 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { FIRMS } from './config'
 import { C } from './theme'
 import { NumInput } from './ui'
-import { accOf, challengeOf, currentState, money, plain, stampNow, todayStr, tradePhase, uid } from './utils'
+import { accOf, currentState, fundedFrom, money, plain, stampNow, todayStr, uid } from './utils'
 
 const tip = { contentStyle: { background: 'rgba(24,24,27,.92)', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, fontSize: 12 } }
 const DD_TYPES = [['eod', 'Trailing (end of day)'], ['intraday', 'Trailing (intraday)'], ['static', 'Static']]
@@ -30,8 +30,9 @@ function life(a) {
   const blown = st === 'Blown' || E.some(e => e.type === 'blown')
   const blownEv = E.find(e => e.type === 'blown')
   const funded = st === 'Funded' || paid > 0 || E.some(e => e.type === 'funded') || blownEv?.phase === 'Funded'
-  const passed = !a.instant && (st === 'Passed' || funded || E.some(e => e.type === 'passed'))
-  const evalBlown = blown && !passed && !a.instant  // instant-funded accounts never had an evaluation
+  const notEval = a.instant || a.fromId                      // funded accounts (instant or continuing a passed challenge) had no evaluation
+  const passed = !notEval && (st === 'Passed' || funded || E.some(e => e.type === 'passed'))
+  const evalBlown = blown && !passed && !notEval  // instant-funded accounts never had an evaluation
   const payouts = E.filter(e => e.type === 'payout').length
   const closed = blownEv?.date || (st === 'Passed' ? E.find(e => e.type === 'passed')?.date : '') || ''
   return { st, paid, spent, net: paid - spent, blown, funded, passed, evalBlown, payouts, closed, active: st === 'Eval' || st === 'Funded' }
@@ -66,13 +67,16 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
   const [view, setView] = useState('active')
   useEffect(() => { const h = e => e.key === 'Escape' && setEdit(null); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [])
   const upd = a => setAccounts(cur => cur.map(x => x.id === a.id ? a : x))
-  const save = a => { setAccounts(accounts.some(x => x.id === a.id) ? accounts.map(x => x.id === a.id ? a : x) : [...accounts, a]); setEdit(null) }
+  const save = a => {
+    if (statusOf(a) === 'Passed' && (a.events || []).some(e => e.type === 'passed') && !a.instant && !a.fromId && !accounts.some(x => x.fromId === a.id)) {
+      const f = fundedFrom(a, todayStr())
+      setAccounts([...accounts.filter(x => x.id !== a.id), a, f]); setEdit(null); setView('active'); return
+    } setAccounts(accounts.some(x => x.id === a.id) ? accounts.map(x => x.id === a.id ? a : x) : [...accounts, a]); setEdit(null) }
 
   const firms = useMemo(() => [...new Set(accounts.map(a => a.firm))], [accounts])
   const list = firm === 'All' ? accounts : accounts.filter(a => a.firm === firm)
   const S = summarize(list)
   const active = list.filter(a => life(a).active), history = list.filter(a => !life(a).active)
-  const pastChallenges = list.map(a => ({ a, ch: challengeOf(a, trades.filter(t => accOf(accounts, t)?.id === a.id)) })).filter(x => x.ch).sort((x, y) => y.ch.passed.localeCompare(x.ch.passed))
   const ledger = list.flatMap(ledgerOf).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
   const flow = useMemo(() => {
     let p = 0, s = 0
@@ -120,41 +124,39 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
       </div>}
 
       <div className="seg" style={{ margin: '18px 0 12px' }}>
-        {[['active', `Active · ${active.length}`], ['history', `History · ${history.length + pastChallenges.length}`], ['ledger', `Payouts & purchases · ${ledger.length}`]].map(([k, l]) =>
+        {[['active', `Active · ${active.length}`], ['history', `History · ${history.length}`], ['ledger', `Payouts & purchases · ${ledger.length}`]].map(([k, l]) =>
           <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}
       </div>
 
       {view === 'active' && <>
         {!active.length && <div className="card empty">No active accounts. Add a prop account to track target progress and drawdown.</div>}
         <div className="grid g3">
-          {active.map(a => { const mine = trades.filter(t => accOf(accounts, t)?.id === a.id), st = currentState(a, mine), L = life(a), ch = challengeOf(a, mine)
+          {active.map(a => { const mine = trades.filter(t => accOf(accounts, t)?.id === a.id), st = currentState(a, mine), L = life(a), isF = L.st === 'Funded', from = accounts.find(x => x.id === a.fromId)
             const col = st.breached ? C.loss : st.used > .8 ? C.loss : st.used > .5 ? C.warn : C.win
             return (
               <div key={a.id} className="card hover" onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{a.name}</b>{st.breached ? <span className="badge st-blown">Breached</span> : <Badge st={L.st} />}</div>
                 <div style={{ color: C.mut, fontSize: 12 }}>{a.firm} · {plain(a.size)} · {DD_TYPES.find(x => x[0] === (a.ddType || 'eod'))[1]}</div>
                 <div style={{ display: 'flex', gap: 16, alignItems: 'center', margin: '14px 0' }}>
-                  {st.phase === 'Eval' ? <Ring pct={st.targetPct} color={C.acc} /> : <div className="phase-f"><small>Funded</small><b>{st.n}</b><span>trades</span></div>}
-                  <div><div style={{ color: C.mut, fontSize: 12 }}>{st.phase === 'Funded' ? 'Funded balance' : 'Challenge balance'}</div><b style={{ fontSize: 22 }}>{plain(st.balance)}</b>
-                    {st.phase === 'Eval' ? <div className={st.profit >= 0 ? 'pos' : 'neg'} style={{ fontSize: 13 }}>{money(st.profit)} <span style={{ color: C.mut }}>/ target {plain(a.target)}</span></div>
+                  {!isF ? <Ring pct={st.targetPct} color={C.acc} /> : <div className="phase-f"><small>Funded</small><b>{st.n}</b><span>trades</span></div>}
+                  <div><div style={{ color: C.mut, fontSize: 12 }}>{isF ? 'Funded balance' : 'Challenge balance'}</div><b style={{ fontSize: 22 }}>{plain(st.balance)}</b>
+                    {!isF ? <div className={st.profit >= 0 ? 'pos' : 'neg'} style={{ fontSize: 13 }}>{money(st.profit)} <span style={{ color: C.mut }}>/ target {plain(a.target)}</span></div>
                       : <div style={{ fontSize: 13 }}><span className={st.traded >= 0 ? 'pos' : 'neg'}>{money(st.traded)}</span> <span style={{ color: C.mut }}>traded{st.withdrawn ? ` · ${plain(st.withdrawn)} paid out` : ''}</span></div>}
-                    <div style={{ color: C.mut, fontSize: 12 }}>{st.phase === 'Eval' ? `${st.n} trades` : 'since funded'}</div></div></div>
-                {ch && <div className="chline">✓ Challenge passed {ch.passed} · <b className={ch.pnl >= 0 ? 'pos' : 'neg'}>{money(ch.pnl)}</b> · {ch.n} trades · {ch.tradingDays} trading days</div>}
+                    <div style={{ color: C.mut, fontSize: 12 }}>{!isF ? `${st.n} trades` : 'since funded'}</div></div></div>
+                {from && <div className="chline">✓ From challenge {from.name}{(e => e ? ` · passed ${e.date}` : '')((from.events || []).find(e => e.type === 'passed'))}</div>}
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.mut, marginBottom: 6 }}><span>Room to liquidation</span><span style={{ color: col }}>{plain(Math.max(0, st.buffer))} left</span></div>
                 <div className="bar"><div style={{ width: Math.min(100, st.used * 100) + '%', background: col }} /></div>
                 <div className="accmoney"><span>Spent <b className="neg">{plain(L.spent)}</b></span><span>Paid <b className="pos">{plain(L.paid)}</b></span><span>Net <b className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</b></span></div>
-                {!readOnly && <QuickActions a={a} onUpdate={upd} memory={settings?.accMemory || {}} remember={(k, v) => setSettings?.(s => ({ ...s, accMemory: { ...(s.accMemory || {}), [k]: { ...(s.accMemory?.[k] || {}), ...v } } }))} />}
+                {!readOnly && <QuickActions a={a} onUpdate={upd} onPass={(orig, f) => setAccounts(cur => [...cur.map(x => x.id === orig.id ? orig : x), f])} memory={settings?.accMemory || {}} remember={(k, v) => setSettings?.(s => ({ ...s, accMemory: { ...(s.accMemory || {}), [k]: { ...(s.accMemory?.[k] || {}), ...v } } }))} />}
               </div>) })}
         </div></>}
 
-      {view === 'history' && (history.length + pastChallenges.length ? <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table>
+      {view === 'history' && (history.length ? <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table>
         <thead><tr><th>Account</th><th>Phase</th><th>Firm</th><th>Size</th><th>Status</th><th>Bought</th><th>Closed</th><th>Trades</th><th>Trading P&L</th><th>Spent</th><th>Paid</th><th>Net</th></tr></thead>
-        <tbody>{pastChallenges.map(({ a, ch }) => <tr key={a.id + ':ch'} onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
-          <td><b>{a.name}</b></td><td><span className="badge">Challenge</span></td><td>{a.firm}</td><td>{plain(a.size)}</td><td><Badge st="Passed" /></td><td>{a.bought || '—'}</td><td>{ch.passed}</td>
-          <td>{ch.n}</td><td className={ch.pnl >= 0 ? 'pos' : 'neg'}>{money(ch.pnl)}</td><td colSpan={3} className="note">{ch.days ? `passed in ${ch.days} days · ${ch.tradingDays} trading days` : ''}{life(a).active ? ' · now funded' : ''}</td></tr>)}
+        <tbody>
           {history.map(a => { const L = life(a), mine = trades.filter(t => accOf(accounts, t)?.id === a.id)
-            const ph = a.instant || challengeOf(a, mine) ? 'Funded' : 'Eval'          // the phase this account ended in
-            const tp = mine.filter(t => tradePhase(a, t) === ph), pl = tp.reduce((s, t) => s + (+t.pnl || 0), 0)
+            const ph = a.instant || a.fromId || L.funded ? 'Funded' : 'Eval'
+            const tp = mine, pl = tp.reduce((s, t) => s + (+t.pnl || 0), 0)
             return <tr key={a.id} onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
           <td><b>{a.name}</b></td><td><span className="badge">{ph === 'Eval' ? 'Challenge' : 'Funded'}</span></td><td>{a.firm}</td><td>{plain(a.size)}</td><td><Badge st={L.st} /></td><td>{a.bought || '—'}</td><td>{L.closed || '—'}</td><td>{tp.length}</td><td className={pl >= 0 ? 'pos' : 'neg'}>{money(pl)}</td>
           <td className="neg">{plain(L.spent)}</td><td className="pos">{plain(L.paid)}</td><td className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</td></tr> })}</tbody></table></div>
@@ -192,7 +194,7 @@ function AccountForm({ edit, setEdit, isOld, onSave, onDelete }) {
     if ((e.type === 'payout' || e.type === 'fee') && !(+e.amount)) return
     const row = { ...e, id: uid(), amount: e.amount === '' ? '' : Math.abs(+e.amount), ...(e.date === todayStr() ? { at: stampNow() } : {}) }
     if (e.type === 'blown') row.phase = statusOf(edit)
-    const status = { passed: 'Passed', blown: 'Blown', funded: 'Funded' }[e.type]
+    const status = { passed: 'Passed', blown: 'Blown', funded: 'Funded' }[e.type]   // passed → archived; a funded copy is created on save
     setEdit(x => ({ ...x, events: [...evs(x), row], ...(status ? { status } : {}) }))
     setEv(v => ({ ...v, amount: '', note: '' }))
   }
@@ -262,7 +264,7 @@ function QuickBuy({ accounts, memory, onAdd, onClose, onAdvanced }) {
   const [date, setDate] = useState(todayStr()), [more, setMore] = useState(false), [other, setOther] = useState('')
   useEffect(() => { const b = rulesFor(firm, size, accounts, memory); setR(b); setPrice(b.cost) }, [firm, size])
   useEffect(() => { setSize(+([...accounts].reverse().find(a => a.firm === firm)?.size || size)) }, [firm])
-  const n = accounts.filter(a => a.firm === firm && +a.size === size).length
+  const n = accounts.filter(a => a.firm === firm && +a.size === size && !a.fromId).length   // funded copies don't take a number
   const total = (+price || 0) * qty
   const go = () => {
     const list = Array.from({ length: qty }, (_, i) => ({ id: uid(), name: `${firm} ${k$(size)} #${n + i + 1}`, firm, size, target: +r.target, maxDD: +r.maxDD, ddType: r.ddType,
@@ -302,24 +304,26 @@ function QuickBuy({ accounts, memory, onAdd, onClose, onAdvanced }) {
 }
 
 // one-tap lifecycle on the account card: payout, reset fee, passed, blown
-function QuickActions({ a, onUpdate, memory = {}, remember }) {
+function QuickActions({ a, onUpdate, onPass, memory = {}, remember }) {
   const key = a.firm + '|' + a.size
   const [mode, setMode] = useState(null), [amt, setAmt] = useState('')
   const st = statusOf(a)
   const ev = (type, amount = '', note = '') => ({ id: uid(), type, date: todayStr(), at: stampNow(), amount, note, ...(type === 'blown' ? { phase: st } : {}) })
   const add = (events, status) => onUpdate({ ...a, events: [...(a.events || []), ...events], ...(status ? { status } : {}) })
   const commit = () => {
-    if (mode === 'pass') {            // passed → funded, with or without an activation fee
-      const fee = Math.abs(+amt || 0)
-      add([ev('passed'), ...(fee ? [ev('fee', fee, 'Activation fee')] : [])], 'Funded')
-      remember?.(key, { activation: fee }); setMode(null); setAmt(''); return
-    }
+    if (mode === 'pass') { pass(Math.abs(+amt || 0)); return }
     if (+amt > 0) { add([ev(mode, Math.abs(+amt))]); setMode(null); setAmt('') }
+  }
+  // passed: the challenge goes to History, a new funded account with the same rules starts at a fresh balance
+  const pass = fee => {
+    const f = fundedFrom(a, todayStr()); if (fee) f.events = [ev('fee', fee, 'Activation fee')]
+    onPass({ ...a, status: 'Passed', events: [...(a.events || []), ev('passed')] }, f)
+    remember?.(key, { activation: fee }); setMode(null); setAmt('')
   }
   const stop = e => e.stopPropagation()
   if (mode === 'pass') return <div className="qa qa-pass" onClick={stop}>
     <div className="qa-q">Activation fee to get funded?</div>
-    <button className="btn sm" onClick={() => { add([ev('passed')], 'Funded'); remember?.(key, { activation: 0 }); setMode(null) }}>No fee</button>
+    <button className="btn sm" onClick={() => pass(0)}>No fee</button>
     <NumInput className="inp" autoFocus placeholder="Fee $" value={amt} onChange={setAmt} onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setMode(null) }} />
     <button className="btn primary sm" disabled={!(+amt > 0)} onClick={commit}>Save</button><button className="btn sm" onClick={() => setMode(null)}>✕</button></div>
   if (mode) return <div className="qa" onClick={stop}>

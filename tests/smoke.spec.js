@@ -105,10 +105,13 @@ test('buy accounts fast, then payout / passed / blown from the card', async ({ p
   await card.getByRole('button', { name: '✓ Passed → funded' }).click()
   await expect(card.getByText('Activation fee to get funded?')).toBeVisible()
   await card.getByPlaceholder('Fee $').fill('130'); await card.getByPlaceholder('Fee $').press('Enter')
-  await card.getByRole('button', { name: '+ Payout' }).click()
-  await card.getByPlaceholder('Payout $').fill('1200'); await card.getByPlaceholder('Payout $').press('Enter')
-  await card.getByRole('button', { name: 'Blown' }).click()
+  const fc = page.locator('.card', { hasText: 'TopStep 50K #1 Funded' }).first()          // new funded account
+  await expect(fc).toContainText('Funded balance')
+  await fc.getByRole('button', { name: '+ Payout' }).click()
+  await fc.getByPlaceholder('Payout $').fill('1200'); await fc.getByPlaceholder('Payout $').press('Enter')
+  await fc.getByRole('button', { name: 'Blown' }).click()
   await expect(page.locator('.kpis .tile', { hasText: 'Net' }).locator('b')).toHaveText('+$923')
+  await expect(page.locator('.kpis .tile', { hasText: 'Pass rate' }).locator('b')).toHaveText('100%')
   await page.getByRole('button', { name: /History · 2/ }).click()
   await expect(page.locator('table').last()).toContainText('TopStep 50K #1')
   // second purchase remembers price and rules
@@ -121,7 +124,7 @@ test('buy accounts fast, then payout / passed / blown from the card', async ({ p
   await c2.getByRole('button', { name: '✓ Passed → funded' }).click()
   await expect(c2.getByPlaceholder('Fee $')).toHaveValue('130')                  // remembered for this firm & size
   await c2.getByRole('button', { name: 'No fee' }).click()
-  await expect(c2.getByRole('button', { name: '+ Payout' })).toBeVisible()
+  await expect(page.locator('.card', { hasText: 'TopStep 50K #2 Funded' }).first().getByRole('button', { name: '+ Payout' })).toBeVisible()
   await expect(page.locator('.kpis .tile', { hasText: 'Spent' }).locator('b')).toHaveText('$277')
 })
 
@@ -330,46 +333,33 @@ test('trade form: two theories and fast time entry', async ({ page }) => {
   await expect(time).toHaveValue('9:35')
 })
 
-test('passing a challenge starts the funded balance fresh and archives the challenge', async ({ page }) => {
+test('passing a challenge archives it and opens a separate funded account', async ({ page }) => {
   await nav(page, 'Accounts')
   await page.getByRole('button', { name: '+ Buy accounts' }).click()
   const d = page.locator('.drawer')
   await d.getByRole('button', { name: 'TopStep', exact: true }).click(); await d.getByRole('button', { name: '50K', exact: true }).click()
   await d.getByPlaceholder('e.g. 49').fill('49'); await d.getByRole('button', { name: /Add 1 account/ }).click()
-  // two challenge trades
-  const addTrade = async (pnl, date) => {
+  const addTrade = async (pnl, account) => {
     await nav(page, 'Trades'); await page.getByRole('button', { name: '+ Trade' }).click()
-    await d.locator('label:text-is("Date") + input').fill(date)
-    await d.getByPlaceholder('e.g. 250').fill(String(pnl))
-    await d.getByRole('button', { name: 'Save' }).click()
+    if (account) await d.locator('label:text-is("Account") + select').selectOption({ label: account })
+    await d.getByPlaceholder('e.g. 250').fill(String(pnl)); await d.getByRole('button', { name: 'Save' }).click()
   }
-  await addTrade(1800, '2026-11-20'); await addTrade(1400, '2026-11-21')
+  await addTrade(1800); await addTrade(1400)
   await nav(page, 'Accounts')
   const card = page.locator('.card', { hasText: 'TopStep 50K #1' }).first()
   await expect(card).toContainText('$53,200')
   await card.getByRole('button', { name: '✓ Passed → funded' }).click(); await card.getByRole('button', { name: 'No fee' }).click()
-  await expect(card).toContainText('Funded balance')
-  await expect(card).toContainText('$50,000')                                   // fresh start, challenge profit not carried over
-  await expect(card.locator('.chline')).toContainText('+$3,200')
-  await addTrade(-300, '2099-01-02')                                            // a funded trade (after the pass)
+  const fc = page.locator('.card', { hasText: 'TopStep 50K #1 Funded' }).first()
+  await expect(fc).toContainText('$50,000')                                       // fresh balance, same rules
+  await expect(fc.locator('.chline')).toContainText('From challenge TopStep 50K #1')
+  await addTrade(-300)                                                             // defaults to the open (funded) account
   await nav(page, 'Accounts')
-  await expect(page.locator('.card', { hasText: 'TopStep 50K #1' }).first()).toContainText('$49,700')
-  // a trade dated before the pass can be moved to funded by hand
-  await nav(page, 'Trades'); await page.getByRole('button', { name: '+ Trade' }).click()
-  await expect(d.locator('.sel').first()).toHaveValue(/.+/)                       // last used account preselected
-  await d.locator('label:text-is("Date") + input').fill('2026-11-19')
-  await d.getByPlaceholder('e.g. 250').fill('100')
-  await expect(d.getByRole('button', { name: /Auto · challenge/ })).toBeVisible()
-  await d.getByRole('button', { name: 'Funded', exact: true }).click()
-  await d.getByRole('button', { name: 'Save' }).click()
-  await nav(page, 'Accounts')
-  await expect(page.locator('.card', { hasText: 'TopStep 50K #1' }).first()).toContainText('$49,800')
+  await expect(page.locator('.card', { hasText: 'TopStep 50K #1 Funded' }).first()).toContainText('$49,700')
   await page.getByRole('button', { name: /History · 1/ }).click()
   await expect(page.locator('table').last()).toContainText('Challenge')
   await expect(page.locator('table').last()).toContainText('+$3,200')
   await nav(page, 'Trades')
-  await expect(page.locator('tbody .ph.funded')).toHaveCount(2)
-  await expect(page.locator('tbody .ph.eval')).toHaveCount(2)
+  await expect(page.locator('tbody .ph.funded')).toHaveCount(1)
 })
 
 test('quick trade form: lite by default, details on demand and remembered', async ({ page }) => {

@@ -5,6 +5,7 @@ import { Logo } from './ui'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { useJournal } from './useCloud'
+import { splitPassedAccounts } from './utils'
 import { useComments, useLearning } from './mentor'
 import { AuthScreen, LegacyBanner, Splash } from './Auth'
 import { money, parseDay, stats, todayStr, ymd } from './utils'
@@ -77,6 +78,10 @@ function Workspace({ j }) {
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur) }, [settings.noBlur])
   useEffect(() => { document.body.dataset.font = settings.font || 'manrope' }, [settings.font])
   // migrate name-linked trades to account ids
+  useEffect(() => {   // one-time: passed challenges tracked as one account become challenge + separate funded account
+    const r = splitPassedAccounts(accounts, trades)
+    if (r.changed) { setAccounts(r.accounts); setTrades(r.trades) }
+  }, [])
   useEffect(() => {
     if (!accounts.length) return
     if (trades.some(t => !t.accountId && t.account && accounts.some(a => a.name === t.account)))

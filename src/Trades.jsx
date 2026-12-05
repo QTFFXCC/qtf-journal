@@ -5,7 +5,7 @@ import Calendar from './Calendar'
 import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS } from './config'
 import { hasSetup, parseSetupCode, setupCode } from './setup'
 import { tradeRisk, tradeWarnings } from './risk'
-import { accName, accOf, calcPnl, calcR, money, passedAt, resizeImage, tone, todayStr, tradePhase, uid, ymd } from './utils'
+import { accName, accOf, calcPnl, calcR, money, resizeImage, tone, todayStr, uid, ymd } from './utils'
 
 const isOpenAcc = a => !['Blown', 'Failed', 'Passed'].includes(a.status)
 const lastAcc = (accounts, trades = []) => { const open = accounts.filter(isOpenAcc)
@@ -156,12 +156,10 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
       <div><label>Entry time</label><TimeField value={t.time} onChange={v => set('time', v)} recent={allTrades} /></div>
       <div><label>Instrument</label>{sel('instr', Object.entries(INSTRUMENTS).map(([v, o]) => ({ v, l: o.label })))}</div>
       <div><label>Side</label><div className="seg"><button className={'l' + (t.side === 'Long' ? ' on' : '')} onClick={() => set('side', 'Long')}>Long</button><button className={'s' + (t.side === 'Short' ? ' on' : '')} onClick={() => set('side', 'Short')}>Short</button></div></div>
-      <div><label>Account</label>{accounts.length ? <><select className="sel" value={t.accountId} onChange={e => setT(p => ({ ...p, accountId: e.target.value, account: accounts.find(a => a.id === e.target.value)?.name || '', phase: '' }))}><option value="">—</option>
+      <div><label>Account</label>{accounts.length ? <><select className="sel" value={t.accountId} onChange={e => setT(p => ({ ...p, accountId: e.target.value, account: accounts.find(a => a.id === e.target.value)?.name || '' }))}><option value="">—</option>
         {accounts.filter(isOpenAcc).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
         {accounts.some(a => !isOpenAcc(a)) && <optgroup label="Closed">{accounts.filter(a => !isOpenAcc(a)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}</select>
-        {(acc => acc && (passedAt(acc) || acc.status === 'Funded') && !acc.instant && <div className="quick-t">
-          {[['', `Auto · ${tradePhase(acc, { ...t, phase: '' }) === 'Eval' ? 'challenge' : 'funded'}`], ['Eval', 'Challenge'], ['Funded', 'Funded']].map(([v, l]) =>
-            <button key={v} type="button" className={'qt' + ((t.phase || '') === v ? ' on' : '')} onClick={() => set('phase', v)}>{l}</button>)}</div>)(accounts.find(a => a.id === t.accountId))}</> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>
+</> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>
       <div><label>Net P&L $ (after fees)</label><PnlField value={t.pnl} onChange={v => set('pnl', v)} /></div>
       <div className="full"><label>Setup</label><SetupBuilder t={t} setT={setT} dims={dims} /></div>
       <div className="full"><label>Taken by plan?</label><div className="seg" style={{ maxWidth: 320 }}>
@@ -228,7 +226,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
           <tbody><AnimatePresence initial={false}>{rows.map(t =>
             <motion.tr key={t.id} onClick={() => open(t)}>
               <td>{t.date} <span style={{ color: '#838994' }}>{t.time}</span></td><td>{t.instr}</td><td><span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></td>
-              <td>{accName(accounts, t)}{(a => a && !['Personal'].includes(a.firm) && <span className={'ph ' + tradePhase(a, t).toLowerCase()}>{tradePhase(a, t) === 'Eval' ? 'Eval' : 'Funded'}</span>)(accOf(accounts, t))}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}{t.onPlan === 'no' && <span className="tag" style={{ marginLeft: 6, color: '#f87171' }}>off-plan</span>}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
+              <td>{accName(accounts, t)}{(a => a?.status === 'Funded' || a?.fromId ? <span className="ph funded">Funded</span> : null)(accOf(accounts, t))}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}{t.onPlan === 'no' && <span className="tag" style={{ marginLeft: 6, color: '#f87171' }}>off-plan</span>}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
               <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(t.tags || []).map(g => <span key={g} className="tag" style={{ marginRight: 4 }}>{g}</span>)}</td>
               <td style={{ color: '#d4d4d8' }}>{'★'.repeat(t.rating || 0)}</td><td style={{ whiteSpace: 'nowrap' }}>{t.img ? '🖼' : ''}{cnt[t.id] ? <span className="ccount">💬 {cnt[t.id]}</span> : ''}</td></motion.tr>)}</AnimatePresence></tbody></table>
           : <div className="empty">No matching trades</div>}

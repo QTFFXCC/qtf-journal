@@ -166,34 +166,35 @@ export function accountState(a, trades) {
     targetPct: +a.target ? profit / +a.target : 0, breached, lowBuffer, n: ts.length }
 }
 
-// ——— account phases: a passed challenge and the funded account that follows are tracked separately ———
+// ——— passed challenge → new funded account ———
 const nowLocal = () => { const d = new Date(); return ymd(d) + 'T' + d.toTimeString().slice(0, 5) }
 export const stampNow = nowLocal
 export const passedAt = a => { const e = (a.events || []).find(e => e.type === 'passed'); return e ? (e.at || e.date + 'T23:59') : null }
-export function tradePhase(a, t) {
-  if (t.phase === 'Eval' || t.phase === 'Funded') return t.phase     // set by hand in the trade form
-  if (a.instant) return 'Funded'
-  const p = passedAt(a)
-  if (!p) return a.status === 'Funded' ? 'Funded' : 'Eval'          // marked funded without a pass date: treat all as funded
-  return (t.date + 'T' + (t.time || '00:00')) <= p ? 'Eval' : 'Funded'
-}
-export const currentPhase = a => (a.instant || a.status === 'Funded' || (a.events || []).some(e => e.type === 'passed') && a.status !== 'Eval') ? 'Funded' : 'Eval'
-// balance/drawdown for the phase the account is in now; payouts taken while funded lower the balance
+// the funded account that continues a passed challenge (same rules, fresh balance)
+export const fundedFrom = (a, date) => ({ id: uid(), name: a.name.replace(/\s*·?\s*(challenge|eval)$/i, '') + ' Funded', firm: a.firm, size: a.size, target: a.target, maxDD: a.maxDD,
+  ddType: a.ddType, status: 'Funded', fromId: a.id, cost: '', bought: date, events: [] })
+// balance for an account: its own trades, minus payouts withdrawn
 export function currentState(a, trades) {
-  const phase = currentPhase(a)
-  const ts = trades.filter(t => tradePhase(a, t) === phase)
-  const p = passedAt(a) || ''
-  const outs = phase === 'Funded' ? (a.events || []).filter(e => e.type === 'payout' && +e.amount && (e.at || e.date + 'T23:59') > p)
-    .map(e => ({ date: e.date, time: (e.at || '').slice(11) || '23:59', pnl: -Math.abs(+e.amount), _payout: true })) : []
-  const st = accountState(a, [...ts, ...outs])
-  const traded = ts.reduce((s, t) => s + (+t.pnl || 0), 0)
-  return { ...st, phase, n: ts.length, traded, withdrawn: outs.reduce((s, o) => s - o.pnl, 0) }
+  const outs = (a.events || []).filter(e => e.type === 'payout' && +e.amount).map(e => ({ date: e.date, time: (e.at || '').slice(11) || '23:59', pnl: -Math.abs(+e.amount) }))
+  const st = accountState(a, [...trades, ...outs])
+  return { ...st, n: trades.length, traded: trades.reduce((s, t) => s + (+t.pnl || 0), 0), withdrawn: outs.reduce((s, o) => s - o.pnl, 0) }
 }
-export function challengeOf(a, trades) {
-  const p = passedAt(a); if (!p || a.instant) return null
-  const ts = trades.filter(t => tradePhase(a, t) === 'Eval')
-  const pnl = ts.reduce((s, t) => s + (+t.pnl || 0), 0)
-  const first = a.bought || ts.map(t => t.date).sort()[0] || ''
-  const days = first ? Math.max(1, Math.round((Date.parse(p.slice(0, 10)) - Date.parse(first)) / 864e5) + 1) : null
-  return { passed: p.slice(0, 10), pnl, n: ts.length, days, tradingDays: new Set(ts.map(t => t.date)).size }
+// one-time migration of accounts that were passed under the old "phases in one account" model
+export function splitPassedAccounts(accounts, trades) {
+  let A = [...accounts], T = trades, changed = false
+  for (const a of accounts) {
+    const p = passedAt(a)
+    if (!p || a.instant || a.fromId || a.status !== 'Funded' || A.some(x => x.fromId === a.id)) continue
+    const f = fundedFrom(a, p.slice(0, 10))
+    const addedPassed = !(a.events || []).find(e => e.type === 'passed')?.at && a.bought && p.slice(0, 10) <= a.bought   // logged already passed
+    const isFunded = t => t.phase === 'Funded' || (t.phase !== 'Eval' && (addedPassed || (t.date + 'T' + (t.time || '00:00')) > p))
+    const mineF = new Set(T.filter(t => (t.accountId === a.id || (!t.accountId && t.account === a.name)) && isFunded(t)).map(t => t.id))
+    T = T.map(t => mineF.has(t.id) ? { ...t, accountId: f.id, account: f.name, phase: undefined } : t)
+    const evs = a.events || []
+    f.events = evs.filter(e => e.type === 'payout' || e.type === 'blown' || (e.type === 'fee' && e.note !== 'Activation fee' && (e.at || e.date + 'T23:59') > p))
+    if (a.status === 'Blown' || evs.some(e => e.type === 'blown' && e.phase === 'Funded')) f.status = 'Blown'
+    const keep = evs.filter(e => !f.events.includes(e))
+    A = A.map(x => x.id === a.id ? { ...a, status: 'Passed', events: keep } : x); A.push(f); changed = true
+  }
+  return { accounts: A, trades: T, changed }
 }
