@@ -37,19 +37,16 @@ function noiseBuffer(ctx, kind) {
 }
 
 function stop() {
-  if (E.audio) { E.audio.pause(); E.audio.src = ''; E.audio = null }
+  if (E.audio) { const a = E.audio; E.audio = null; a.pause(); a.removeAttribute('src'); a.load() }
   if (E.node) { try { E.node.stop() } catch { /* already stopped */ } E.node.disconnect(); E.node = null }
   E.src = null; emit()
 }
 
 function play(src) {
   stop(); E.src = src
-  if (src.startsWith('radio:')) {
-    const a = new Audio(`https://ice2.somafm.com/${src.slice(6)}-128-mp3`); a.volume = E.vol; a.preload = 'none'
-    a.addEventListener('error', () => { if (E.audio === a) { E.err = 'This station is not answering — try another one.'; stop() } })
-    a.play().catch(() => { if (E.audio === a) { E.err = 'Could not start the radio — check your connection.'; stop() } })
-    E.audio = a; E.err = ''
-  } else if (src.startsWith('noise:')) {
+  E.note = ''
+  if (src.startsWith('radio:')) { startRadio(src.slice(6), 0); return }
+  if (src.startsWith('noise:')) {
     const C = E.ctx ||= new (window.AudioContext || window.webkitAudioContext)()
     C.resume?.()
     E.gain ||= (() => { const g = C.createGain(); g.connect(C.destination); return g })()
@@ -58,6 +55,25 @@ function play(src) {
     if (src === 'noise:rain') { const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; n.connect(lp); lp.connect(E.gain) } else n.connect(E.gain)
     n.start(); E.node = n; E.err = ''
   }
+  emit()
+}
+
+// radio: several mirrors and a lighter AAC stream; if the sound keeps stalling we hop to the next one by ourselves
+const STREAMS = id => [`https://ice1.somafm.com/${id}-128-aac`, `https://ice2.somafm.com/${id}-128-aac`, `https://ice4.somafm.com/${id}-64-aac`, `https://ice6.somafm.com/${id}-64-aac`, `https://ice2.somafm.com/${id}-32-aac`, `https://ice1.somafm.com/${id}-128-mp3`]
+function startRadio(id, n) {
+  const list = STREAMS(id), url = list[n % list.length], src = 'radio:' + id
+  if (E.audio) { E.audio.pause(); E.audio.src = '' }
+  const a = new Audio(); a.preload = 'auto'; a.volume = E.vol; a.src = url
+  E.audio = a; E.src = src; E.err = ''; E.tries = n
+  let stallT = 0, stalls = 0
+  const hop = why => { if (E.audio !== a) return; clearTimeout(stallT)
+    if (n + 1 >= list.length * 2) { E.err = 'The radio keeps cutting out — your connection may be too slow right now. Try Sounds, they work offline.'; stop(); return }
+    E.note = why; startRadio(id, n + 1); emit() }
+  a.addEventListener('waiting', () => { stalls++; clearTimeout(stallT); stallT = setTimeout(() => hop('slow'), stalls > 2 ? 1500 : 5000) })
+  a.addEventListener('playing', () => { clearTimeout(stallT); if (E.audio === a) { E.note = ''; emit() } })
+  a.addEventListener('stalled', () => { clearTimeout(stallT); stallT = setTimeout(() => hop('stalled'), 6000) })
+  a.addEventListener('error', () => hop('error'))
+  a.play().catch(err => { if (E.audio !== a) return; if (err?.name === 'NotAllowedError') { E.err = 'Tap play again to start the sound.'; stop() } else hop('error') })
   emit()
 }
 
@@ -96,6 +112,7 @@ export default function Music({ settings, setSettings }) {
       {link && !ytId(link) && <div className="note neg">That doesn’t look like a YouTube video link.</div>}
       {!yt && <div className="mus-vol"><span>Volume</span><input type="range" min="0" max="100" value={Math.round(e.vol * 100)} onChange={ev => { setVol(+ev.target.value / 100); save({ vol: +ev.target.value / 100 }) }} aria-label="Volume" /></div>}
       {e.err && <div className="note neg">{e.err}</div>}
+      {e.src?.startsWith('radio:') && e.note && <div className="note">Connection is slow — switched to a lighter stream.</div>}
       <div className="note">Radio by SomaFM — free and listener-supported.</div>
     </div>}
     {yt && id && <div className="mus-video"><iframe title="YouTube player" src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&loop=1${list ? '&list=' + list : '&playlist=' + id}`} allow="autoplay; encrypted-media" />
