@@ -5,7 +5,7 @@ import Calendar from './Calendar'
 import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS } from './config'
 import { hasSetup, parseSetupCode, setupCode } from './setup'
 import { tradeRisk, tradeWarnings } from './risk'
-import { accName, calcPnl, calcR, money, resizeImage, tone, todayStr, uid, ymd } from './utils'
+import { accName, accOf, calcPnl, calcR, money, resizeImage, tone, todayStr, tradePhase, uid, ymd } from './utils'
 
 const blank = accounts => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', accountId: accounts[0]?.id || '', account: accounts[0]?.name || '', setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
   entry: '', exit: '', stop: '', qty: 1, fees: '', pnl: '', r: '', mae: '', mfe: '', holdMin: '', tags: [], rating: 3, emotion: EMOTIONS[0], mistake: 'None', note: '', img: '' })
@@ -200,7 +200,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
           <tbody><AnimatePresence initial={false}>{rows.map(t =>
             <motion.tr key={t.id} onClick={() => open(t)}>
               <td>{t.date} <span style={{ color: '#838994' }}>{t.time}</span></td><td>{t.instr}</td><td><span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></td>
-              <td>{accName(accounts, t)}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}{t.onPlan === 'no' && <span className="tag" style={{ marginLeft: 6, color: '#f87171' }}>off-plan</span>}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
+              <td>{accName(accounts, t)}{(a => a && !['Personal'].includes(a.firm) && <span className={'ph ' + tradePhase(a, t).toLowerCase()}>{tradePhase(a, t) === 'Eval' ? 'Eval' : 'Funded'}</span>)(accOf(accounts, t))}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}{t.onPlan === 'no' && <span className="tag" style={{ marginLeft: 6, color: '#f87171' }}>off-plan</span>}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
               <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(t.tags || []).map(g => <span key={g} className="tag" style={{ marginRight: 4 }}>{g}</span>)}</td>
               <td style={{ color: '#d4d4d8' }}>{'★'.repeat(t.rating || 0)}</td><td style={{ whiteSpace: 'nowrap' }}>{t.img ? '🖼' : ''}{cnt[t.id] ? <span className="ccount">💬 {cnt[t.id]}</span> : ''}</td></motion.tr>)}</AnimatePresence></tbody></table>
           : <div className="empty">No matching trades</div>}

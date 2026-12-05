@@ -4,7 +4,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { FIRMS } from './config'
 import { C } from './theme'
 import { NumInput } from './ui'
-import { accOf, accountState, money, plain, todayStr, uid } from './utils'
+import { accOf, challengeOf, currentState, money, plain, stampNow, todayStr, tradePhase, uid } from './utils'
 
 const tip = { contentStyle: { background: 'rgba(24,24,27,.92)', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, fontSize: 12 } }
 const DD_TYPES = [['eod', 'Trailing (end of day)'], ['intraday', 'Trailing (intraday)'], ['static', 'Static']]
@@ -72,6 +72,7 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
   const list = firm === 'All' ? accounts : accounts.filter(a => a.firm === firm)
   const S = summarize(list)
   const active = list.filter(a => life(a).active), history = list.filter(a => !life(a).active)
+  const pastChallenges = list.map(a => ({ a, ch: challengeOf(a, trades.filter(t => accOf(accounts, t)?.id === a.id)) })).filter(x => x.ch).sort((x, y) => y.ch.passed.localeCompare(x.ch.passed))
   const ledger = list.flatMap(ledgerOf).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
   const flow = useMemo(() => {
     let p = 0, s = 0
@@ -119,24 +120,26 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
       </div>}
 
       <div className="seg" style={{ margin: '18px 0 12px' }}>
-        {[['active', `Active · ${active.length}`], ['history', `History · ${history.length}`], ['ledger', `Payouts & purchases · ${ledger.length}`]].map(([k, l]) =>
+        {[['active', `Active · ${active.length}`], ['history', `History · ${history.length + pastChallenges.length}`], ['ledger', `Payouts & purchases · ${ledger.length}`]].map(([k, l]) =>
           <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}
       </div>
 
       {view === 'active' && <>
         {!active.length && <div className="card empty">No active accounts. Add a prop account to track target progress and drawdown.</div>}
         <div className="grid g3">
-          {active.map(a => { const st = accountState(a, trades.filter(t => accOf(accounts, t)?.id === a.id)), L = life(a)
+          {active.map(a => { const mine = trades.filter(t => accOf(accounts, t)?.id === a.id), st = currentState(a, mine), L = life(a), ch = challengeOf(a, mine)
             const col = st.breached ? C.loss : st.used > .8 ? C.loss : st.used > .5 ? C.warn : C.win
             return (
               <div key={a.id} className="card hover" onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{a.name}</b>{st.breached ? <span className="badge st-blown">Breached</span> : <Badge st={L.st} />}</div>
                 <div style={{ color: C.mut, fontSize: 12 }}>{a.firm} · {plain(a.size)} · {DD_TYPES.find(x => x[0] === (a.ddType || 'eod'))[1]}</div>
                 <div style={{ display: 'flex', gap: 16, alignItems: 'center', margin: '14px 0' }}>
-                  <Ring pct={st.targetPct} color={C.acc} />
-                  <div><div style={{ color: C.mut, fontSize: 12 }}>Balance</div><b style={{ fontSize: 22 }}>{plain(st.balance)}</b>
-                    <div className={st.profit >= 0 ? 'pos' : 'neg'} style={{ fontSize: 13 }}>{money(st.profit)} <span style={{ color: C.mut }}>/ target {plain(a.target)}</span></div>
-                    <div style={{ color: C.mut, fontSize: 12 }}>{st.n} trades</div></div></div>
+                  {st.phase === 'Eval' ? <Ring pct={st.targetPct} color={C.acc} /> : <div className="phase-f"><small>Funded</small><b>{st.n}</b><span>trades</span></div>}
+                  <div><div style={{ color: C.mut, fontSize: 12 }}>{st.phase === 'Funded' ? 'Funded balance' : 'Challenge balance'}</div><b style={{ fontSize: 22 }}>{plain(st.balance)}</b>
+                    {st.phase === 'Eval' ? <div className={st.profit >= 0 ? 'pos' : 'neg'} style={{ fontSize: 13 }}>{money(st.profit)} <span style={{ color: C.mut }}>/ target {plain(a.target)}</span></div>
+                      : <div style={{ fontSize: 13 }}><span className={st.traded >= 0 ? 'pos' : 'neg'}>{money(st.traded)}</span> <span style={{ color: C.mut }}>traded{st.withdrawn ? ` · ${plain(st.withdrawn)} paid out` : ''}</span></div>}
+                    <div style={{ color: C.mut, fontSize: 12 }}>{st.phase === 'Eval' ? `${st.n} trades` : 'since funded'}</div></div></div>
+                {ch && <div className="chline">✓ Challenge passed {ch.passed} · <b className={ch.pnl >= 0 ? 'pos' : 'neg'}>{money(ch.pnl)}</b> · {ch.n} trades · {ch.tradingDays} trading days</div>}
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.mut, marginBottom: 6 }}><span>Room to liquidation</span><span style={{ color: col }}>{plain(Math.max(0, st.buffer))} left</span></div>
                 <div className="bar"><div style={{ width: Math.min(100, st.used * 100) + '%', background: col }} /></div>
                 <div className="accmoney"><span>Spent <b className="neg">{plain(L.spent)}</b></span><span>Paid <b className="pos">{plain(L.paid)}</b></span><span>Net <b className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</b></span></div>
@@ -144,10 +147,16 @@ export default function Accounts({ accounts, setAccounts, trades, readOnly, sett
               </div>) })}
         </div></>}
 
-      {view === 'history' && (history.length ? <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table>
-        <thead><tr><th>Account</th><th>Firm</th><th>Size</th><th>Status</th><th>Bought</th><th>Closed</th><th>Spent</th><th>Paid</th><th>Net</th></tr></thead>
-        <tbody>{history.map(a => { const L = life(a); return <tr key={a.id} onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
-          <td><b>{a.name}</b></td><td>{a.firm}</td><td>{plain(a.size)}</td><td><Badge st={L.st} /></td><td>{a.bought || '—'}</td><td>{L.closed || '—'}</td>
+      {view === 'history' && (history.length + pastChallenges.length ? <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table>
+        <thead><tr><th>Account</th><th>Phase</th><th>Firm</th><th>Size</th><th>Status</th><th>Bought</th><th>Closed</th><th>Trades</th><th>Trading P&L</th><th>Spent</th><th>Paid</th><th>Net</th></tr></thead>
+        <tbody>{pastChallenges.map(({ a, ch }) => <tr key={a.id + ':ch'} onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
+          <td><b>{a.name}</b></td><td><span className="badge">Challenge</span></td><td>{a.firm}</td><td>{plain(a.size)}</td><td><Badge st="Passed" /></td><td>{a.bought || '—'}</td><td>{ch.passed}</td>
+          <td>{ch.n}</td><td className={ch.pnl >= 0 ? 'pos' : 'neg'}>{money(ch.pnl)}</td><td colSpan={3} className="note">{ch.days ? `passed in ${ch.days} days · ${ch.tradingDays} trading days` : ''}{life(a).active ? ' · now funded' : ''}</td></tr>)}
+          {history.map(a => { const L = life(a), mine = trades.filter(t => accOf(accounts, t)?.id === a.id)
+            const ph = a.instant || challengeOf(a, mine) ? 'Funded' : 'Eval'          // the phase this account ended in
+            const tp = mine.filter(t => tradePhase(a, t) === ph), pl = tp.reduce((s, t) => s + (+t.pnl || 0), 0)
+            return <tr key={a.id} onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
+          <td><b>{a.name}</b></td><td><span className="badge">{ph === 'Eval' ? 'Challenge' : 'Funded'}</span></td><td>{a.firm}</td><td>{plain(a.size)}</td><td><Badge st={L.st} /></td><td>{a.bought || '—'}</td><td>{L.closed || '—'}</td><td>{tp.length}</td><td className={pl >= 0 ? 'pos' : 'neg'}>{money(pl)}</td>
           <td className="neg">{plain(L.spent)}</td><td className="pos">{plain(L.paid)}</td><td className={L.net >= 0 ? 'pos' : 'neg'}>{money(L.net)}</td></tr> })}</tbody></table></div>
         : <div className="card empty">Passed and blown accounts land here. Mark an account as Passed or Blown in its history.</div>)}
 
@@ -181,7 +190,7 @@ function AccountForm({ edit, setEdit, isOld, onSave, onDelete }) {
   const L = life(edit)
   const add = (e = ev) => {
     if ((e.type === 'payout' || e.type === 'fee') && !(+e.amount)) return
-    const row = { ...e, id: uid(), amount: e.amount === '' ? '' : Math.abs(+e.amount) }
+    const row = { ...e, id: uid(), amount: e.amount === '' ? '' : Math.abs(+e.amount), ...(e.date === todayStr() ? { at: stampNow() } : {}) }
     if (e.type === 'blown') row.phase = statusOf(edit)
     const status = { passed: 'Passed', blown: 'Blown', funded: 'Funded' }[e.type]
     setEdit(x => ({ ...x, events: [...evs(x), row], ...(status ? { status } : {}) }))
@@ -295,7 +304,7 @@ function QuickActions({ a, onUpdate, memory = {}, remember }) {
   const key = a.firm + '|' + a.size
   const [mode, setMode] = useState(null), [amt, setAmt] = useState('')
   const st = statusOf(a)
-  const ev = (type, amount = '', note = '') => ({ id: uid(), type, date: todayStr(), amount, note, ...(type === 'blown' ? { phase: st } : {}) })
+  const ev = (type, amount = '', note = '') => ({ id: uid(), type, date: todayStr(), at: stampNow(), amount, note, ...(type === 'blown' ? { phase: st } : {}) })
   const add = (events, status) => onUpdate({ ...a, events: [...(a.events || []), ...events], ...(status ? { status } : {}) })
   const commit = () => {
     if (mode === 'pass') {            // passed → funded, with or without an activation fee

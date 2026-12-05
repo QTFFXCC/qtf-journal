@@ -1,5 +1,5 @@
 import { INSTRUMENTS } from './config'
-import { accOf, accountState, todayStr } from './utils'
+import { accOf, currentState, todayStr } from './utils'
 
 export const DEFAULT_RISK = { maxRisk: 0, dailyLoss: 0, maxTrades: 0, maxLossStreak: 0, liqWarn: 30 }
 export const DEFAULT_RULES = [
@@ -32,8 +32,8 @@ export function dayStatus(trades, accounts, settings, date = todayStr()) {
   if (R.dailyLoss) { const loss = Math.max(0, -pnl); items.push({ k: 'loss', label: 'Day loss vs limit', value: `${pnl < 0 ? '-' : '+'}$${Math.abs(pnl).toFixed(0)} / -$${R.dailyLoss}`, pct: loss / R.dailyLoss, level: lvl(loss, R.dailyLoss) }) }
   if (R.maxLossStreak) items.push({ k: 'streak', label: 'Losses in a row', value: `${streak} / ${R.maxLossStreak}`, pct: streak / R.maxLossStreak, level: lvl(streak, R.maxLossStreak) })
   if (R.maxRisk) items.push({ k: 'risk', label: 'Oversized trades today', value: overRisk.length ? `${overRisk.length} above $${R.maxRisk}` : `none · max $${R.maxRisk}`, pct: overRisk.length ? 1 : 0, level: overRisk.length ? 'warn' : 'ok' })
-  accounts.filter(a => !['Failed', 'Passed'].includes(a.status)).forEach(a => {
-    const st = accountState(a, trades.filter(t => accOf(accounts, t)?.id === a.id))
+  accounts.filter(a => !['Failed', 'Passed', 'Blown'].includes(a.status)).forEach(a => {
+    const st = currentState(a, trades.filter(t => accOf(accounts, t)?.id === a.id))
     const room = +a.maxDD ? st.buffer / +a.maxDD : 1
     if (st.breached) acc.push({ name: a.name, level: 'stop', text: 'liquidation level breached' })
     else if (room * 100 <= R.liqWarn) acc.push({ name: a.name, level: 'warn', text: `$${Math.max(0, st.buffer).toFixed(0)} left to liquidation (${(room * 100).toFixed(0)}%)` })
