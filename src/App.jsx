@@ -142,7 +142,7 @@ function Workspace({ j }) {
         </div>
         <LegacyBanner email={cloud.user.email} j={j} />
         {<div key={tab}>
-            <div className="app">{['dash', 'trades', 'journal'].includes(tab) && <RiskBar trades={trades} accounts={accounts} settings={settings} goSettings={() => setTab('data')} />}<Suspense fallback={<div className="card empty">Loading…</div>}>
+            <div className="app">{['dash', 'trades', 'journal'].includes(tab) && <RiskBar trades={trades} accounts={accounts} settings={settings} goSettings={() => { setSettings(s => ({ ...s, journalView: 'rules' })); setTab('journal') }} />}<Suspense fallback={<div className="card empty">Loading…</div>}>
               {tab === 'dash' && <Dashboard {...props} go={setTab} />}
               {tab === 'trades' && <Trades {...props} />}
               {tab === 'journal' && <Journal {...props} />}

@@ -499,4 +499,9 @@ test('money pulls payouts and prop fees from accounts; russian interface', async
   await expect(page.locator('aside')).toContainText('Данные и настройки')
   await page.locator('.spaces button:visible', { hasText: 'Жизнь' }).click()
   await expect(page.locator('aside')).toContainText('Деньги')
+  await page.locator('aside button:visible', { hasText: 'Данные и настройки' }).first().click()
+  await page.getByRole('button', { name: 'English' }).click()                       // and back again, without reloading
+  await expect(page.locator('aside')).toContainText('Money'); await expect(page.locator('.head h1')).toHaveText('Data & settings')
+  await nav(page, 'Journal'); await page.getByRole('tab', { name: 'Rules' }).click(); await expect(page.locator('.card').filter({ hasText: 'Risk rules' })).toBeVisible()
+  await nav(page, 'Trades'); await page.getByRole('button', { name: '⚙ Commissions' }).click(); await expect(page.locator('.comm-card')).toBeVisible()
 })

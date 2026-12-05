@@ -1,4 +1,5 @@
 import { Thread } from './Thread'
+import { CommissionsEditor } from './Rules'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 const ImportTrades = lazy(() => import('./Import'))
 import { AnimatePresence, motion } from 'framer-motion'
@@ -199,7 +200,7 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
 
 export default function Trades({ trades, allTrades, setTrades, accounts, settings, setSettings, focus, clearFocus, readOnly, comments }) {
   const cnt = useMemo(() => { const m = {}; for (const c of comments?.list || []) if (c.target_type === 'trade') m[c.target_id] = (m[c.target_id] || 0) + 1; return m }, [comments?.list])
-  const [view, setView] = useState('table'), [imp, setImp] = useState(false), [msg, setMsg] = useState('')
+  const [view, setView] = useState('table'), [imp, setImp] = useState(false), [msg, setMsg] = useState(''), [showComm, setShowComm] = useState(false)
   const [q, setQ] = useState(''), [f, setF] = useState({ instr: '', account: '', side: '', res: '', tag: '' }), [sort, setSort] = useState({ k: 'date', d: -1 }), [edit, setEdit] = useState(null)
   useEffect(() => { if (focus) { const t = trades.find(x => x.id === focus); if (t) setEdit({ t, isNew: false }); clearFocus?.() } }, [focus])
   const known = useMemo(() => [...new Set(trades.flatMap(t => t.tags || []))], [trades])
@@ -220,8 +221,10 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
         <input className="inp" placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} />
         {F('instr', 'Instrument', uniq('instr'))}{F('account', 'Account', uniq('account'))}{F('side', 'Side', ['Long', 'Short'])}{F('res', 'Result', [{ v: 'win', l: 'Win' }, { v: 'loss', l: 'Loss' }])}{F('tag', 'Argument', known)}
         <div style={{ flex: 1 }} /><span style={{ color: '#838994' }}>{rows.length} trades</span>
+        {!readOnly && <button className={'btn' + (showComm ? ' primary' : '')} onClick={() => setShowComm(!showComm)} aria-expanded={showComm}>⚙ Commissions</button>}
         {!readOnly && <button className="btn" onClick={() => setImp(true)}>Import</button>}
         {!readOnly && <button className="btn primary" onClick={() => setEdit({ t: blank(accounts, allTrades), isNew: true })}>+ Trade</button>}</div>
+      {showComm && <CommissionsEditor settings={settings} setSettings={setSettings} />}
       {imp && <div className="imp-modal" role="dialog" aria-label="Import trades" onClick={e => e.target === e.currentTarget && setImp(false)}>
         <div className="card imp-card"><div className="imp-h"><b>Import trades from your platform</b><button className="lk-x" aria-label="Close" onClick={() => setImp(false)}>×</button></div>
           <Suspense fallback={<div className="note">Loading…</div>}><ImportTrades trades={allTrades} setTrades={setTrades} accounts={accounts} settings={settings} onClose={n => { setImp(false); if (n) setMsg(`Imported ${n} trade${n === 1 ? '' : 's'}.`) }} /></Suspense></div></div>}

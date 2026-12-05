@@ -17,12 +17,12 @@ const SECTIONS = [
   ['Dashboard', [
     'Customize (top right) lets you add, remove, move and resize blocks. The layout is saved to your account.',
     'Equity · next 50 replayed: your curve plus 300 possible futures made by reshuffling your own trades. Drag to turn it.',
-    'Today checks your daily limits live once you set them in Data & settings → Risk rules.',
+    'Today checks your daily limits live once you set them in Journal → Rules.',
     'Every (i) explains what a number means — hover on desktop, tap on phone.',
   ]],
   ['Journal & rules', [
     'Journal: write the plan before the session, tick your rules after it. Analytics then compares P&L on days you kept vs broke them.',
-    'Data & settings → My rules is your checklist; Risk rules are hard limits (trades/day, daily loss, loss streak) that warn you live.',
+    'Journal → Rules: “My rules” is your daily checklist; risk rules are hard limits (trades/day, daily loss, loss streak) that warn you live. Commissions live in Trades → ⚙ Commissions.',
   ]],
   ['Services · economic calendar', [
     'Trading → Services: the full week of economic news with forecast and previous values, filtered by currency and impact, in New York time or yours.',

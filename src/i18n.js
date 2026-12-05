@@ -267,6 +267,16 @@ Object.assign(RU, {
   'on average vs': 'в среднем против', 'when a rule broke.': 'когда правило нарушено.', '. A hard stop after 2 losses would have saved that.': '. Жёсткий стоп после 2 убытков сэкономил бы это.', '. Take it only with every rule in place, or pause it.': '. Бери его только при всех правилах или поставь на паузу.',
   '— change it on the Recap page.': '— меняется на странице «Итоги».', 'Recap': 'Итоги', 'Plain': 'Простой', 'P&L': 'P&L', 'Payouts & purchases': 'Выплаты и покупки', 'won': 'плюс', 'lost': 'минус', 'Past': 'После', 'Before': 'До', 'Floor': 'Дно', 'middle': 'середина',
   'active': 'активных', 'sessions': 'сессий', 'reached': 'достигнуто', 'open': 'откр.', 'done': 'сделано', '% of spending.': '% трат.', 'on': '·', 'payouts': 'выплат', 'days in a row': 'дней подряд',
+  'Days': 'Дни', 'Rules': 'Правила', '⚙ Commissions': '⚙ Комиссии', 'Moved': 'Переехало', 'Remove rule': 'Убрать правило', 'Rule': 'Правило',
+  'Shown as a bar on Dashboard, Trades and Journal, and as warnings when you log a trade. 0 = off.': 'Показываются полосой на Дашборде, в Сделках и Журнале и как предупреждения при записи сделки. 0 = выкл.',
+  'Ticked in the Journal each day; analytics shows how P&L differs on days you kept every rule.': 'Отмечаются в журнале каждый день; аналитика показывает, как меняется P&L в дни со всеми правилами.',
+  'Used to turn gross into net P&L — in the trade form and when importing gross reports. Enter your broker / firm rates.': 'Нужны, чтобы считать чистый P&L — в форме сделки и при импорте отчётов до комиссий. Укажи ставки брокера / фирмы.',
+  'Commissions are now in Trades (⚙ Commissions), risk limits and the daily checklist in Journal → Rules, setup building blocks in Playbook.': 'Комиссии теперь в Сделках (⚙ Комиссии), лимиты риска и чек-лист — в Журнал → Правила, строительные блоки сетапов — в Плейбуке.',
+  'Download a copy of everything — trades, accounts, journal days and certificates — to keep on your computer.': 'Скачай копию всего — сделок, аккаунтов, дней журнала и сертификатов — и храни у себя.',
+  'Set your daily risk rules in': 'Задай дневные правила риска в', 'Journal → Rules': 'Журнал → Правила', 'to get live alerts here.': ', чтобы видеть здесь живые предупреждения.', 'Import': 'Импорт', 'Language': 'Язык',
+  'No daily limits yet. Set max trades, daily loss and loss streak in Journal → Rules — this panel checks them live.': 'Дневных лимитов пока нет. Задай макс. сделок, дневной убыток и серию убытков в Журнал → Правила — панель проверяет их в реальном времени.',
+  'Today checks your daily limits live once you set them in Journal → Rules.': 'Панель «Сегодня» проверяет дневные лимиты в реальном времени, когда они заданы в Журнал → Правила.',
+  'Journal → Rules: “My rules” is your daily checklist; risk rules are hard limits (trades/day, daily loss, loss streak) that warn you live. Commissions live in Trades → ⚙ Commissions.': 'Журнал → Правила: «Мои правила» — ежедневный чек-лист; правила риска — жёсткие лимиты (сделок в день, дневной убыток, серия убытков) с живыми предупреждениями. Комиссии — в Сделки → ⚙ Комиссии.',
   'Middle of 300 replays:': 'Середина из 300 симуляций:', 'over the next 50 trades.': 'на следующих 50 сделках.', 'Equity · next 50 trades replayed': 'Эквити · следующие 50 сделок',
 })
 const PATTERNS2 = [
@@ -288,7 +298,7 @@ const PATTERNS2 = [
 PATTERNS2.forEach(p => PATTERNS.push(p))
 
 let lang = 'en', obs = null
-const orig = new WeakMap()
+const orig = new WeakMap(), origAttr = new WeakMap(), touched = new Set()
 export function tr(s) {
   if (lang !== 'ru' || !s) return s
   const lead = s.match(/^\s*/)[0], tail = s.match(/\s*$/)[0], k = s.trim()
@@ -301,10 +311,10 @@ const trAttr = s => { if (lang !== 'ru' || !s) return s; const t = tr(s); if (t 
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'CODE'])
 function fixText(n) {
   const p = n.parentNode; if (!p || SKIP.has(p.nodeName) || p.closest?.('[data-noi18n],[contenteditable]')) return
-  const v = n.nodeValue, t = tr(v); if (t !== v) { orig.set(n, v); n.nodeValue = t }
+  const v = n.nodeValue, t = tr(v); if (t !== v) { orig.set(n, v); touched.add(n); n.nodeValue = t; if (touched.size > 6000) for (const x of touched) if (!x.isConnected) touched.delete(x) }
 }
 function fixEl(el) {
-  for (const a of ['placeholder', 'title', 'aria-label']) { const v = el.getAttribute?.(a); if (v) { const t = trAttr(v); if (t !== v) el.setAttribute(a, t) } }
+  for (const a of ['placeholder', 'title', 'aria-label']) { const v = el.getAttribute?.(a); if (v) { const t = trAttr(v); if (t !== v) { const o = origAttr.get(el) || {}; o[a] = v; origAttr.set(el, o); touched.add(el); el.setAttribute(a, t) } } }
   if (el.nodeName === 'OPTION' && el.firstChild) fixText(el.firstChild)
 }
 function walk(root) {
@@ -338,6 +348,14 @@ export function setLang(next) {
       obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['placeholder', 'title', 'aria-label'] })
     }
     walk(document.body)
-  } else if (prev === 'ru') { obs?.disconnect(); obs = null; location.reload() }   // cleanest way back to the original text
+  } else if (prev === 'ru') {                     // put every original English string back where we changed it
+    obs?.disconnect(); obs = null
+    for (const n of touched) {
+      if (!n.isConnected) continue
+      if (n.nodeType === 3 && orig.has(n)) n.nodeValue = orig.get(n)
+      const o = n.nodeType === 1 && origAttr.get(n); if (o) for (const [a, v] of Object.entries(o)) n.setAttribute(a, v)
+    }
+    touched.clear()
+  }
 }
 export const getLang = () => lang

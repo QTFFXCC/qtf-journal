@@ -63,7 +63,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
   return (
     <div className="grid g2">
       {cloud && <CloudCard cloud={cloud} />}
-      <div className="card"><h3>Backup & export</h3><p className="note">Data is stored in this browser (IndexedDB). Download a backup regularly — clearing site data deletes the journal.</p>
+      <div className="card"><h3>Backup & export</h3><p className="note">Download a copy of everything — trades, accounts, journal days and certificates — to keep on your computer.</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn primary" onClick={backup}>Backup JSON (with images)</button><button className="btn" onClick={exportCSV}>Export CSV</button></div></div>
 
       <div className="card"><h3>Import</h3><p className="note">JSON backup or CSV in this journal's format. You'll see a preview and choose merge or replace.</p>
@@ -76,10 +76,6 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
             <button className="btn primary" onClick={() => apply('merge')}>Merge (add new)</button>
             <button className="btn danger" onClick={() => apply('replace')}>Replace all</button>
             <button className="btn" onClick={() => setPending(null)}>Cancel</button></div></div>}</div>
-
-      <div className="card"><h3>Commissions (round turn, per contract)</h3><p className="note">Used by “Auto-calc” to turn gross into net P&L. Enter your broker / firm rates.</p>
-        <div className="form" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>{Object.entries(INSTRUMENTS).map(([k, o]) =>
-          <div key={k}><label>{o.label}</label><NumInput min={0} value={settings.comm[k] ?? 0} onChange={v => S('comm', { ...settings.comm, [k]: v })} /></div>)}</div></div>
 
       <Look settings={settings} setSettings={setSettings} uid={cloud?.user?.id} />
 
@@ -94,19 +90,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
             <div className="seg">{[['manrope', 'Manrope'], ['geist', 'Geist'], ['instrument', 'Instrument'], ['onest', 'Onest']].map(([v, l]) => <button key={v} data-f={v} style={{ background: (settings.font || 'geist') === v ? 'rgba(255,255,255,.14)' : undefined, color: (settings.font || 'geist') === v ? '#fff' : undefined }} onClick={() => S('font', v)}>{l}</button>)}</div></div>
         </div></div>
 
-      <div className="card"><h3>Risk rules — live alerts</h3>
-        <p className="note">Shown as a bar on Dashboard, Trades and Journal, and as warnings when you log a trade. 0 = off.</p>
-        <div className="form">
-          {[['maxRisk', 'Max risk per trade $'], ['dailyLoss', 'Daily loss limit $'], ['maxTrades', 'Max trades per day'], ['maxLossStreak', 'Stop after N losses in a row'], ['liqWarn', 'Warn when room to liquidation ≤ %']].map(([k, l]) =>
-            <div key={k}><label>{l}</label><NumInput min={0} value={(settings.risk || DEFAULT_RISK)[k]} onChange={v => S('risk', { ...DEFAULT_RISK, ...settings.risk, [k]: v })} /></div>)}
-        </div></div>
-
-      <div className="card"><h3>My rules — daily checklist</h3>
-        <p className="note">Ticked in the Journal each day; analytics shows how P&L differs on days you kept every rule.</p>
-        {(settings.rules?.length ? settings.rules : DEFAULT_RULES).map((r, i, list) => <div key={r.id} style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
-          <input className="inp" value={r.text} onChange={e => S('rules', list.map(x => x.id === r.id ? { ...x, text: e.target.value } : x))} />
-          <button className="btn sm" title="Remove" onClick={() => S('rules', list.filter(x => x.id !== r.id))}>×</button></div>)}
-        <button className="btn sm" onClick={() => { const list = settings.rules?.length ? settings.rules : DEFAULT_RULES; S('rules', [...list, { id: 'r' + Date.now().toString(36), text: '' }]) }}>+ Add rule</button></div>
+      <div className="card"><h3>Moved</h3><p className="note">Commissions are now in Trades (⚙ Commissions), risk limits and the daily checklist in Journal → Rules, setup building blocks in Playbook.</p></div>
 
       <div className="card"><h3>Demo data</h3><p className="note">Load sample trades and accounts to explore.</p>
         <button className="btn" onClick={() => { if (!trades.length || confirm('Replace current data with demo? A backup downloads first.')) { if (trades.length) backup(); const d = demoData(); setTrades(d.trades); setAccounts(d.accounts); setDays(d.days) } }}>Load demo</button></div>

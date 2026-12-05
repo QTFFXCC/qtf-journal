@@ -5,7 +5,7 @@ const COL = { ok: '#4ade80', warn: '#fb923c', stop: '#f87171', off: 'rgba(255,25
 export default function RiskBar({ trades, accounts, settings, goSettings }) {
   const s = dayStatus(trades, accounts, settings)
   if (!s.configured && !s.acc.length) return <div className="note" style={{ margin: '0 0 12px' }}>
-    Set your daily risk rules in <a style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={goSettings}>Data & settings</a> to get live alerts here.</div>
+    Set your daily risk rules in <a style={{ textDecoration: 'underline', cursor: 'pointer' }} onClick={goSettings}>Journal → Rules</a> to get live alerts here.</div>
   return (
     <motion.div className="card riskbar"
       style={{ padding: '12px 16px', marginBottom: 14, borderColor: s.level === 'stop' ? 'rgba(248,113,113,.45)' : s.level === 'warn' ? 'rgba(251,146,60,.35)' : undefined }}>

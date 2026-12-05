@@ -90,7 +90,7 @@ function Today({ trades, accounts, settings, go }) {
   return <div className="card vcard">
     <VHead title="Today" right={st.configured ? `rules ${kept} of ${st.items.length} kept` : 'no rules'} />
     <div className="today">
-      {!st.configured ? <div className="note">No daily limits yet. Set max trades, daily loss and loss streak in Data &amp; settings — this panel checks them live.</div>
+      {!st.configured ? <div className="note">No daily limits yet. Set max trades, daily loss and loss streak in Journal → Rules — this panel checks them live.</div>
         : st.items.map(i => <div key={i.k} className={'rule ' + i.level}><i />{i.label}<b>{i.value}</b></div>)}
       {st.acc.map(a => <div key={a.name} className={'rule ' + a.level}><i />{a.name}<b>{a.text}</b></div>)}
       <div className="now"><small>Now</small><b>{NY()} ET</b></div>

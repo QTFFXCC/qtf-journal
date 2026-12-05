@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { C } from './theme'
 import { DEFAULT_RULES } from './risk'
+import { RulesEditor } from './Rules'
 import { setupCode } from './setup'
 import { fadeUp, Tile } from './ui'
 import { money, parseDay, todayStr, tone, ymd } from './utils'
@@ -16,7 +17,17 @@ function Scale({ value, onChange, label }) {
       style={{ cursor: 'pointer', width: 34, textAlign: 'center', padding: '5px 0', background: n <= value ? 'rgba(255,255,255,.85)' : undefined, color: n <= value ? '#0a0a0b' : undefined }}>{n}</motion.button>)}</div></div>
 }
 
-export default function Journal({ trades, allTrades, days, setDays, settings, readOnly, comments }) {
+export default function Journal(props) {
+  const { settings, setSettings, readOnly } = props, view = readOnly ? 'days' : settings?.journalView || 'days'
+  const go = v => setSettings?.(s => ({ ...s, journalView: v }))
+  if (readOnly) return <JournalDays {...props} />
+  return <div>
+    <div className="seg pviews" role="tablist">{[['days', 'Days'], ['rules', 'Rules']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
+    {view === 'rules' ? <RulesEditor settings={settings} setSettings={setSettings} /> : <JournalDays {...props} />}
+  </div>
+}
+
+function JournalDays({ trades, allTrades, days, setDays, settings, readOnly, comments }) {
   const rules = settings?.rules?.length ? settings.rules : DEFAULT_RULES
   const [sel, setSel] = useState(todayStr())
   const byDate = useMemo(() => { const m = {}; allTrades.forEach(t => { (m[t.date] ||= []).push(t) }); return m }, [allTrades])
