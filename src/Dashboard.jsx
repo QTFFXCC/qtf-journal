@@ -5,6 +5,7 @@ import { accOf, currentState, dow, groupSum, money, plain, stats, todayStr, WD }
 import { Equity3D, ResultScatter, StippleBars, VHead, replay } from './Viz'
 import { dayStatus } from './risk'
 import { setupCode } from './setup'
+import { Board, DashCalendar } from './Board'
 
 
 function Edge({ trades, s }) {
@@ -16,7 +17,7 @@ function Edge({ trades, s }) {
   const rs = trades.map(x => x.r).filter(v => v !== '' && v != null && isFinite(+v)).map(Number)
   const need = mean > 0 && sd ? Math.ceil((2 * sd / mean) ** 2) : null
   const verdict = n < 20 ? ['Too few trades to judge', C.mut] : t >= 2 ? ['Edge is statistically solid', C.win] : t >= 1 ? ['Promising — not proven yet', '#e4e4e7'] : mean > 0 ? ['Positive but could be luck', '#e4e4e7'] : ['No edge in this sample', C.loss]
-  return <motion.div className="card mt">
+  return <motion.div className="card">
     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', flexWrap: 'wrap', gap: 8 }}><h3 style={{ margin: 0 }}>Your edge vs break-even</h3><b style={{ color: verdict[1], fontSize: 14, fontWeight: 600 }}>{verdict[0]}</b></div>
     <div className="edgegrid">
       <div>
@@ -79,7 +80,7 @@ function Today({ trades, accounts, settings }) {
   </div>
 }
 
-export default function Dashboard({ trades, allTrades = trades, accounts = [], settings }) {
+export default function Dashboard({ trades, allTrades = trades, accounts = [], settings, setSettings }) {
   const s = stats(trades)
   // focus account: the open account you traded last
   const open = accounts.filter(isOpen)
@@ -115,35 +116,34 @@ export default function Dashboard({ trades, allTrades = trades, accounts = [], s
   const mistakes = groupSum(trades.filter(t => t.mistake && t.mistake !== 'None'), t => t.mistake).sort((a, b) => a.pnl - b.pnl)
   const bestHH = halfHour.reduce((b, x) => !b || x.pnl > b.pnl ? x : b, null)
   const median = (() => { const e = fut.paths.map(p => p[p.length - 1]).sort((a, b) => a - b); return e[Math.floor(e.length / 2)] })()
-  return (
-    <div>
-      <Kpis s={s} trades={trades} acc={acc} />
-      <div className="grid g21 mt">
+  const blocks = {
+    kpis: () => <Kpis s={s} trades={trades} acc={acc} />,
+    equity: () => (
         <div className="card vcard">
           <VHead title={`Equity · next 50 trades replayed`} info="Your equity so far, then 300 possible next-50-trade paths made by resampling your own results. Drag to turn, double-click to reset."
             right={<select className="sel vsel" value={sel ? sel.id : 'all'} onChange={e => setScope(e.target.value)}><option value="all">All trades</option>{open.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select>} />
           <Equity3D hist={hist} futures={fut.paths} target={acc?.target ?? null} floor={acc ? acc.floorP : null} />
           <div className="vfoot"><span className="vtag">Signal</span>{acc ? `${acc.target != null ? 'Pass' : 'Survive'} odds ${Math.round(acc.odds * 100)}% over the next 50 trades, replayed from your results on ${acc.name}.` : `Middle of 300 replays: ${money(median - hist[hist.length - 1])} over the next 50 trades.`}<span className="vhint">drag to turn</span></div>
-        </div>
-        <Today trades={allTrades} accounts={accounts} settings={settings} />
-      </div>
-      <div className="grid g2 mt">
+        </div>),
+    today: () => <Today trades={allTrades} accounts={accounts} settings={settings} />,
+    calendar: () => <DashCalendar trades={trades} />,
+    scatter: () => (
         <div className="card vcard"><VHead title={useHold ? 'Hold time × result' : 'Entry time × result'} info="Each dot is a trade: filled = win, hollow = loss. The shaded side is where your win rate drops the most." />
-          <ResultScatter points={pts} xLabel={useHold ? 'minutes held' : 'entry time'} xFmt={v => useHold ? Math.round(v) + 'm' : hhmm(v)} /></div>
+          <ResultScatter points={pts} xLabel={useHold ? 'minutes held' : 'entry time'} xFmt={v => useHold ? Math.round(v) + 'm' : hhmm(v)} /></div>),
+    halfhour: () => (
         <div className="card vcard"><VHead title="P&L by half hour · entry time" info="Net P&L of trades entered in each 30-minute window." right={bestHH ? `best ${bestHH.name} · ${money(bestHH.pnl)}` : ''} />
           <StippleBars data={halfHour} height={300} gapAfter={split >= 0 && split < halfHour.length - 1 ? split : -1}
-            groups={split >= 0 && split < halfHour.length - 1 ? [{ label: 'London', x: (split + 1) / 2 / halfHour.length }, { label: 'New York', x: (split + 1 + (halfHour.length - split - 1) / 2) / halfHour.length }] : null} /></div>
-      </div>
-      <Edge trades={trades} s={s} />
-      <div className="grid g3 mt">
-        <div className="card vcard"><VHead title="By weekday" /><StippleBars data={wd} /></div>
-        <div className="card vcard"><VHead title="By instrument" /><StippleBars data={instr} /></div>
-        <div className="card vcard"><VHead title="By theory + model" /><StippleBars data={setups} /></div>
-      </div>
-      {mistakes.length > 0 && <div className="card vcard mt"><VHead title="Cost of mistakes" right={money(mistakes.reduce((a, m) => a + m.pnl, 0))} />
+            groups={split >= 0 && split < halfHour.length - 1 ? [{ label: 'London', x: (split + 1) / 2 / halfHour.length }, { label: 'New York', x: (split + 1 + (halfHour.length - split - 1) / 2) / halfHour.length }] : null} /></div>),
+    edge: () => <Edge trades={trades} s={s} />,
+    weekday: () => <div className="card vcard"><VHead title="By weekday" /><StippleBars data={wd} /></div>,
+    instrument: () => <div className="card vcard"><VHead title="By instrument" /><StippleBars data={instr} /></div>,
+    setups: () => <div className="card vcard"><VHead title="By theory + model" /><StippleBars data={setups} /></div>,
+    mistakes: () => mistakes.length ? (
+      <div className="card vcard"><VHead title="Cost of mistakes" right={money(mistakes.reduce((a, m) => a + m.pnl, 0))} />
         <div className="grid g4">{mistakes.map(m => (
           <div key={m.name}><div style={{ display: 'flex', justifyContent: 'space-between' }}><span>{m.name}</span><b className={m.pnl < 0 ? 'neg' : 'pos'}>{money(m.pnl)}</b></div>
             <div className="bar" style={{ marginTop: 6 }}><div style={{ width: Math.min(100, Math.abs(m.pnl) / Math.abs(mistakes[0].pnl || 1) * 100) + '%', background: '#e5e5ea' }} /></div>
-            <small style={{ color: C.mut }}>{m.n} trades</small></div>))}</div></div>}
-    </div>)
+            <small style={{ color: C.mut }}>{m.n} trades</small></div>))}</div></div>) : <div className="card vcard"><VHead title="Cost of mistakes" /><div className="note" style={{ padding: '14px 0 18px' }}>No mistakes tagged yet — tag them on trades to see what they cost.</div></div>,
+  }
+  return <Board blocks={blocks} settings={settings} setSettings={setSettings} />
 }
