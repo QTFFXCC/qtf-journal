@@ -76,7 +76,7 @@ function Workspace({ j }) {
   const tabs = TABS.filter(t => t[0] !== 'mentor' || j.role === 'mentor' || j.role === 'admin')
   const [range, setRange] = useState({ k: 'all', from: '', to: todayStr() })
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur || settings.cards === 'solid') }, [settings.noBlur, settings.cards])
-  useEffect(() => { document.body.dataset.cards = settings.cards || 'glass' }, [settings.cards])
+  useEffect(() => { document.body.dataset.cards = settings.cards || 'clear' }, [settings.cards])
   useEffect(() => { document.body.dataset.font = settings.font || 'geist' }, [settings.font])
   // migrate name-linked trades to account ids
   useEffect(() => {   // one-time: passed challenges tracked as one account become challenge + separate funded account

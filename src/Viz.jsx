@@ -40,17 +40,23 @@ export function Equity3D({ hist, futures, target, floor, height = 420 }) {
     const hx = i => -1 + (i / Math.max(1, H.length - 1)) * 1.15               // history: -1 .. 0.15
     const fx = i => 0.15 + (i / Math.max(1, N - 1)) * 0.85                     // future: 0.15 .. 1
     const r = rng(11), dots = []
-    const dense = Math.min(4200, 900 + H.length * 30)
+    const dense = Math.min(9000, 2600 + H.length * 45)
     for (let k = 0; k < dense; k++) {                                          // stipple under the curve, denser near it
       const t = r() * (H.length - 1), i = Math.floor(t), f = t - i
       const v = H[i] + ((H[i + 1] ?? H[i]) - H[i]) * f
       const depth = Math.pow(r(), 2.2) * (Y(v) - Y(lo))
       dots.push([hx(t), Y(v) - depth, (r() - .5) * .08, 1 - depth * 1.2, (r() - .5) * 2.4, (r() - .5) * 1.6, (r() - .5) * 1.4, r() * .35])  // + start position & delay for the dust entrance
     }
+    const fan = []                                                             // stipple cloud under the replayed paths
+    for (let k = 0; k < 5200 && futures.length; k++) {
+      const pi = Math.floor(r() * futures.length), p = futures[pi], i = 1 + Math.floor(r() * (p.length - 1))
+      const zs = (pi / Math.max(1, futures.length - 1) - .5) * .9 * (i / (p.length - 1)), dep = Math.pow(r(), 3) * .22
+      fan.push([fx(i), Y(p[i]) - dep, zs, 1 - dep * 4])
+    }
     const median = [...futures].sort((a, b) => a[a.length - 1] - b[b.length - 1])[Math.floor(futures.length / 2)] || []
     const show = futures.filter((_, i) => i % Math.max(1, Math.floor(futures.length / 46)) === 0).slice(0, 46)
     let hiI = 0, loI = 0; H.forEach((v, i) => { if (v > H[hiI]) hiI = i; if (v < H[loI]) loI = i })
-    return { H, N, Y, hx, fx, dots, show, median, lo, hi, hiI, loI }
+    return { H, N, Y, hx, fx, dots, fan, show, median, lo, hi, hiI, loI }
   }, [hist, futures, target, floor])
 
   useEffect(() => {
@@ -68,9 +74,11 @@ export function Equity3D({ hist, futures, target, floor, height = 420 }) {
       const [x, y] = P(pt); ctx.font = '600 12px "Geist Variable",Inter,sans-serif'
       const m = ctx.measureText(text).width; ctx.font = '11px "Geist Mono Variable",monospace'; const ms = sub ? ctx.measureText(sub).width + 6 : 0
       let lx = x + dx; const tw = m + ms; if (lx + tw > w - 8) lx = Math.max(8, x - tw - 8); if (lx < 8) lx = 8
-      const box = [lx - 3, y + dy - 13, lx + tw + 3, y + dy + 4]
+      const box = [lx - 9, y + dy - 17, lx + tw + 9, y + dy + 8]
       if (placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return
       placed.push(box)
+      ctx.fillStyle = 'rgba(12,12,13,.88)'; ctx.strokeStyle = 'rgba(255,255,255,.14)'; ctx.lineWidth = 1
+      ctx.beginPath(); ctx.roundRect(lx - 7, y + dy - 15, tw + 14, 21, 6); ctx.fill(); ctx.stroke()
       ctx.font = '600 12px "Geist Variable",Inter,sans-serif'; ctx.fillStyle = '#f4f4f5'; ctx.fillText(text, lx, y + dy)
       if (sub) { ctx.font = '11px "Geist Mono Variable",monospace'; ctx.fillStyle = 'rgba(255,255,255,.45)'; ctx.fillText(sub, lx + m + 6, y + dy) }
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x, y, 2.6, 0, 7); ctx.fill()
@@ -92,6 +100,7 @@ export function Equity3D({ hist, futures, target, floor, height = 420 }) {
       const fade = Math.max(0, (prog - .75) / .25)
       if (fade > 0) {
         const last = g.H[g.H.length - 1]
+        for (const d of g.fan) { const [x, y, f] = P(d); ctx.fillStyle = `rgba(255,255,255,${(.08 + d[3] * .3) * Math.min(1, f) * fade})`; ctx.fillRect(x, y, 1.1, 1.1) }
         g.show.forEach((p, k) => {
           const zSpread = (k / Math.max(1, g.show.length - 1) - .5) * .9
           ctx.beginPath(); p.forEach((v, i) => { const [px, py] = P([g.fx(i), g.Y(v), zSpread * (i / (p.length - 1))]); i ? ctx.lineTo(px, py) : ctx.moveTo(px, py) })

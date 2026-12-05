@@ -8,9 +8,9 @@ test('look + wide', async ({ page }, info) => {
   await fakeSupabase(page); await page.goto('/'); await signIn(page)
   const go = async l => page.locator('aside button:visible', { hasText: l }).first().click()
   await go(/Settings|Data/); await page.getByRole('button', { name: 'Load demo' }).click(); await page.waitForTimeout(400)
-  await page.locator('.look').scrollIntoViewIfNeeded(); await page.locator('.lk-t', { hasText: 'Moon' }).first().click(); await page.waitForTimeout(800)
+  await page.locator('.look').scrollIntoViewIfNeeded(); await page.locator('.lk-t', { hasText: 'Terrain' }).first().click(); await page.waitForTimeout(800)
   await page.locator('.look').screenshot({ path: '/tmp/look.png' })
-  for (const b of ['Moon', 'Ink', 'Chrome', 'Silk', 'Dunes', 'Eclipse']) {
+  for (const b of ['Dust', 'Terrain', 'Orbit', 'Candles', 'Horizon']) {
     await page.locator('.lk-t', { hasText: b }).first().click(); await go(/Dashboard/); await page.waitForTimeout(1400)
     await page.screenshot({ path: `/tmp/bg-${b}.png` }); await go(/Settings|Data/)
   }

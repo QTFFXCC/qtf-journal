@@ -4,94 +4,102 @@ import { sb } from './cloud'
 // Backgrounds behind the app. Procedural ones are drawn on a canvas (monochrome, slow),
 // pictures come from your private storage. Everything drifts a little with the cursor.
 export const BACKGROUNDS = [
-  ['none', 'None'], ['flow', 'Flow'], ['moon', 'Moon'], ['ink', 'Ink'], ['porcelain', 'Porcelain'],
-  ['chrome', 'Chrome'], ['silk', 'Silk'], ['dunes', 'Dunes'], ['eclipse', 'Eclipse'],
+  ['none', 'None'], ['flow', 'Flow'], ['dust', 'Dust'], ['terrain', 'Terrain'], ['orbit', 'Orbit'], ['candles', 'Candles'], ['horizon', 'Horizon'],
 ]
+const KINDS = new Set(BACKGROUNDS.map(b => b[0]))
+export const bgOf = s => { const b = s.bg || 'flow'; return b.startsWith('pic:') || KINDS.has(b) ? b : 'flow' }
 export const CARD_STYLES = [['solid', 'Solid'], ['glass', 'Glass'], ['tint', 'Tint'], ['clear', 'Clear'], ['window', 'Window']]
-const LIGHT = { ink: .55, porcelain: .62 }          // light scenes need a default dim so white text stays readable
-export const defaultDim = bg => LIGHT[bg] ?? (bg?.startsWith('pic:') ? .45 : .15)
+export const defaultDim = bg => bg?.startsWith('pic:') ? .45 : .1
 
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+const rng = seed => { let x = seed >>> 0 || 1; return () => (x = (x * 1664525 + 1013904223) >>> 0) / 4294967296 }
+const mod = (a, n) => ((a % n) + n) % n
 
-// ——— value noise + fbm ———
-const P = new Uint8Array(512); { const p = [...Array(256).keys()]; let s = 9; for (let i = 255; i > 0; i--) { s = (s * 16807) % 2147483647; const j = s % (i + 1);[p[i], p[j]] = [p[j], p[i]] } for (let i = 0; i < 512; i++) P[i] = p[i & 255] }
-const fade = t => t * t * (3 - 2 * t)
-function noise(x, y) {
-  const X = Math.floor(x), Y = Math.floor(y), xf = x - X, yf = y - Y, xi = X & 255, yi = Y & 255
-  const a = P[P[xi] + yi] / 255, b = P[P[xi + 1] + yi] / 255, c = P[P[xi] + yi + 1] / 255, d = P[P[xi + 1] + yi + 1] / 255
-  const u = fade(xf), v = fade(yf); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v
-}
-const fbm = (x, y) => { let v = 0, a = .5; for (let o = 0; o < 4; o++) { v += a * noise(x, y); x *= 2.03; y *= 2.03; a *= .5 } return v / .9375 }
-const ss = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t) }
+// ——— our scenes: everything is made of dots, like the logo and the charts ———
+function drawScene(kind, ctx, w, h, t, thumb = false) {
+  const u = Math.max(.35, Math.min(w, h) / 900), A = Math.max(.02, (w * h) / (1600 * 900))
+  const B = thumb ? 2.4 : 1.7, S = thumb ? 1.5 : 1
+  const dot = (x, y, s, a) => { ctx.fillStyle = `rgba(255,255,255,${Math.min(1, a * B)})`; ctx.fillRect(x, y, s * S, s * S) }
+  ctx.fillStyle = '#050505'; ctx.fillRect(0, 0, w, h)
+  const glow = (x, y, r, a) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(255,255,255,${a})`); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, w, h) }
 
-// per-pixel scenes, rendered small and scaled up (soft, cheap)
-const FIELD = {
-  ink: (x, y, t) => { const w = fbm(x * 1.4 + t * .012, y * 1.4 - t * .008); const v = fbm(x * 2 + w * 2.2, y * 2 + w * 1.6 + t * .01); return 1 - ss(.5, .62, v) * .92 },
-  porcelain: (x, y, t) => { const w = fbm(x * 1.2 - t * .01, y * 1.2); const v = fbm(x * 1.8 + w * 2, y * 1.8 + w * 2 + t * .008); return .97 - ss(.48, .7, v) * .38 },
-  chrome: (x, y, t) => { const v = fbm(x * 1.6 + t * .015, y * 1.6 + fbm(x + t * .01, y) * 1.5); const b = Math.abs(Math.sin(v * 9)); return Math.pow(1 - b, 3.2) * .9 + Math.pow(v, 4) * .25 },
-  silk: (x, y, t) => { const w = fbm(x * .9 + t * .01, y * .9); const f = Math.sin((x * .8 + y * .6) * 3.2 + w * 5 + t * .05); return Math.pow((f + 1) / 2, 7) * .9 * ss(-.2, 1.4, x + y * .3) },
-}
-
-function drawField(ctx, kind, W, H, t) {
-  const img = ctx.createImageData(W, H), d = img.data, f = FIELD[kind], k = 3 / Math.max(W, H)
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const g = Math.max(0, Math.min(255, f(i * k, j * k, t) * 255)) | 0, o = (j * W + i) * 4
-    d[o] = d[o + 1] = d[o + 2] = g; d[o + 3] = 255
-  }
-  ctx.putImageData(img, 0, 0)
-}
-
-function ridge(seed, n, rough) { const r = []; for (let i = 0; i <= n; i++) r.push(fbm(i / n * rough + seed, seed * 1.7)); return r }
-function drawVector(ctx, kind, w, h, t) {
-  ctx.clearRect(0, 0, w, h)
-  if (kind === 'moon') {
-    const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#2a2a2c'); sky.addColorStop(.55, '#0e0e0f'); sky.addColorStop(1, '#050505'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h)
-    const mx = w * .62, my = h * .24, mr = Math.min(w, h) * .055
-    const glow = ctx.createRadialGradient(mx, my, mr * .8, mx, my, mr * 7); glow.addColorStop(0, 'rgba(255,255,255,.22)'); glow.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = glow; ctx.fillRect(0, 0, w, h)
-    const disc = ctx.createRadialGradient(mx - mr * .3, my - mr * .3, mr * .1, mx, my, mr); disc.addColorStop(0, '#f4f4f5'); disc.addColorStop(1, '#bdbdc2'); ctx.fillStyle = disc; ctx.beginPath(); ctx.arc(mx, my, mr, 0, 7); ctx.fill()
-    ;[[.5, '#1c1c1e', 3, .18], [.6, '#121213', 5, .2], [.72, '#09090a', 7, .22], [.84, '#050505', 9, .2]].forEach(([base, c, s, amp]) => {
-      const r = ridge(s, 120, 4); ctx.beginPath(); ctx.moveTo(0, h)
-      r.forEach((v, i) => ctx.lineTo(i / 120 * w, h * (base - v * amp + .06))); ctx.lineTo(w, h); ctx.fillStyle = c; ctx.fill()
-    })
-    const mist = ctx.createLinearGradient(0, h * .55, 0, h); mist.addColorStop(0, 'rgba(255,255,255,0)'); mist.addColorStop(.5, `rgba(255,255,255,${.035 + .02 * Math.sin(t * .2)})`); mist.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = mist; ctx.fillRect(0, h * .55, w, h * .45)
-  }
-  if (kind === 'dunes') {
-    const sky = ctx.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#1a1a1b'); sky.addColorStop(.5, '#0b0b0c'); sky.addColorStop(1, '#050505'); ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h)
-    const sx = w * .66, sy = h * .3, sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, h * .25); sg.addColorStop(0, 'rgba(255,255,255,.9)'); sg.addColorStop(.03, 'rgba(255,255,255,.35)'); sg.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = sg; ctx.fillRect(0, 0, w, h)
-    for (let l = 0; l < 6; l++) {
-      const base = h * (.5 + l * .09), ph = l * 1.7 + t * .02 * (l + 1)
-      ctx.beginPath(); ctx.moveTo(0, h)
-      for (let i = 0; i <= 100; i++) { const x = i / 100; ctx.lineTo(x * w, base - Math.sin(x * (2.2 + l * .4) + ph) * h * .035 - Math.sin(x * 7 + ph * 1.3) * h * .008) }
-      ctx.lineTo(w, h); const g = ctx.createLinearGradient(0, base - h * .05, 0, base + h * .1)
-      g.addColorStop(0, `rgba(${150 - l * 22},${150 - l * 22},${155 - l * 22},1)`); g.addColorStop(.25, `rgb(${40 - l * 5},${40 - l * 5},${42 - l * 5})`); g.addColorStop(1, '#050505')
-      ctx.fillStyle = g; ctx.fill()
+  if (kind === 'dust') {                       // slow drifting dust at three depths
+    glow(w * .78, h * .12, Math.max(w, h) * .55, .07)
+    const r = rng(3), n = Math.round(1700 * A)
+    for (let i = 0; i < n; i++) {
+      const x0 = r() * w, y0 = r() * h, z = .15 + .85 * Math.pow(r(), 1.6), ph = r() * 6.28
+      const x = mod(x0 + t * 10 * z, w), y = mod(y0 - t * 3 * z + Math.sin(t * .25 + ph) * 6 * z, h)
+      dot(x, y, Math.max(.8, (.6 + 1.8 * z) * u * 1.4), .1 + .6 * z * z)
     }
   }
-  if (kind === 'eclipse') {
-    ctx.fillStyle = '#030303'; ctx.fillRect(0, 0, w, h)
-    const cx = w * .5, cy = h * .42, r = Math.min(w, h) * .14, p = 1 + .04 * Math.sin(t * .4)
-    const hz = ctx.createLinearGradient(0, 0, w, 0); hz.addColorStop(0, 'rgba(255,255,255,0)'); hz.addColorStop(.5, 'rgba(255,255,255,.5)'); hz.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = hz; ctx.fillRect(0, cy - .5, w, 1)
-    const c = ctx.createRadialGradient(cx, cy, r * .96, cx, cy, r * 2.6 * p); c.addColorStop(0, 'rgba(255,255,255,.95)'); c.addColorStop(.06, 'rgba(255,255,255,.35)'); c.addColorStop(.3, 'rgba(255,255,255,.08)'); c.addColorStop(1, 'rgba(255,255,255,0)')
-    ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, cy, r * 2.6 * p, 0, 7); ctx.fill()
-    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fill()
+
+  if (kind === 'terrain') {                    // stippled hills, back to front; the front ones cover the back
+    const L = 7
+    for (let l = 0; l < L; l++) {
+      const base = h * (.4 + l * .085), f1 = 1.6 + l * .35, ph = l * 1.3 + t * .025 * (l + 1)
+      const ridge = x => base - (Math.sin(x / w * f1 * Math.PI + ph) * .5 + .5) * h * .07 - Math.sin(x / w * 8 + l * 2 + t * .04) * h * .012
+      ctx.beginPath(); ctx.moveTo(0, h); for (let x = 0; x <= w; x += 8) ctx.lineTo(x, ridge(x)); ctx.lineTo(w, h); ctx.fillStyle = '#050505'; ctx.fill()
+      const r = rng(20 + l), n = Math.round((700 + l * 260) * A), deep = h * .2, lift = .22 + l * .1
+      for (let i = 0; i < n; i++) { const x = r() * w, d = Math.pow(r(), 1.9) * deep; dot(x, ridge(x) + d, Math.max(.8, 1.1 * u), (1 - d / deep) * lift) }
+      for (let x = 0; x <= w; x += 3 * u + 1) dot(x, ridge(x), Math.max(.8, 1.2 * u), .25 + l * .08)
+    }
+  }
+
+  if (kind === 'orbit') {                      // dotted rings turning at their own pace — the logo, scaled to the sky
+    const cx = w * .72, cy = h * .3, R = Math.hypot(w, h) * .75, gap = 34 * u
+    glow(cx, cy, R * .35, .06)
+    for (let k = 1; k * gap < R; k++) {
+      const rad = k * gap, n = Math.max(12, Math.floor(2 * Math.PI * rad / (9 * u))), rot = t * .05 * (k % 2 ? 1 : -1) / (1 + k * .08)
+      const a = .5 * Math.exp(-rad / (R * .4))
+      for (let i = 0; i < n; i++) { const an = i / n * 6.283 + rot; dot(cx + rad * Math.cos(an), cy + rad * Math.sin(an), Math.max(.8, 1.3 * u), a) }
+      const pa = k * 2.39 + rot * 3; ctx.fillStyle = `rgba(255,255,255,${Math.min(.9, a * 2.2)})`; ctx.beginPath(); ctx.arc(cx + rad * Math.cos(pa), cy + rad * Math.sin(pa), Math.max(1.2, 3 * u), 0, 7); ctx.fill()
+    }
+  }
+
+  if (kind === 'candles') {                    // a giant stippled chart scrolling by in the lower half
+    const r = rng(77), N = 90, ser = []; let p = 0
+    for (let i = 0; i < N; i++) { const o = p, c = o + (r() - .48) * 6, hi = Math.max(o, c) + r() * 3, lo = Math.min(o, c) - r() * 3; ser.push([o, c, hi, lo]); p = c }
+    ser.forEach((c, i) => { const k = -p * i / N; c[0] += k; c[1] += k; c[2] += k; c[3] += k })      // closes where it opened → seamless loop
+    const mn = Math.min(...ser.map(c => c[3])), mx = Math.max(...ser.map(c => c[2]))
+    const top = h * .38, bot = h * .95, Y = v => bot - (v - mn) / (mx - mn) * (bot - top)
+    const step = 44 * u, cw = 22 * u, span = N * step, off = mod(t * 8, span)
+    const r2 = rng(5)
+    for (let j = 0; j * step < w + span; j++) {
+      const i = j % N, c = ser[i], x = j * step - off; if (x < -step || x > w + step) { for (let q = 0; q < 40; q++) r2(); continue }
+      const bull = c[1] >= c[0], yT = Y(Math.max(c[0], c[1])), yB = Y(Math.min(c[0], c[1])), bh = Math.max(2, yB - yT)
+      for (let y = Y(c[2]); y < Y(c[3]); y += 3.5 * u + .5) dot(x + cw / 2, y, Math.max(.8, 1.1 * u), .3)
+      const n = Math.round(cw * bh / (bull ? 9 : 26) / u / u * u * u * 1)
+      for (let q = 0; q < Math.min(n, 900); q++) dot(x + r2() * cw, yT + r2() * bh, Math.max(.8, 1.2 * u), bull ? .5 + r2() * .35 : .18 + r2() * .2)
+    }
+    const fade = ctx.createLinearGradient(0, top - h * .05, 0, h); fade.addColorStop(0, 'rgba(5,5,5,1)'); fade.addColorStop(.25, 'rgba(5,5,5,0)'); fade.addColorStop(1, 'rgba(5,5,5,.5)'); ctx.fillStyle = fade; ctx.fillRect(0, 0, w, h)
+  }
+
+  if (kind === 'horizon') {                    // a dotted floor rolling toward you under a soft horizon
+    const hy = h * .42, H0 = h * .6, cols = 46
+    glow(w * .5, hy, Math.max(w, h) * .45, .08)
+    ctx.fillStyle = 'rgba(255,255,255,.22)'; ctx.fillRect(0, hy, w, 1)
+    const sh = mod(t * .35, .5)
+    for (let zi = 0; zi < 70; zi++) {
+      const z = 1 + zi * .5 - sh; if (z < .9) continue
+      for (let xi = -cols; xi <= cols; xi++) {
+        const X = xi * .55, e = Math.sin(X * .45 + z * .55 - t * .6) * .22 + Math.sin(X * .17 - z * .3) * .2
+        const x = w / 2 + X * w * .16 / z, y = hy + H0 / z - e * H0 * .35 / z
+        if (x < -5 || x > w + 5 || y < hy) continue
+        dot(x, y, Math.max(.8, 2.2 * u / Math.sqrt(z)), Math.min(.75, 1.4 / z) * (.4 + e))
+      }
+    }
   }
 }
-
-const VECTOR = new Set(['moon', 'dunes', 'eclipse'])
 
 function Scene({ kind }) {
   const ref = useRef()
   useEffect(() => {
     const cv = ref.current, ctx = cv.getContext('2d'); let raf = 0, alive = true, last = 0
-    const field = !VECTOR.has(kind), still = reduce()
-    const size = () => {
-      if (field) { const s = (kind === 'chrome' ? 320 : 220) / Math.max(innerWidth, innerHeight); cv.width = Math.round(innerWidth * s); cv.height = Math.round(innerHeight * s) }
-      else { cv.width = innerWidth; cv.height = innerHeight }
-    }
+    const still = reduce()
+    const size = () => { cv.width = innerWidth; cv.height = innerHeight }
     const frame = now => {
       if (!alive) return
-      const fps = field ? 20 : 15
-      if (now - last > 1000 / fps && !document.hidden) { last = now; const t = still ? 40 : now / 1000; field ? drawField(ctx, kind, cv.width, cv.height, t) : drawVector(ctx, kind, cv.width, cv.height, t) }
+      if (now - last > 1000 / 24 && !document.hidden) { last = now; drawScene(kind, ctx, cv.width, cv.height, still ? 30 : now / 1000) }
       if (!still) raf = requestAnimationFrame(frame)
     }
     size(); frame(performance.now() + 1e4)
@@ -116,8 +124,19 @@ export function usePicUrl(path) {
   return u
 }
 
+// film grain: fine white and black specks over the whole UI (cards included) — the "rough paper" feel
+let grainURL = null
+function grainTexture() {
+  if (grainURL) return grainURL
+  const c = document.createElement('canvas'); c.width = c.height = 220; const x = c.getContext('2d'), im = x.createImageData(220, 220), r = rng(42)
+  for (let i = 0; i < im.data.length; i += 4) { const v = r(); if (v < .5) { const lit = r() < .5; im.data[i] = im.data[i + 1] = im.data[i + 2] = lit ? 255 : 0; im.data[i + 3] = Math.floor(r() * (lit ? 34 : 60)) } }
+  x.putImageData(im, 0, 0); return (grainURL = c.toDataURL())
+}
+
 export default function Backdrop({ settings }) {
-  const bg = settings.bg || 'flow', dim = settings.bgDim ?? defaultDim(bg)
+  useEffect(() => { document.documentElement.style.setProperty('--grain-img', `url(${grainTexture()})`) }, [])
+  useEffect(() => { document.documentElement.style.setProperty('--grain-o', String((settings.grain ?? 55) / 100)) }, [settings.grain])
+  const bg = bgOf(settings), dim = settings.bgDim ?? defaultDim(bg)
   const pic = bg.startsWith('pic:') ? bg.slice(4) : null, url = usePicUrl(pic)
   const wrap = useRef()
   useEffect(() => {                                       // parallax: the scene drifts a few px against the cursor
@@ -132,7 +151,7 @@ export default function Backdrop({ settings }) {
   return <div className={'bd' + (hero ? ' hero' : '')} aria-hidden="true">
     <div className="bd-in" ref={wrap}>
       {bg === 'flow' && <div className="silk"><i /><i /><i /></div>}
-      {FIELD[bg] || VECTOR.has(bg) ? <Scene key={bg} kind={bg} /> : null}
+      {KINDS.has(bg) && bg !== 'none' && bg !== 'flow' ? <Scene key={bg} kind={bg} /> : null}
       {pic && url && <div className="bd-pic" style={{ backgroundImage: `url("${url}")`, backgroundPosition: `${f.x}% ${f.y}%` }} />}
     </div>
     <div className="bd-dim" style={{ opacity: dim }} />
@@ -155,11 +174,7 @@ export const removeBackground = path => sb.storage.from('screenshots').remove([p
 // ——— small previews for the picker ———
 function Thumb({ kind }) {
   const ref = useRef()
-  useEffect(() => {
-    const cv = ref.current; if (!cv || kind === 'none' || kind === 'flow') return
-    const ctx = cv.getContext('2d')
-    if (FIELD[kind]) { cv.width = 96; cv.height = 60; drawField(ctx, kind, 96, 60, 40) } else { cv.width = 192; cv.height = 120; drawVector(ctx, kind, 192, 120, 0) }
-  }, [kind])
+  useEffect(() => { const cv = ref.current; if (!cv || kind === 'none' || kind === 'flow') return; cv.width = 240; cv.height = 150; drawScene(kind, cv.getContext('2d'), 240, 150, 30, true) }, [kind])
   if (kind === 'flow') return <div className="th-flow"><i /><i /></div>
   return <canvas ref={ref} />
 }
@@ -168,7 +183,8 @@ function PicThumb({ path }) { const u = usePicUrl(path); return u ? <img src={u}
 
 export function Look({ settings, setSettings, uid }) {
   const S = (k, v) => setSettings(s => ({ ...s, [k]: v }))
-  const bg = settings.bg || 'flow', pics = settings.bgPics || [], [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const bg = bgOf(settings), pics = settings.bgPics || [], [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  const cardsDefault = 'clear'
   const pick = v => setSettings(s => ({ ...s, bg: v, bgDim: undefined }))
   const add = async f => {
     if (!f || !/^image\/(jpeg|png|webp)$/.test(f.type)) return setErr('JPG, PNG or WebP only.')
@@ -184,7 +200,7 @@ export function Look({ settings, setSettings, uid }) {
   return <div className="card look"><h3>Look</h3>
     <div className="lk-lab">Background</div>
     <div className="lk-grid">{BACKGROUNDS.map(([v, l]) => <button key={v} className={'lk-t' + (bg === v ? ' on' : '')} onClick={() => pick(v)}><span className="lk-img"><Thumb kind={v} /></span><b>{l}{bg === v && ' ✓'}</b></button>)}</div>
-    <div className="note">Scenes move slowly and drift a little with your cursor.</div>
+    <div className="note">Our own scenes, all drawn from dots. They move slowly and drift a little with your cursor.</div>
 
     <div className="lk-lab">Your pictures</div>
     <div className="lk-grid">
@@ -205,8 +221,11 @@ export function Look({ settings, setSettings, uid }) {
     {bg !== 'none' && <><div className="lk-lab">Dim · {Math.round(dim * 100)}%</div>
       <input className="lk-range" type="range" min="0" max="85" value={Math.round(dim * 100)} onChange={e => S('bgDim', +e.target.value / 100)} /></>}
 
+    <div className="lk-lab">Grain · {settings.grain ?? 55}%</div>
+    <input className="lk-range" type="range" min="0" max="100" value={settings.grain ?? 55} onChange={e => S('grain', +e.target.value)} />
+
     <div className="lk-lab">Cards</div>
-    <div className="lk-grid">{CARD_STYLES.map(([v, l]) => <button key={v} className={'lk-t' + ((settings.cards || 'glass') === v ? ' on' : '')} onClick={() => S('cards', v)}>
-      <span className={'lk-img lk-cards c-' + v}><i /><i /></span><b>{l}{(settings.cards || 'glass') === v && ' ✓'}</b></button>)}</div>
+    <div className="lk-grid">{CARD_STYLES.map(([v, l]) => <button key={v} className={'lk-t' + ((settings.cards || 'clear') === v ? ' on' : '')} onClick={() => S('cards', v)}>
+      <span className={'lk-img lk-cards c-' + v}><i /><i /></span><b>{l}{(settings.cards || 'clear') === v && ' ✓'}</b></button>)}</div>
   </div>
 }
