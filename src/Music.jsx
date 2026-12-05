@@ -84,6 +84,16 @@ function useEngine() { const [, f] = useState(0); useEffect(() => { const h = ()
 // Spotify: any track / album / playlist / episode / show link; plays in full when you're signed in to Spotify in this browser
 const SPOTIFY = [['playlist/37i9dQZF1DWZeKCadgRdKQ', 'Deep Focus', 'Spotify · ambient for concentration'], ['playlist/37i9dQZF1DWWQRwui0ExPn', 'Lofi Beats', 'Spotify · chill beats'], ['playlist/37i9dQZF1DX4sWSpwq3LiO', 'Peaceful Piano', 'Spotify · calm piano']]
 const spId = u => { const m = String(u || '').match(/spotify(?:\.com\/(?:intl-\w+\/)?|:)(track|album|playlist|episode|show|artist)[/:]([A-Za-z0-9]{22})/); return m ? m[1] + '/' + m[2] : null }
+// Yandex Music and Apple Music: paste a link to a track, album or playlist — it opens in their own player in the corner
+function otherEmbed(u) {
+  u = String(u || '').trim()
+  let m = u.match(/music\.yandex\.\w+\/album\/(\d+)\/track\/(\d+)/); if (m) return { kind: 'Yandex Music', src: `https://music.yandex.ru/iframe/#track/${m[2]}/${m[1]}`, h: 100 }
+  m = u.match(/music\.yandex\.\w+\/album\/(\d+)/); if (m) return { kind: 'Yandex Music', src: `https://music.yandex.ru/iframe/#album/${m[1]}`, h: 360 }
+  m = u.match(/music\.yandex\.\w+\/users\/([^/]+)\/playlists\/(\d+)/); if (m) return { kind: 'Yandex Music', src: `https://music.yandex.ru/iframe/#playlist/${m[1]}/${m[2]}`, h: 360 }
+  m = u.match(/music\.yandex\.\w+\/playlists\/([\w.-]+)/); if (m) return { kind: 'Yandex Music', src: `https://music.yandex.ru/iframe/playlist/${m[1]}`, h: 360 }
+  m = u.match(/^https?:\/\/(?:embed\.)?music\.apple\.com\/(.+)$/); if (m) return { kind: 'Apple Music', src: `https://embed.music.apple.com/${m[1]}`, h: /[?&]i=/.test(u) || /\/song\//.test(u) ? 175 : 450 }
+  return null
+}
 const ytId = u => (String(u || '').match(/(?:youtu\.be\/|v=|\/embed\/|\/live\/|\/shorts\/)([\w-]{11})/) || [])[1]
 const ytList = u => (String(u || '').match(/[?&]list=([\w-]+)/) || [])[1]
 
@@ -94,12 +104,13 @@ export default function Music({ settings, setSettings }) {
   useEffect(() => { if (!open) return; const h = ev => { if (box.current && !box.current.contains(ev.target)) setOpen(false) }; const k = ev => ev.key === 'Escape' && setOpen(false)
     addEventListener('pointerdown', h); addEventListener('keydown', k); return () => { removeEventListener('pointerdown', h); removeEventListener('keydown', k) } }, [open])
   const save = patch => setSettings(s => ({ ...s, music: { ...(s.music || {}), ...patch } }))
-  const pick = src => { setYt(false); setSp(null); if (e.src === src) return stop(); play(src); save({ last: src }) }
-  const playing = !!e.src || yt || !!sp
-  const playSp = id => { stop(); setYt(false); setSp(id); save({ last: 'sp:' + id }) }
+  const pick = src => { setYt(false); setSp(null); setOt(null); if (e.src === src) return stop(); play(src); save({ last: src }) }
+  const playing = !!e.src || yt || !!sp || !!ot
+  const playSp = id => { stop(); setYt(false); setOt(null); setSp(id); save({ last: 'sp:' + id }) }
+  const playOt = url => { const x = otherEmbed(url); if (!x) return; stop(); setYt(false); setSp(null); setOt(x); save({ other: url, last: 'ot' }) }
   const id = ytId(M.yt), list = ytList(M.yt)
-  const toggleMain = () => { if (playing) { stop(); setYt(false); setSp(null) } else if (M.last === 'yt' && id) { stop(); setYt(true) } else if (M.last?.startsWith('sp:')) setSp(M.last.slice(3)); else play(M.last || 'radio:groovesalad') }
-  const nowName = sp ? 'Spotify' : yt ? 'YouTube' : e.src?.startsWith('radio:') ? RADIO.find(r => 'radio:' + r[0] === e.src)?.[1] : NOISE.find(n => 'noise:' + n[0] === e.src)?.[1]
+  const toggleMain = () => { if (playing) { stop(); setYt(false); setSp(null); setOt(null) } else if (M.last === 'ot' && otherEmbed(M.other)) setOt(otherEmbed(M.other)); else if (M.last === 'yt' && id) { stop(); setYt(true) } else if (M.last?.startsWith('sp:')) setSp(M.last.slice(3)); else play(M.last || 'radio:groovesalad') }
+  const nowName = ot ? ot.kind : sp ? 'Spotify' : yt ? 'YouTube' : e.src?.startsWith('radio:') ? RADIO.find(r => 'radio:' + r[0] === e.src)?.[1] : NOISE.find(n => 'noise:' + n[0] === e.src)?.[1]
 
   return <div className={'mus' + (open ? ' open' : '') + (playing ? ' on' : '')} ref={box}>
     {open && <div className="mus-panel" role="dialog" aria-label="Focus music">
@@ -116,19 +127,28 @@ export default function Music({ settings, setSettings }) {
       </form>
       {spLink && !spId(spLink) && <div className="note neg">That doesn’t look like a Spotify link.</div>}
       <div className="note">Full tracks play if you’re signed in to Spotify in this browser, otherwise 30-second previews.</div>
+      <div className="mus-lab">Yandex Music · Apple Music</div>
+      <form className="mus-yt" onSubmit={ev => { ev.preventDefault(); playOt(otLink) }}>
+        <input className="inp" placeholder="Paste a Yandex or Apple Music link" value={otLink} onChange={ev => setOtLink(ev.target.value)} aria-label="Yandex or Apple Music link" />
+        <button className="btn sm">Play</button>
+      </form>
+      {otLink && !otherEmbed(otLink) && <div className="note neg">Paste a link to a track, album or playlist from music.yandex or music.apple.com.</div>}
+      <div className="note">Signed in to Yandex Plus or Apple Music in this browser — full tracks; otherwise previews.</div>
       <div className="mus-lab">Your YouTube</div>
-      <form className="mus-yt" onSubmit={ev => { ev.preventDefault(); if (!ytId(link)) return; save({ yt: link, last: 'yt' }); stop(); setSp(null); setYt(true) }}>
+      <form className="mus-yt" onSubmit={ev => { ev.preventDefault(); if (!ytId(link)) return; save({ yt: link, last: 'yt' }); stop(); setSp(null); setOt(null); setYt(true) }}>
         <input className="inp" placeholder="Paste a YouTube link" value={link} onChange={ev => setLink(ev.target.value)} aria-label="YouTube link" />
         <button className="btn sm">Play</button>
       </form>
       {link && !ytId(link) && <div className="note neg">That doesn’t look like a YouTube video link.</div>}
-      {!yt && !sp && <div className="mus-vol"><span>Volume</span><input type="range" min="0" max="100" value={Math.round(e.vol * 100)} onChange={ev => { setVol(+ev.target.value / 100); save({ vol: +ev.target.value / 100 }) }} aria-label="Volume" /></div>}
+      {!yt && !sp && !ot && <div className="mus-vol"><span>Volume</span><input type="range" min="0" max="100" value={Math.round(e.vol * 100)} onChange={ev => { setVol(+ev.target.value / 100); save({ vol: +ev.target.value / 100 }) }} aria-label="Volume" /></div>}
       {e.err && <div className="note neg">{e.err}</div>}
       {e.src?.startsWith('radio:') && e.note && <div className="note">Connection is slow — switched to a lighter stream.</div>}
       <div className="note">Radio by SomaFM — free and listener-supported.</div>
     </div>}
     {yt && id && <div className="mus-video"><iframe title="YouTube player" src={`https://www.youtube-nocookie.com/embed/${id}?autoplay=1&loop=1${list ? '&list=' + list : '&playlist=' + id}`} allow="autoplay; encrypted-media" />
       <button className="mus-x" aria-label="Stop YouTube" onClick={() => setYt(false)}>×</button></div>}
+    {ot && <div className="mus-video mus-sp" style={{ height: ot.h }}><iframe title={ot.kind + ' player'} src={ot.src} allow="autoplay *; encrypted-media *; clipboard-write" sandbox="allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation" />
+      <button className="mus-x" aria-label={'Close ' + ot.kind} onClick={() => setOt(null)}>×</button></div>}
     {sp && <div className="mus-video mus-sp"><iframe title="Spotify player" src={`https://open.spotify.com/embed/${sp}?utm_source=generator&theme=0`} allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy" />
       <button className="mus-x" aria-label="Close Spotify" onClick={() => setSp(null)}>×</button></div>}
     <div className="mus-bar">
