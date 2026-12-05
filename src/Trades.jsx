@@ -158,12 +158,13 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
       <div className="full"><label>Taken by plan?</label><div className="seg" style={{ maxWidth: 320 }}>
         <button className={'l' + (t.onPlan === 'yes' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'yes' ? '' : 'yes')}>By plan</button>
         <button className={'s' + (t.onPlan === 'no' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'no' ? '' : 'no')}>Off plan</button></div></div>
+      <div className="full"><label>Execution quality</label><div className="stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= t.rating ? 'on' : ''} onClick={() => set('rating', n)}>★</button>)}</div></div>
       <div className="full"><label>Screenshot</label>
         <ShotDrop readOnly={readOnly} img={t.img} onImage={img => setT(p => ({ ...p, img, imgPath: '' }))} onRemove={() => setT(p => ({ ...p, img: '', imgPath: '' }))} /></div>
       <div className="full"><label>Note</label><textarea className="inp" rows={full ? 4 : 2} placeholder="Why you took it, what you learned…" value={t.note} onChange={e => set('note', e.target.value)} /></div>
     </div>
     {!readOnly && <button type="button" className="more-btn" onClick={() => setFull(!full)}>
-      <span>{full ? '− Hide details' : '+ More details'}</span><em>{full ? 'quick mode next time' : 'entry / exit / stop, R, fees, MAE / MFE, tags, emotion, rating'}</em></button>}
+      <span>{full ? '− Hide details' : '+ More details'}</span><em>{full ? 'quick mode next time' : 'entry / exit / stop, R, fees, MAE / MFE, tags, emotion'}</em></button>}
     {full && <div className="form details">
       <div className="full"><label>Entry arguments (tags)</label><TagPicker value={t.tags || []} onChange={v => set('tags', v)} known={known} /></div>
       {num('entry', 'Entry')}{num('exit', 'Exit')}{num('stop', 'Stop')}{num('qty', 'Contracts')}
@@ -174,7 +175,6 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
       <div />
       <div><label>Emotion</label>{sel('emotion', EMOTIONS)}</div>
       <div><label>Mistake</label>{sel('mistake', MISTAKES)}</div>
-      <div className="full"><label>Execution quality</label><div className="stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= t.rating ? 'on' : ''} onClick={() => set('rating', n)}>★</button>)}</div></div>
     </div>}
     </fieldset>
     {(() => { const w = tradeWarnings(t, allTrades || [], settings, isNew); const risk = tradeRisk(t)

@@ -368,6 +368,7 @@ test('quick trade form: lite by default, details on demand and remembered', asyn
   const d = page.locator('.drawer')
   await expect(d.locator('label:text-is("Entry")')).toHaveCount(0)               // no entry/exit/MAE in quick mode
   await expect(d.locator('label:text-is("MFE $ (max favorable)")')).toHaveCount(0)
+  await expect(d.locator('.stars button')).toHaveCount(5)                        // rating stays in quick mode
   await d.getByPlaceholder('e.g. 250').fill('300')
   await d.getByRole('button', { name: 'Loss', exact: true }).click()
   await expect(d.getByPlaceholder('e.g. 250')).toHaveValue('-300')
