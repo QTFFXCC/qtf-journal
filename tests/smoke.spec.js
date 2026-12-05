@@ -1,8 +1,10 @@
 import { expect, test } from '@playwright/test'
 
-const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Share: 'Share', Guide: 'Guide' }
+const SHORT = { Dashboard: 'Home', Trades: 'Trades', Journal: 'Journal', Setups: 'Setups', Analytics: 'Stats', Simulator: 'Sim', Accounts: 'Accounts', Achievements: 'Wins', Mentoring: 'Learn', Mentor: 'Mentor', 'Data & settings': 'Settings', Money: 'Money', Habits: 'Habits', Planner: 'Plan', Share: 'Share', Guide: 'Guide' }
 // desktop shows full labels, the phone's bottom bar short ones
+const LIFE = ['Planner', 'Money', 'Habits'], BOTH = ['Data & settings', 'Guide']
 const nav = async (page, label) => {
+  if (!BOTH.includes(label)) await page.locator('.spaces button:visible', { hasText: LIFE.includes(label) ? 'Life' : 'Trading' }).click()
   const full = page.locator('aside button', { has: page.locator('em.full', { hasText: new RegExp(`^${label.replace(/[&]/g, '\\$&')}$`) }) })
   if (await full.locator('em.full').isVisible()) return full.click()
   return page.locator('aside button', { has: page.locator('em.short', { hasText: new RegExp(`^${SHORT[label]}$`) }) }).click()
@@ -402,4 +404,37 @@ test('share card renders and info hints open', async ({ page }) => {
   const blank = await page.locator('.share-prev canvas').evaluate(c => { const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let lit = 0; for (let i = 0; i < d.length; i += 400) if (d[i] > 200) lit++; return lit })
   expect(blank).toBeGreaterThan(50)
   await nav(page, 'Analytics'); await page.locator('button.vi').first().click(); await expect(page.locator('.tip')).toBeVisible()
+})
+
+test('planner: quick add with date and priority, matrix, goal, countdown, focus timer', async ({ page }) => {
+  await nav(page, 'Planner')
+  await page.getByLabel('New task').first().fill('Call broker tomorrow !!'); await page.getByLabel('New task').first().press('Enter')
+  await page.getByLabel('New task').first().fill('Read trading book'); await page.getByLabel('New task').first().press('Enter')
+  await expect(page.locator('.trow')).toHaveCount(2)
+  await expect(page.locator('.trow', { hasText: 'Call broker' })).toContainText('Tomorrow')
+  await page.getByRole('tab', { name: 'Matrix' }).click()
+  await expect(page.locator('.q-do .trow')).toHaveCount(1); await expect(page.locator('.q-drop .trow')).toHaveCount(1)
+  await page.getByLabel('Move Read trading book').selectOption('plan'); await expect(page.locator('.q-plan .trow')).toHaveCount(1)
+  await page.getByRole('tab', { name: 'Goals' }).click()
+  await page.getByLabel('Goal', { exact: true }).fill('10k payouts'); await page.getByLabel('Target').fill('10000'); await page.getByRole('button', { name: 'Add goal' }).click()
+  await page.getByLabel('Progress for 10k payouts').fill('2500'); await page.getByLabel('Progress for 10k payouts').press('Enter')
+  await expect(page.locator('.goal')).toContainText('25%')
+  await page.getByRole('tab', { name: 'Countdown' }).click()
+  await page.getByLabel('Event', { exact: true }).fill('Flight home'); await page.getByLabel('Event date').fill('2030-01-01'); await page.getByRole('button', { name: 'Add countdown' }).click()
+  await expect(page.locator('.cbig')).toContainText('Flight home')
+  await page.getByRole('tab', { name: 'Focus' }).click(); await page.getByRole('button', { name: 'Start' }).click()
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()
+  await nav(page, 'Money'); await nav(page, 'Planner'); await page.getByRole('tab', { name: 'Focus' }).click()
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible()            // timer survives page switches
+  await page.getByRole('button', { name: 'Pause' }).click()
+  await page.getByRole('tab', { name: 'Calendar' }).click(); await expect(page.locator('.pc .pce').first()).toBeVisible()
+})
+
+test('money: custom expense type and insights', async ({ page }) => {
+  await nav(page, 'Money')
+  await page.getByRole('button', { name: '+ Edit types' }).click(); await page.getByLabel('New category').fill('Coffee'); await page.getByLabel('New category').press('Enter')
+  await page.getByRole('button', { name: 'Done' }).click()
+  await page.locator('.qamt').fill('5'); await page.locator('.qamt').press('Enter')
+  await expect(page.locator('.erow').first()).toContainText('Coffee')
+  await expect(page.locator('.insights')).toContainText('Coffee is your biggest category')
 })

@@ -57,10 +57,10 @@ export function diffCollection(local, snap) {
   return { toPush, snap: next }
 }
 
-export const COLLECTIONS = ['trades', 'accounts', 'days', 'certs', 'expenses', 'habits']
+export const COLLECTIONS = ['trades', 'accounts', 'days', 'certs', 'expenses', 'habits', 'plans']
 // Life apps get their own private tables (no mentor access). Until those tables exist, their data rides
 // inside your settings row instead, and moves into the tables automatically once they appear.
-const LIFE = new Set(['expenses', 'habits'])
+const LIFE = new Set(['expenses', 'habits', 'plans'])
 const isMissing = e => e && (e.code === '42P01' || e.code === 'PGRST205' || /does not exist|schema cache/i.test(e.message || ''))
 
 // Everything for the signed-in user, straight from the cloud (RLS limits rows to this user).

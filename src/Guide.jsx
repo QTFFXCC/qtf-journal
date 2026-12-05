@@ -33,8 +33,16 @@ const SECTIONS = [
     '“Hide dollar amounts” swaps money for R, win rate and counts — good for public channels.',
     'Share sends it straight to apps on your phone; on desktop use Download or Copy image and paste into Telegram/X/Discord.',
   ]],
+  ['Planner', [
+    'Life → Planner holds tasks, a calendar, the Eisenhower matrix, goals, a focus timer and countdowns in one place.',
+    'Quick add understands shortcuts: “!” important, “!!” important + urgent, “today”, “tomorrow”, a weekday like “fri”, or a date like “12/20”.',
+    'Matrix: drag tasks between quadrants (or use the small menu on phone). Spend most of your time in “Schedule” — important, not urgent.',
+    'Goals: give a target (e.g. 10000 $) and update the number, or leave it empty and link tasks — progress comes from tasks done.',
+    'Focus: 25/5 by default, every 4th break is long. Pick a task first so its time adds up. The timer keeps running while you use the rest of the app.',
+  ]],
   ['Money', [
-    'Type an amount, tap a category, press Enter — that’s one expense. Switch to Income for payouts and salary.',
+    'Type an amount, tap a category, press Enter — that’s one expense. Switch to Income for payouts and salary. “+ Edit types” adds or removes your own categories.',
+    'Insights compares the month with the last one: what grew, your biggest category and expense, weekends vs weekdays, and a 6-month trend.',
     'Budgets: set a monthly limit per category; Month pace tells you where you’ll land at today’s spending rate.',
     'Recurring bills: add rent and subscriptions once, tick them off each month.',
     'Money and Habits are private — mentors never see them.',
@@ -48,7 +56,7 @@ const SECTIONS = [
   ]],
 ]
 
-export default function Guide({ trades = [], accounts = [], days = [], settings = {}, expenses = [], habits = [], go }) {
+export default function Guide({ trades = [], accounts = [], days = [], settings = {}, expenses = [], habits = [], plans = [], go }) {
   const R = settings.risk || {}
   const steps = [
     ['Add a prop account', accounts.length > 0, 'acc'],
@@ -58,6 +66,7 @@ export default function Guide({ trades = [], accounts = [], days = [], settings 
     ['Make a share card', !!settings.share, 'share'],
     ['Log an expense', expenses.length > 0, 'money'],
     ['Add a habit', habits.length > 0, 'habits'],
+    ['Plan a task', plans.some(p => p.kind === 'task'), 'plan'],
   ]
   const done = steps.filter(s => s[1]).length
   const [open, setOpen] = useState(0)

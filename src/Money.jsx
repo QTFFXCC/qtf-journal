@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { MONTHS, todayStr, uid, ymd } from './utils'
-import { Info, StippleBars, VHead } from './Viz'
+import { Info, StippleBars, StippleLines, VHead } from './Viz'
 
 // Money: everyday income and spending, monthly budgets and recurring bills. Private — mentors never see it.
 export const EXP_CATS = ['Food', 'Transport', 'Home', 'Bills', 'Health', 'Shopping', 'Fun', 'Education', 'Family', 'Trading', 'Other']
 export const INC_CATS = ['Payouts', 'Trading', 'Salary', 'Coaching', 'Gift', 'Other']
 const CURRENCIES = [['$', 'USD $'], ['so\'m', 'UZS so\'m'], ['€', 'EUR €'], ['₽', 'RUB ₽'], ['RM', 'MYR RM'], ['£', 'GBP £']]
 
+const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
 export const fmtCur = (n, cur = '$', sign = false) => {
   const a = Math.abs(n).toLocaleString('en-US', { maximumFractionDigits: cur === "so'm" ? 0 : 2 })
   const s = sign ? (n < 0 ? '−' : n > 0 ? '+' : '') : n < 0 ? '−' : ''
@@ -21,7 +22,11 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
   const go = d => setYm(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } })
   const [f, setF] = useState({ type: 'expense', amount: '', cat: 'Food', note: '', date: todayStr() })
   const amt = useRef()
-  const cats = f.type === 'expense' ? EXP_CATS : INC_CATS
+  const expCats = M.expCats || EXP_CATS, incCats = M.incCats || INC_CATS
+  const cats = f.type === 'expense' ? expCats : incCats
+  const [editCats, setEditCats] = useState(false), [newCat, setNewCat] = useState('')
+  const addCat = () => { const c = newCat.trim(); if (!c || cats.some(x => x.toLowerCase() === c.toLowerCase())) return setNewCat(''); setM(f.type === 'expense' ? { expCats: [...expCats, c] } : { incCats: [...incCats, c] }); setF(x => ({ ...x, cat: c })); setNewCat('') }
+  const rmCat = c => { const next = cats.filter(x => x !== c); if (!next.length) return; setM(f.type === 'expense' ? { expCats: next } : { incCats: next }); if (f.cat === c) setF(x => ({ ...x, cat: next[0] })) }
   const add = e => {
     e?.preventDefault(); const a = Math.abs(parseFloat(String(f.amount).replace(',', '.'))); if (!a) { amt.current?.focus(); return }
     setExpenses(l => [{ id: uid(), date: f.date, type: f.type, amount: a, cat: f.cat, note: f.note.trim() }, ...l])
@@ -32,13 +37,29 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
   const month = useMemo(() => expenses.filter(x => x.date?.startsWith(key)).sort((a, b) => b.date.localeCompare(a.date)), [expenses, key])
   const inc = month.filter(x => x.type === 'income').reduce((a, x) => a + x.amount, 0)
   const exp = month.filter(x => x.type === 'expense').reduce((a, x) => a + x.amount, 0)
-  const byCat = EXP_CATS.map(c => ({ name: c, v: month.filter(x => x.type === 'expense' && x.cat === c).reduce((a, x) => a + x.amount, 0) })).filter(c => c.v || (M.budgets || {})[c.name])
+  const byCat = expCats.map(c => ({ name: c, v: month.filter(x => x.type === 'expense' && x.cat === c).reduce((a, x) => a + x.amount, 0) })).filter(c => c.v || (M.budgets || {})[c.name])
   const dim = new Date(ym.y, ym.m + 1, 0).getDate()
   const daily = Array.from({ length: dim }, (_, i) => { const d = `${key}-${String(i + 1).padStart(2, '0')}`; const v = month.filter(x => x.date === d && x.type === 'expense').reduce((a, x) => a + x.amount, 0); return { name: String(i + 1), pnl: v, n: v } })
   const budgets = M.budgets || {}, totalBudget = Object.values(budgets).reduce((a, v) => a + (+v || 0), 0)
   const isNow = ym.y === now.getFullYear() && ym.m === now.getMonth(), dayN = isNow ? now.getDate() : dim
   const pace = exp / Math.max(1, dayN) * dim
   const groups = useMemo(() => { const g = {}; month.forEach(x => (g[x.date] ||= []).push(x)); return Object.entries(g) }, [month])
+
+  // analysis: this month vs last, biggest, weekday vs weekend, 6-month trend
+  const A = useMemo(() => {
+    const prevKey = (() => { const d = new Date(ym.y, ym.m - 1, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}` })()
+    const sum = (k, type) => expenses.filter(x => x.date?.startsWith(k) && x.type === type).reduce((a, x) => a + x.amount, 0)
+    const pExp = sum(prevKey, 'expense'), pInc = sum(prevKey, 'income')
+    const ex = month.filter(x => x.type === 'expense'), big = ex.reduce((b, x) => !b || x.amount > b.amount ? x : b, null)
+    const cats = {}; ex.forEach(x => { cats[x.cat] = (cats[x.cat] || 0) + x.amount }); const catList = Object.entries(cats).sort((a, b) => b[1] - a[1])
+    const prevCats = {}; expenses.filter(x => x.date?.startsWith(prevKey) && x.type === 'expense').forEach(x => { prevCats[x.cat] = (prevCats[x.cat] || 0) + x.amount })
+    const jump = catList.map(([c, v]) => [c, v - (prevCats[c] || 0)]).sort((a, b) => b[1] - a[1])[0]
+    const we = ex.filter(x => [0, 6].includes(new Date(x.date + 'T12:00').getDay())), wd = ex.filter(x => ![0, 6].includes(new Date(x.date + 'T12:00').getDay()))
+    const days = new Set(ex.map(x => x.date)).size
+    const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(ym.y, ym.m - 5 + i, 1); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; return { k, l: MONTHS[d.getMonth()].slice(0, 3), inc: sum(k, 'income'), exp: sum(k, 'expense') } })
+    return { pExp, pInc, big, catList, jump, we: we.reduce((a, x) => a + x.amount, 0), wd: wd.reduce((a, x) => a + x.amount, 0), weDays: new Set(we.map(x => x.date)).size, wdDays: new Set(wd.map(x => x.date)).size, days, months }
+  }, [expenses, month, ym])
+  const pct = (a, b) => b ? Math.round((a - b) / b * 100) : null
 
   // recurring bills: tick them off for this month
   const rec = M.recurring || [], [nr, setNr] = useState({ name: '', amount: '', cat: 'Bills' })
@@ -47,9 +68,13 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
 
   return <div className="money">
     <form className="card qadd" onSubmit={add}>
-      <div className="seg">{[['expense', 'Expense'], ['income', 'Income']].map(([v, l]) => <button type="button" key={v} className={f.type === v ? 'on' : ''} onClick={() => setF(x => ({ ...x, type: v, cat: v === 'expense' ? 'Food' : 'Payouts' }))}>{l}</button>)}</div>
+      <div className="seg">{[['expense', 'Expense'], ['income', 'Income']].map(([v, l]) => <button type="button" key={v} className={f.type === v ? 'on' : ''} onClick={() => setF(x => ({ ...x, type: v, cat: (v === 'expense' ? expCats : incCats)[0] }))}>{l}</button>)}</div>
       <input ref={amt} className="inp qamt" inputMode="decimal" placeholder={`Amount, ${cur}`} value={f.amount} onChange={e => setF(x => ({ ...x, amount: e.target.value }))} aria-label="Amount" autoFocus />
-      <div className="qcats">{cats.map(c => <button type="button" key={c} className={'chipbtn' + (f.cat === c ? ' on' : '')} onClick={() => setF(x => ({ ...x, cat: c }))}>{c}</button>)}</div>
+      <div className="qcats">{cats.map(c => <span key={c} className="qcat"><button type="button" className={'chipbtn' + (f.cat === c ? ' on' : '')} onClick={() => setF(x => ({ ...x, cat: c }))}>{c}</button>
+        {editCats && <button type="button" className="qcat-x" aria-label={'Remove category ' + c} onClick={() => rmCat(c)}>×</button>}</span>)}
+        {editCats ? <span className="qnew"><input className="inp" value={newCat} placeholder={f.type === 'expense' ? 'New expense type' : 'New income type'} aria-label="New category"
+          onChange={e => setNewCat(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCat() } }} /><button type="button" className="btn sm" onClick={addCat}>Add</button><button type="button" className="btn sm" onClick={() => setEditCats(false)}>Done</button></span>
+          : <button type="button" className="chipbtn ghost" onClick={() => setEditCats(true)}>+ Edit types</button>}</div>
       <input className="inp" placeholder="Note (optional)" value={f.note} onChange={e => setF(x => ({ ...x, note: e.target.value }))} aria-label="Note" />
       <input className="inp qdate" type="date" value={f.date} onChange={e => setF(x => ({ ...x, date: e.target.value }))} aria-label="Date" />
       <button className="btn primary" type="submit">Add</button>
@@ -71,13 +96,31 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
       <div className="card vcard"><VHead title="Daily spending" info="How much you spent each day this month." right={fmtCur(exp, cur)} />
         <StippleBars data={daily} height={220} best={false} fmt={v => fmtCur(v, cur)} /></div>
       <div className="card vcard"><VHead title="Budgets" info="Set a monthly limit per category. The bar fills as you spend; it turns red past the limit." />
-        <div className="budgets">{EXP_CATS.map(c => {
+        <div className="budgets">{expCats.map(c => {
           const v = byCat.find(x => x.name === c)?.v || 0, b = +budgets[c] || 0
           return <div key={c} className="bud"><span>{c}</span>
             <input className="inp sm" inputMode="decimal" placeholder="limit" value={budgets[c] ?? ''} onChange={e => setM({ budgets: { ...budgets, [c]: e.target.value } })} aria-label={c + ' budget'} />
             <b className={b && v > b ? 'danger' : ''}>{fmtCur(v, cur)}</b>
             <i className="kbar"><i style={{ width: (b ? Math.min(100, v / b * 100) : v ? 100 : 0) + '%', background: b && v > b ? '#ff453a' : undefined, opacity: b ? 1 : .35 }} /></i></div>
         })}</div></div>
+    </div>
+
+    <div className="grid g21 mt">
+      <div className="card vcard"><VHead title="Insights" info="Plain-language read of this month compared with the one before." />
+        <ul className="insights">
+          {A.pExp > 0 && <li>Spending is <b>{pct(exp, A.pExp) > 0 ? '+' : ''}{pct(exp, A.pExp)}%</b> vs last month ({fmtCur(A.pExp, cur)} → {fmtCur(exp, cur)}){isNow ? ' so far' : ''}.</li>}
+          {A.pInc > 0 && <li>Income is <b>{pct(inc, A.pInc) > 0 ? '+' : ''}{pct(inc, A.pInc)}%</b> vs last month.</li>}
+          {A.catList[0] && <li><b>{A.catList[0][0]}</b> is your biggest category: {fmtCur(A.catList[0][1], cur)}, {Math.round(A.catList[0][1] / (exp || 1) * 100)}% of spending.</li>}
+          {A.jump && A.jump[1] > 0 && A.pExp > 0 && <li>Grew the most: <b>{A.jump[0]}</b> (+{fmtCur(A.jump[1], cur)} vs last month).</li>}
+          {A.big && <li>Largest single expense: <b>{fmtCur(A.big.amount, cur)}</b> · {A.big.cat}{A.big.note ? ' — ' + A.big.note : ''} on {nice(A.big.date)}.</li>}
+          {A.weDays > 0 && A.wdDays > 0 && <li>On weekends you spend <b>{fmtCur(A.we / A.weDays, cur)}</b> a day vs {fmtCur(A.wd / A.wdDays, cur)} on weekdays.</li>}
+          {inc > 0 && <li>{inc - exp >= 0 ? 'You kept' : 'You overspent by'} <b>{fmtCur(Math.abs(inc - exp), cur)}</b> — {inc - exp >= 0 ? `${Math.round((inc - exp) / inc * 100)}% of income` : 'more than you earned'}.</li>}
+          {!month.length && <li>Log a few days of spending and this fills in.</li>}
+        </ul>
+        {A.catList.length > 0 && <StippleBars data={A.catList.map(([c, v]) => ({ name: c.length > 8 ? c.slice(0, 7) + '…' : c, pnl: v, n: v }))} height={190} best={false} fmt={v => fmtCur(v, cur)} />}
+      </div>
+      <div className="card vcard"><VHead title="Last 6 months" info="Income (solid with dots), spending (dashed) and what was left (thin)." />
+        <StippleLines height={300} labels={A.months.map(m => m.l)} fmt={v => fmtCur(v, cur)} series={[{ name: 'Income', data: A.months.map(m => m.inc), main: true }, { name: 'Spent', data: A.months.map(m => m.exp), dashed: true, alpha: .75 }, { name: 'Left', data: A.months.map(m => m.inc - m.exp), alpha: .4 }]} /></div>
     </div>
 
     <div className="grid g21 mt">
@@ -98,7 +141,7 @@ export default function Money({ expenses = [], setExpenses, settings, setSetting
           <form className="recadd" onSubmit={e => { e.preventDefault(); if (!nr.name || !+nr.amount) return; setM({ recurring: [...rec, { ...nr, id: uid(), amount: +nr.amount }] }); setNr({ name: '', amount: '', cat: 'Bills' }) }}>
             <input className="inp" placeholder="e.g. Rent" value={nr.name} onChange={e => setNr({ ...nr, name: e.target.value })} aria-label="Bill name" />
             <input className="inp" inputMode="decimal" placeholder="amount" value={nr.amount} onChange={e => setNr({ ...nr, amount: e.target.value })} aria-label="Bill amount" />
-            <select className="sel" value={nr.cat} onChange={e => setNr({ ...nr, cat: e.target.value })} aria-label="Bill category">{EXP_CATS.map(c => <option key={c}>{c}</option>)}</select>
+            <select className="sel" value={nr.cat} onChange={e => setNr({ ...nr, cat: e.target.value })} aria-label="Bill category">{expCats.map(c => <option key={c}>{c}</option>)}</select>
             <button className="btn sm" type="submit">Add</button></form>
           {rec.length > 0 && <div className="note">Unpaid this month: {fmtCur(rec.filter(r => !paidThisMonth(r)).reduce((a, r) => a + +r.amount, 0), cur)}</div>}
         </div></div>
