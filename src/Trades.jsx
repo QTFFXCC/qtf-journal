@@ -46,6 +46,17 @@ function SetupBuilder({ t, setT, dims }) {
   </div>
 }
 
+// Net P&L with a Win/Loss toggle: type 250, tap Loss → −250
+function PnlField({ value, onChange }) {
+  const v = value === '' || value == null ? '' : +value
+  const neg = v !== '' && v < 0
+  return <div className="pnl-f">
+    <div className="seg pnl-sign"><button type="button" className={'l' + (v !== '' && !neg ? ' on' : '')} onClick={() => v !== '' && onChange(Math.abs(v))}>Win</button>
+      <button type="button" className={'s' + (neg ? ' on' : '')} onClick={() => v !== '' && onChange(-Math.abs(v))}>Loss</button></div>
+    <input className={'inp pnl-in ' + (neg ? 'neg' : v ? 'pos' : '')} type="number" step="any" inputMode="decimal" placeholder="e.g. 250" value={value} onChange={e => onChange(e.target.value)} />
+  </div>
+}
+
 // Entry time: type "950", "9.50", "14 05", "2:05pm" — or tap a chip. Your most-used times are offered.
 export function parseTime(raw) {
   let s = String(raw || '').trim().toLowerCase(); if (!s) return ''
@@ -118,7 +129,11 @@ function ShotDrop({ img, onImage, onRemove, readOnly }) {
   </div>
 }
 
-function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, onDelete, onClose, isNew , readOnly, comments }) {
+const DETAIL_KEYS = ['entry', 'exit', 'stop', 'qty', 'fees', 'r', 'mae', 'mfe', 'holdMin', 'emotion', 'mistake']
+const hasDetails = t => { const b = blank([]); return DETAIL_KEYS.some(k => t[k] !== '' && t[k] != null && String(t[k]) !== String(b[k] ?? '')) || (t.tags || []).length > 0 }
+function Form({ init, accounts, known, comm, dims, settings, setSettings, allTrades, onSave, onDelete, onClose, isNew , readOnly, comments }) {
+  const [full, setFullS] = useState(() => !!settings?.tradeFormFull || hasDetails(init) || readOnly)
+  const setFull = v => { setFullS(v); setSettings?.(s => ({ ...s, tradeFormFull: v })) }   // remembered for next time
   const [t, setT] = useState({ tags: [], mae: '', mfe: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
   const set = (k, v) => setT(p => ({ ...p, [k]: v }))
   const auto = () => {
@@ -138,26 +153,30 @@ function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, 
       <div><label>Instrument</label>{sel('instr', Object.entries(INSTRUMENTS).map(([v, o]) => ({ v, l: o.label })))}</div>
       <div><label>Side</label><div className="seg"><button className={'l' + (t.side === 'Long' ? ' on' : '')} onClick={() => set('side', 'Long')}>Long</button><button className={'s' + (t.side === 'Short' ? ' on' : '')} onClick={() => set('side', 'Short')}>Short</button></div></div>
       <div><label>Account</label>{accounts.length ? <select className="sel" value={t.accountId} onChange={e => setT(p => ({ ...p, accountId: e.target.value, account: accounts.find(a => a.id === e.target.value)?.name || '' }))}><option value="">—</option>{accounts.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</select> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>
-      <div />
+      <div><label>Net P&L $ (after fees)</label><PnlField value={t.pnl} onChange={v => set('pnl', v)} /></div>
       <div className="full"><label>Setup</label><SetupBuilder t={t} setT={setT} dims={dims} /></div>
+      <div className="full"><label>Taken by plan?</label><div className="seg" style={{ maxWidth: 320 }}>
+        <button className={'l' + (t.onPlan === 'yes' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'yes' ? '' : 'yes')}>By plan</button>
+        <button className={'s' + (t.onPlan === 'no' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'no' ? '' : 'no')}>Off plan</button></div></div>
+      <div className="full"><label>Screenshot</label>
+        <ShotDrop readOnly={readOnly} img={t.img} onImage={img => setT(p => ({ ...p, img, imgPath: '' }))} onRemove={() => setT(p => ({ ...p, img: '', imgPath: '' }))} /></div>
+      <div className="full"><label>Note</label><textarea className="inp" rows={full ? 4 : 2} placeholder="Why you took it, what you learned…" value={t.note} onChange={e => set('note', e.target.value)} /></div>
+    </div>
+    {!readOnly && <button type="button" className="more-btn" onClick={() => setFull(!full)}>
+      <span>{full ? '− Hide details' : '+ More details'}</span><em>{full ? 'quick mode next time' : 'entry / exit / stop, R, fees, MAE / MFE, tags, emotion, rating'}</em></button>}
+    {full && <div className="form details">
       <div className="full"><label>Entry arguments (tags)</label><TagPicker value={t.tags || []} onChange={v => set('tags', v)} known={known} /></div>
       {num('entry', 'Entry')}{num('exit', 'Exit')}{num('stop', 'Stop')}{num('qty', 'Contracts')}
-      <div><label>Commissions & fees $</label><input className="inp" type="number" step="any" placeholder={comm?.[t.instr] ? `auto: ${(comm[t.instr] * (+t.qty || 1)).toFixed(2)}` : '0'} value={t.fees} onChange={e => set('fees', e.target.value)} /></div><div />
-      <div><label>Net P&L $ (after fees)</label><input className="inp" type="number" step="any" value={t.pnl} onChange={e => set('pnl', e.target.value)} /></div>
+      <div><label>Commissions & fees $</label><input className="inp" type="number" step="any" placeholder={comm?.[t.instr] ? `auto: ${(comm[t.instr] * (+t.qty || 1)).toFixed(2)}` : '0'} value={t.fees} onChange={e => set('fees', e.target.value)} /></div>
       <div><label>R</label><input className="inp" type="number" step="any" value={t.r} onChange={e => set('r', e.target.value)} /></div>
       <div className="full"><button className="btn sm" onClick={auto}>⚡ Auto-calc net P&L and R from entry / exit / stop / fees</button></div>
       {num('mae', 'MAE $ (max adverse)')}{num('mfe', 'MFE $ (max favorable)')}{num('holdMin', 'Hold time, min')}
       <div />
-      <div className="full"><label>Taken by plan?</label><div className="seg" style={{ maxWidth: 320 }}>
-        <button className={'l' + (t.onPlan === 'yes' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'yes' ? '' : 'yes')}>By plan</button>
-        <button className={'s' + (t.onPlan === 'no' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'no' ? '' : 'no')}>Off plan</button></div></div>
       <div><label>Emotion</label>{sel('emotion', EMOTIONS)}</div>
       <div><label>Mistake</label>{sel('mistake', MISTAKES)}</div>
       <div className="full"><label>Execution quality</label><div className="stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= t.rating ? 'on' : ''} onClick={() => set('rating', n)}>★</button>)}</div></div>
-      <div className="full"><label>Notes / review</label><textarea className="inp" rows="4" value={t.note} onChange={e => set('note', e.target.value)} /></div>
-      <div className="full"><label>Screenshot</label>
-        <ShotDrop readOnly={readOnly} img={t.img} onImage={img => setT(p => ({ ...p, img, imgPath: '' }))} onRemove={() => setT(p => ({ ...p, img: '', imgPath: '' }))} /></div>
-    </div></fieldset>
+    </div>}
+    </fieldset>
     {(() => { const w = tradeWarnings(t, allTrades || [], settings, isNew); const risk = tradeRisk(t)
       return <>{risk > 0 && <div className="note" style={{ marginTop: 14 }}>Risk on this trade: ${risk.toFixed(0)}</div>}
         {w.map((x, i) => <div key={i} className="warnbox" style={{ marginTop: 8, borderColor: 'rgba(248,113,113,.4)', color: '#fecaca' }}>{x}</div>)}</> })()}
@@ -170,7 +189,7 @@ function Form({ init, accounts, known, comm, dims, settings, allTrades, onSave, 
   </>
 }
 
-export default function Trades({ trades, allTrades, setTrades, accounts, settings, focus, clearFocus, readOnly, comments }) {
+export default function Trades({ trades, allTrades, setTrades, accounts, settings, setSettings, focus, clearFocus, readOnly, comments }) {
   const cnt = useMemo(() => { const m = {}; for (const c of comments?.list || []) if (c.target_type === 'trade') m[c.target_id] = (m[c.target_id] || 0) + 1; return m }, [comments?.list])
   const [view, setView] = useState('table')
   const [q, setQ] = useState(''), [f, setF] = useState({ instr: '', account: '', side: '', res: '', tag: '' }), [sort, setSort] = useState({ k: 'date', d: -1 }), [edit, setEdit] = useState(null)
@@ -222,7 +241,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
       <AnimatePresence>{edit && <>
         <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setEdit(null)} />
         <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
-          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} settings={settings} allTrades={allTrades} readOnly={readOnly} comments={comments} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
+          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} settings={settings} setSettings={setSettings} allTrades={allTrades} readOnly={readOnly} comments={comments} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
         </motion.div></>}</AnimatePresence>
     </div>)
 }

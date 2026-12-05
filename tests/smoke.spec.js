@@ -149,7 +149,7 @@ test('achievements: paste certificates and see all-time payouts', async ({ page 
 test('login gate: nothing renders before sign-in, and accounts never share data', async ({ page }) => {
   await nav(page, 'Trades')
   await page.getByRole('button', { name: '+ Trade' }).click()
-  await page.locator('.drawer label:text-is("Net P&L $ (after fees)") + input').fill('250')
+  await page.locator('.drawer').getByPlaceholder('e.g. 250').fill('250')
   await page.locator('.drawer').getByRole('button', { name: 'Save' }).click()
   await expect(page.locator('tbody tr')).toHaveCount(1)
   await page.waitForTimeout(1500)                                   // autosave
@@ -173,7 +173,7 @@ test('mentor mode: admin reviews a student read-only and leaves feedback the stu
   await expect(page.locator('aside em.full', { hasText: /^Mentor$/ })).toHaveCount(0)       // students have no Mentor tab
   await nav(page, 'Trades')
   await page.getByRole('button', { name: '+ Trade' }).click()
-  await page.locator('.drawer label:text-is("Net P&L $ (after fees)") + input').fill('420')
+  await page.locator('.drawer').getByPlaceholder('e.g. 250').fill('420')
   await page.locator('.drawer').getByRole('button', { name: 'Save' }).click()
   await page.waitForTimeout(1500)
   await nav(page, 'Data & settings'); await page.getByRole('button', { name: 'Sign out' }).click()
@@ -190,7 +190,7 @@ test('mentor mode: admin reviews a student read-only and leaves feedback the stu
   await expect(page.getByRole('button', { name: '+ Trade' })).toHaveCount(0)               // read-only
   await page.locator('tbody tr').first().click()
   const d = page.locator('.drawer')
-  await expect(d.locator('label:text-is("Net P&L $ (after fees)") + input')).toBeDisabled()
+  await expect(d.getByPlaceholder('e.g. 250')).toBeDisabled()
   await expect(d.getByRole('button', { name: 'Save' })).toHaveCount(0)
   await d.locator('.composer textarea').fill('Great patience on this entry — size up next time.')
   await d.getByRole('button', { name: 'Send' }).click()
@@ -340,7 +340,7 @@ test('passing a challenge starts the funded balance fresh and archives the chall
   const addTrade = async (pnl, date) => {
     await nav(page, 'Trades'); await page.getByRole('button', { name: '+ Trade' }).click()
     await d.locator('label:text-is("Date") + input').fill(date)
-    await d.locator('label:text-is("Net P&L $ (after fees)") + input').fill(String(pnl))
+    await d.getByPlaceholder('e.g. 250').fill(String(pnl))
     await d.getByRole('button', { name: 'Save' }).click()
   }
   await addTrade(1800, '2026-11-20'); await addTrade(1400, '2026-11-21')
@@ -360,4 +360,23 @@ test('passing a challenge starts the funded balance fresh and archives the chall
   await nav(page, 'Trades')
   await expect(page.locator('tbody .ph.funded')).toHaveCount(1)
   await expect(page.locator('tbody .ph.eval')).toHaveCount(2)
+})
+
+test('quick trade form: lite by default, details on demand and remembered', async ({ page }) => {
+  await nav(page, 'Trades')
+  await page.getByRole('button', { name: '+ Trade' }).click()
+  const d = page.locator('.drawer')
+  await expect(d.locator('label:text-is("Entry")')).toHaveCount(0)               // no entry/exit/MAE in quick mode
+  await expect(d.locator('label:text-is("MFE $ (max favorable)")')).toHaveCount(0)
+  await d.getByPlaceholder('e.g. 250').fill('300')
+  await d.getByRole('button', { name: 'Loss', exact: true }).click()
+  await expect(d.getByPlaceholder('e.g. 250')).toHaveValue('-300')
+  await d.getByRole('button', { name: 'Save' }).click()
+  await expect(page.locator('tbody tr').first()).toContainText('-$300')
+  await page.getByRole('button', { name: '+ Trade' }).click()
+  await d.getByRole('button', { name: /\+ More details/ }).click()
+  await expect(d.locator('label:text-is("MFE $ (max favorable)")')).toHaveCount(1)
+  await d.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('button', { name: '+ Trade' }).click()                     // remembered
+  await expect(d.locator('label:text-is("MFE $ (max favorable)")')).toHaveCount(1)
 })
