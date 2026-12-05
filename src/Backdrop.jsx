@@ -268,6 +268,19 @@ function Thumb({ kind }) {
   return <canvas ref={ref} />
 }
 
+// community choice: pictures picked by the QTF team, readable by every signed-in user
+let commCache = null
+export function useCommunityPics() {
+  const [list, setList] = useState(commCache || [])
+  useEffect(() => {
+    if (commCache) return
+    let on = true
+    Promise.resolve(sb.from('community_bgs').select('path,sort').order('sort')).then(({ data }) => { commCache = (data || []).map(r => r.path); if (on) setList(commCache) }).catch(() => {})
+    return () => { on = false }
+  }, [])
+  return list
+}
+
 function PicThumb({ path }) { const u = usePicUrl(path); return u ? <img src={u} alt="" /> : <span className="th-load" /> }
 
 export function Look({ settings, setSettings, uid }) {
@@ -281,7 +294,8 @@ export function Look({ settings, setSettings, uid }) {
     try { const p = await uploadBackground(uid, f); setSettings(s => ({ ...s, bgPics: [...(s.bgPics || []), p].slice(-5), bg: 'pic:' + p, bgDim: undefined, bgFocus: { x: 50, y: 50 } })) }
     catch (e) { setErr('Upload failed — ' + (e.message || 'try again')) } finally { setBusy(false) }
   }
-  const del = p => { removeBackground(p).catch(() => {}); setSettings(s => ({ ...s, bgPics: (s.bgPics || []).filter(x => x !== p), bg: s.bg === 'pic:' + p ? 'flow' : s.bg })) }
+  const comm = useCommunityPics()
+  const del = p => { if (!comm.includes(p)) removeBackground(p).catch(() => {}); setSettings(s => ({ ...s, bgPics: (s.bgPics || []).filter(x => x !== p), bg: s.bg === 'pic:' + p ? 'flow' : s.bg })) }
   const cur = bg.startsWith('pic:') ? bg.slice(4) : null, curUrl = usePicUrl(cur)
   const f = settings.bgFocus || { x: 50, y: 50 }
   const dim = settings.bgDim ?? defaultDim(bg)
@@ -290,6 +304,13 @@ export function Look({ settings, setSettings, uid }) {
     <div className="lk-lab">Background</div>
     <div className="lk-grid">{BACKGROUNDS.map(([v, l]) => <button key={v} className={'lk-t' + (bg === v ? ' on' : '')} onClick={() => pick(v)}><span className="lk-img"><Thumb kind={v} /></span><b>{l}{bg === v && ' ✓'}</b></button>)}</div>
     <div className="note">Our own scenes, all drawn from dots. They move slowly and drift a little with your cursor.</div>
+
+    {comm.length > 0 && <>
+      <div className="lk-lab">Community choice</div>
+      <div className="lk-grid">{comm.map(p => <button key={p} className={'lk-t' + (cur === p ? ' on' : '')} onClick={() => setSettings(s => ({ ...s, bg: 'pic:' + p, bgDim: undefined, bgFocus: { x: 50, y: 50 } }))}>
+        <span className="lk-img"><PicThumb path={p} /></span><b>{cur === p ? 'Wearing ✓' : 'Picture'}</b></button>)}</div>
+      <div className="note">Picked by the QTF team, free for everyone. Tap one to wear it.</div>
+    </>}
 
     <div className="lk-lab">Your pictures</div>
     <div className="lk-grid">
