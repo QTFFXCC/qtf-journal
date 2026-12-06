@@ -27,28 +27,41 @@ export function moveAfter(bars, at, min) {
 }
 const fmtMove = (k, m) => m == null ? '—' : k === 'EURUSD' ? `${m.pts >= 0 ? '+' : ''}${Math.round(m.pts * 1e4 * 10) / 10} pips` : `${m.pts >= 0 ? '+' : ''}${m.pts.toFixed(k === 'NQ' ? 1 : 1)} (${m.pct >= 0 ? '+' : ''}${m.pct.toFixed(2)}%)`
 
-function Spark({ bars, at }) {
-  const W = 300, Hh = 110, t0 = Date.parse(at)
+const pfmt = (k, v) => k === 'EURUSD' ? v.toFixed(4) : v >= 1000 ? Math.round(v).toLocaleString('en-US') : v.toFixed(1)
+function Candles({ k, bars, at }) {
+  const W = 340, H = 190, L = 6, R = 52, T = 22, B = 20, t0 = Date.parse(at)
   if (!bars?.length) return <div className="ed-empty">No data</div>
-  const xs = bars.map(b => b[0]), lo = Math.min(...bars.map(b => b[3] ?? b[4])), hi = Math.max(...bars.map(b => b[2] ?? b[4]))
-  const X = t => (t - xs[0]) / Math.max(1, xs[xs.length - 1] - xs[0]) * (W - 8) + 4, Y = v => Hh - 6 - (v - lo) / Math.max(1e-9, hi - lo) * (Hh - 12)
-  return <svg viewBox={`0 0 ${W} ${Hh}`} className="ed-spark" aria-hidden="true">
-    <line x1={X(t0)} x2={X(t0)} y1="0" y2={Hh} className="ed-rel" />
-    {bars.map((b, i) => <g key={i} className={b[4] >= (b[1] ?? b[4]) ? 'up' : 'dn'}>
-      <line x1={X(b[0])} x2={X(b[0])} y1={Y(b[2] ?? b[4])} y2={Y(b[3] ?? b[4])} />
-      <circle cx={X(b[0])} cy={Y(b[4])} r={b[0] >= t0 ? 2.2 : 1.6} />
-    </g>)}
+  const lo = Math.min(...bars.map(b => b[3] ?? b[4])), hi = Math.max(...bars.map(b => b[2] ?? b[4])), pad = (hi - lo) * .08 || hi * .0005
+  const y0 = lo - pad, y1 = hi + pad, n = bars.length, step = (W - L - R) / n, cw = Math.max(1.5, step * .62)
+  const X = i => L + step * (i + .5), Y = v => T + (1 - (v - y0) / (y1 - y0)) * (H - T - B)
+  const iRel = Math.max(0, bars.findIndex(b => b[0] >= t0)), xRel = L + step * iRel
+  const pre = bars[Math.max(0, iRel - 1)][4], last = bars[n - 1][4], ch = last - pre, chp = ch / pre * 100
+  const grid = [y0 + (y1 - y0) * .15, (y0 + y1) / 2, y1 - (y1 - y0) * .15]
+  const tl = t => new Date(t).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false })
+  const ticks = [0, iRel, Math.min(n - 1, iRel + Math.round(60 / ((bars[1]?.[0] - bars[0][0]) / 6e4 || 5))), n - 1].filter((v, i, a) => a.indexOf(v) === i && v >= 0)
+  return <svg viewBox={`0 0 ${W} ${H}`} className="ed-chart" role="img" aria-label={`${k}: ${ch >= 0 ? '+' : ''}${chp.toFixed(2)}% from release to the last bar`}>
+    <rect x={xRel} y={T} width={W - R - xRel} height={H - T - B} className="ed-after" />
+    {grid.map(g => <g key={g}><line x1={L} x2={W - R} y1={Y(g)} y2={Y(g)} className="ed-grid" /><text x={W - R + 6} y={Y(g) + 3.5} className="ed-ax">{pfmt(k, g)}</text></g>)}
+    <line x1={xRel} x2={xRel} y1={T - 4} y2={H - B} className="ed-rel" />
+    <line x1={L} x2={W - R} y1={Y(pre)} y2={Y(pre)} className="ed-pre" />
+    {bars.map((b, i) => { const o = b[1] ?? b[4], c = b[4], up = c >= o
+      return <g key={i} className={up ? 'up' : 'dn'}><line x1={X(i)} x2={X(i)} y1={Y(b[2] ?? Math.max(o, c))} y2={Y(b[3] ?? Math.min(o, c))} />
+        <rect x={X(i) - cw / 2} y={Y(Math.max(o, c))} width={cw} height={Math.max(1, Math.abs(Y(o) - Y(c)))} /></g> })}
+    <g className="ed-last"><line x1={X(n - 1)} x2={W - R} y1={Y(last)} y2={Y(last)} /><rect x={W - R + 2} y={Y(last) - 8} width={R - 4} height={16} rx="3" /><text x={W - R + 6} y={Y(last) + 4}>{pfmt(k, last)}</text></g>
+    <text x={L} y={13} className={'ed-chg ' + (ch >= 0 ? 'pos' : 'neg')}>{ch >= 0 ? '▲' : '▼'} {k === 'EURUSD' ? `${ch >= 0 ? '+' : ''}${(ch * 1e4).toFixed(1)} pips` : `${ch >= 0 ? '+' : ''}${ch.toFixed(1)}`} · {chp >= 0 ? '+' : ''}{chp.toFixed(2)}%</text>
+    <text x={xRel + 4} y={T + 9} className="ed-ax">release</text>
+    {ticks.map(i => <text key={i} x={Math.min(W - R - 2, Math.max(L, X(i)))} y={H - 5} className="ed-ax" textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}>{tl(bars[i][0])}</text>)}
   </svg>
 }
 
 export function Reaction({ at }) {
   const d = usePrices(at)
-  if (Date.parse(at) > Date.now()) return <div className="note">The price reaction appears here right after the release.</div>
+  if (Date.parse(at) > Date.now()) return <div className="note">The price reaction appears here right after the release. Until then, pick an earlier release below.</div>
   if (d === 'loading' || d == null) return <div className="note">Loading prices…</div>
   if (d === 'none' || !d.interval) return <div className="note">No price data for this date (5-minute bars go back about 60 days, hourly — two years).</div>
   return <div className="ed-assets">{ASSETS.filter(([k]) => k !== 'USD').map(([k, l]) => { const bars = d.series[k]
-    return <div key={k} className="ed-asset"><div className="ed-ah"><b>{l}</b><span>{d.interval === '5m' ? '5-min' : '1-hour'} · −30m … +2h</span></div>
-      <Spark bars={bars} at={at} />
+    return <div key={k} className="ed-asset"><div className="ed-ah"><b>{l}</b><span>{d.interval === '5m' ? '5-min candles' : '1-hour candles'} · NY time</span></div>
+      <Candles k={k} bars={bars} at={at} />
       <div className="ed-moves">{[5, 15, 60].map(m => { const mv = moveAfter(bars, at, m); return <div key={m}><small>+{m} min</small><b className={mv ? mv.pts >= 0 ? 'pos' : 'neg' : ''}>{fmtMove(k, mv)}</b></div> })}</div>
     </div> })}</div>
 }
@@ -56,7 +69,8 @@ export function Reaction({ at }) {
 const arrow = v => v > 0 ? '↑' : v < 0 ? '↓' : '·'
 export default function EconDetail({ e, tz }) {
   const h = lookup(e), [hist, setHist] = useState(null), [sel, setSel] = useState(e.at)
-  useEffect(() => { setSel(e.at); let on = true
+  const weekly = /claims|crude oil inventories|natural gas storage/i.test(e.t), prevWeek = new Date(Date.parse(e.at) - 7 * 864e5).toISOString()
+  useEffect(() => { setSel(Date.parse(e.at) > Date.now() && weekly ? prevWeek : e.at); let on = true
     Promise.resolve(sb.from('econ_events').select('t,c,at,f,p,a').eq('c', e.c).eq('t', e.t).lt('at', new Date(Date.parse(e.at) - 6e4).toISOString()).order('at', { ascending: false }).limit(12))
       .then(({ data }) => on && setHist(data || [])).catch(() => on && setHist([]))
     return () => { on = false } }, [e.t, e.c, e.at])
@@ -79,10 +93,10 @@ export default function EconDetail({ e, tz }) {
     <div className="ed-lab">How price reacted{sel !== e.at ? ` · ${day(sel)}` : ''}</div>
     <Reaction at={sel} />
     <div className="ed-lab">Past releases</div>
-    {hist == null ? <div className="note">Loading…</div> : !hist.length ? <div className="note">No earlier releases saved yet — the archive started in December 2026 and grows with every release.</div>
+    {hist == null ? <div className="note">Loading…</div> : !hist.length && !weekly ? <div className="note">No earlier releases saved yet — the archive started in December 2026 and grows with every release.</div>
       : <div className="ed-hist">
         <div className="ed-hr ed-hh"><span>Date</span><span>Actual</span><span>Forecast</span><span>Previous</span><span /></div>
-        {[e, ...hist].map(x => <button key={x.at} className={'ed-hr' + (sel === x.at ? ' on' : '')} onClick={() => setSel(x.at)} disabled={Date.parse(x.at) > Date.now()}>
+        {[e, ...hist, ...(weekly && !hist.some(x => Math.abs(Date.parse(x.at) - Date.parse(prevWeek)) < 864e5) ? [{ at: prevWeek, a: '', f: '', p: '' }] : [])].map(x => <button key={x.at} className={'ed-hr' + (sel === x.at ? ' on' : '')} onClick={() => setSel(x.at)} disabled={Date.parse(x.at) > Date.now()}>
           <span>{day(x.at)}</span><span className={num(x.a) != null && num(x.f) != null ? num(x.a) > num(x.f) ? 'pos' : num(x.a) < num(x.f) ? 'neg' : '' : ''}>{x.a || '—'}</span><span>{x.f || '—'}</span><span>{x.p || '—'}</span><span className="mut">{Date.parse(x.at) > Date.now() ? '' : 'chart →'}</span></button>)}
       </div>}
   </div>

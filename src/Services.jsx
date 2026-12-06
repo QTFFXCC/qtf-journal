@@ -64,7 +64,8 @@ function Calendar({ settings, setSettings, setPlans }) {
 function Handbook() {
   const [q, setQ] = useState('')
   const list = HANDBOOK.filter(h => !q || (h.name + ' ' + describe(h)).toLowerCase().includes(q.toLowerCase()))
-  return <div>
+  return <div className="svc-hb" id="handbook">
+    <h3>Handbook — what each release means</h3>
     <div className="card svc-filters"><input className="inp svc-q" placeholder="Search: CPI, NFP, Fed…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search the handbook" />
       <span className="note">Typical reaction when the number comes out higher than forecast. Lower than forecast — usually the opposite. It’s a tendency, not a rule: what matters is the surprise versus what the market expected.</span></div>
     <div className="hb-grid">{list.map(h => <div key={h.name} className={'card hb' + (h.hot ? ' hot' : '')}>
@@ -75,9 +76,8 @@ function Handbook() {
 }
 
 export default function Services(props) {
-  const v = props.settings.svcView || 'cal', setV = k => props.setSettings(s => ({ ...s, svcView: k }))
   return <div>
-    <div className="seg pviews" role="tablist" style={{ width: "fit-content" }}>{[['cal', 'Economic calendar'], ['hb', 'Handbook']].map(([k, l]) => <button key={k} role="tab" aria-selected={v === k} className={v === k ? 'on' : ''} style={{ padding: "6px 16px" }} onClick={() => setV(k)}>{l}</button>)}</div>
-    {v === 'hb' ? <Handbook /> : <Calendar {...props} />}
+    <Calendar {...props} />
+    <Handbook />
   </div>
 }
