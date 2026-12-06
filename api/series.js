@@ -44,13 +44,21 @@ export default async function handler(req, res) {
   const key = process.env.FRED_API_KEY
   if (!key) return res.status(200).json({ supported: true, needKey: true })
   const [, id, units, unit, hm] = m
-  const r = await fetch(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${key}&file_type=json&units=${units}&output_type=4&realtime_start=1776-07-04&realtime_end=9999-12-31&observation_start=${new Date(Date.now() - 3.2 * 365 * 864e5).toISOString().slice(0, 10)}`)
-  if (!r.ok) return res.status(502).json({ error: 'fred ' + r.status })
-  const obs = ((await r.json()).observations || []).filter(o => o.value !== '.')
-  const scale = unit === 'K' && id === 'ICSA' ? 1e-3 : unit === 'M' ? 1e-3 : 1
-  let rel = obs.map(o => ({ period: o.date, released: o.realtime_start, v: +(+o.value * scale).toFixed(3) }))
-  // one row per release date (weekly claims can share none; monthly may have benchmark revisions — keep the first)
-  const seen = new Set(); rel = rel.filter(x => !seen.has(x.released) && seen.add(x.released)).sort((a, b) => a.released.localeCompare(b.released)).slice(-36)
+  const F = q => fetch(`https://api.stlouisfed.org/fred/series/observations?series_id=${id}&api_key=${key}&file_type=json&${q}`).then(r => r.ok ? r.json() : Promise.reject(r.status))
+  // 1) release date of every observation = when it first appeared (initial release, plain levels)
+  let first
+  try { first = await F(`output_type=4&realtime_start=1776-07-04&realtime_end=9999-12-31&observation_start=${new Date(Date.now() - 3.2 * 365 * 864e5).toISOString().slice(0, 10)}`) } catch (e) { return res.status(502).json({ error: 'fred ' + e }) }
+  const scale = id === 'ICSA' ? 1e-3 : unit === 'M' ? 1e-3 : 1
+  const seen = new Set()
+  let rel = (first.observations || []).filter(o => o.value !== '.').map(o => ({ period: o.date, released: o.realtime_start, v: +o.value }))
+    .sort((a, b) => a.released.localeCompare(b.released)).filter(x => !seen.has(x.released) && seen.add(x.released)).slice(-24)
+  // 2) changes and % changes: take the value exactly as it was published that day (first print), not today's revision
+  if (units !== 'lin') {
+    const out = []
+    for (let i = 0; i < rel.length; i += 6) out.push(...await Promise.all(rel.slice(i, i + 6).map(x => F(`units=${units}&realtime_start=${x.released}&realtime_end=${x.released}&observation_start=${x.period}&observation_end=${x.period}`).then(j => j.observations?.[0]?.value).catch(() => null))))
+    rel = rel.map((x, i) => ({ ...x, v: out[i] == null || out[i] === '.' ? null : +out[i] }))
+  }
+  rel = rel.map(x => ({ ...x, v: x.v == null ? null : +(x.v * (units === 'lin' || units === 'chg' ? scale : 1)).toFixed(3) }))
   const B = Object.fromEntries(await Promise.all(Object.entries(SYMS).map(async ([k, s]) => [k, await bars(s)])))
   for (const x of rel) { x.at = new Date(etToUtc(x.released, hm)).toISOString(); x.mv = Object.fromEntries(Object.keys(SYMS).map(k => [k, move(B[k], Date.parse(x.at))])) }
   res.setHeader('Cache-Control', 's-maxage=21600, stale-while-revalidate=86400')
