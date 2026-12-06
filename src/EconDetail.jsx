@@ -1,0 +1,89 @@
+import { useEffect, useState } from 'react'
+import { sb } from './cloud'
+import { ASSETS, describe, lookup, num } from './econ'
+
+// One release opened in the calendar: what it is, the numbers, how EURUSD / Gold / Nasdaq moved, and past releases.
+const priceCache = new Map()
+export function usePrices(at) {
+  const [d, setD] = useState(() => priceCache.get(at) || null)
+  useEffect(() => {
+    if (!at || Date.parse(at) > Date.now()) return setD(null)
+    if (priceCache.has(at)) return setD(priceCache.get(at))
+    let on = true; setD('loading')
+    fetch(`/api/prices?at=${encodeURIComponent(at)}&before=30&after=120`).then(r => r.ok ? r.json() : null).catch(() => null)
+      .then(j => { const v = j && Object.keys(j.series || {}).length ? j : 'none'; if (j && Date.parse(at) + 2.2 * 36e5 < Date.now()) priceCache.set(at, v); if (on) setD(v) })
+    return () => { on = false }
+  }, [at])
+  return d
+}
+
+const dec = k => k === 'EURUSD' ? 5 : 2
+// move after N minutes: from the close of the last bar before the release
+export function moveAfter(bars, at, min) {
+  if (!bars?.length) return null
+  const t0 = Date.parse(at), pre = bars.filter(b => b[0] < t0).pop() || bars[0], post = bars.filter(b => b[0] <= t0 + min * 6e4 - 1).pop()
+  if (!post || post[0] < t0) return null
+  return { pts: post[4] - pre[4], pct: (post[4] - pre[4]) / pre[4] * 100 }
+}
+const fmtMove = (k, m) => m == null ? '—' : k === 'EURUSD' ? `${m.pts >= 0 ? '+' : ''}${Math.round(m.pts * 1e4 * 10) / 10} pips` : `${m.pts >= 0 ? '+' : ''}${m.pts.toFixed(k === 'NQ' ? 1 : 1)} (${m.pct >= 0 ? '+' : ''}${m.pct.toFixed(2)}%)`
+
+function Spark({ bars, at }) {
+  const W = 300, Hh = 110, t0 = Date.parse(at)
+  if (!bars?.length) return <div className="ed-empty">No data</div>
+  const xs = bars.map(b => b[0]), lo = Math.min(...bars.map(b => b[3] ?? b[4])), hi = Math.max(...bars.map(b => b[2] ?? b[4]))
+  const X = t => (t - xs[0]) / Math.max(1, xs[xs.length - 1] - xs[0]) * (W - 8) + 4, Y = v => Hh - 6 - (v - lo) / Math.max(1e-9, hi - lo) * (Hh - 12)
+  return <svg viewBox={`0 0 ${W} ${Hh}`} className="ed-spark" aria-hidden="true">
+    <line x1={X(t0)} x2={X(t0)} y1="0" y2={Hh} className="ed-rel" />
+    {bars.map((b, i) => <g key={i} className={b[4] >= (b[1] ?? b[4]) ? 'up' : 'dn'}>
+      <line x1={X(b[0])} x2={X(b[0])} y1={Y(b[2] ?? b[4])} y2={Y(b[3] ?? b[4])} />
+      <circle cx={X(b[0])} cy={Y(b[4])} r={b[0] >= t0 ? 2.2 : 1.6} />
+    </g>)}
+  </svg>
+}
+
+export function Reaction({ at }) {
+  const d = usePrices(at)
+  if (Date.parse(at) > Date.now()) return <div className="note">The price reaction appears here right after the release.</div>
+  if (d === 'loading' || d == null) return <div className="note">Loading prices…</div>
+  if (d === 'none' || !d.interval) return <div className="note">No price data for this date (5-minute bars go back about 60 days, hourly — two years).</div>
+  return <div className="ed-assets">{ASSETS.filter(([k]) => k !== 'USD').map(([k, l]) => { const bars = d.series[k]
+    return <div key={k} className="ed-asset"><div className="ed-ah"><b>{l}</b><span>{d.interval === '5m' ? '5-min' : '1-hour'} · −30m … +2h</span></div>
+      <Spark bars={bars} at={at} />
+      <div className="ed-moves">{[5, 15, 60].map(m => { const mv = moveAfter(bars, at, m); return <div key={m}><small>+{m} min</small><b className={mv ? mv.pts >= 0 ? 'pos' : 'neg' : ''}>{fmtMove(k, mv)}</b></div> })}</div>
+    </div> })}</div>
+}
+
+const arrow = v => v > 0 ? '↑' : v < 0 ? '↓' : '·'
+export default function EconDetail({ e, tz }) {
+  const h = lookup(e), [hist, setHist] = useState(null), [sel, setSel] = useState(e.at)
+  useEffect(() => { setSel(e.at); let on = true
+    Promise.resolve(sb.from('econ_events').select('t,c,at,f,p,a').eq('c', e.c).eq('t', e.t).lt('at', new Date(Date.parse(e.at) - 6e4).toISOString()).order('at', { ascending: false }).limit(12))
+      .then(({ data }) => on && setHist(data || [])).catch(() => on && setHist([]))
+    return () => { on = false } }, [e.t, e.c, e.at])
+  const a = num(e.a), f = num(e.f), diff = a != null && f != null ? a - f : null
+  const day = iso => new Date(iso).toLocaleString('en-US', { timeZone: tz, month: 'short', day: 'numeric', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+  return <div className="ed">
+    <div className="ed-top">
+      <div className="ed-about">
+        <b>{h?.name || e.t}</b>
+        <p>{describe(h) || 'No handbook note for this one yet. Low and medium events usually move the market only when the number is far from the forecast.'}</p>
+        {h?.up && <div className="ed-tend"><span>Higher than forecast usually:</span>{ASSETS.map(([k, l], i) => <i key={k} className={h.up[i] > 0 ? 'pos' : h.up[i] < 0 ? 'neg' : ''}>{l} {arrow(h.up[i])}</i>)}</div>}
+      </div>
+      <div className="ed-nums">
+        <div><small>Actual</small><b className={diff == null ? '' : diff > 0 ? 'pos' : diff < 0 ? 'neg' : ''}>{e.a || '—'}</b></div>
+        <div><small>Forecast</small><b>{e.f || '—'}</b></div>
+        <div><small>Previous</small><b>{e.p || '—'}</b></div>
+        <div><small>vs forecast</small><b>{diff == null ? '—' : (diff > 0 ? 'above' : diff < 0 ? 'below' : 'in line')}</b></div>
+      </div>
+    </div>
+    <div className="ed-lab">How price reacted{sel !== e.at ? ` · ${day(sel)}` : ''}</div>
+    <Reaction at={sel} />
+    <div className="ed-lab">Past releases</div>
+    {hist == null ? <div className="note">Loading…</div> : !hist.length ? <div className="note">No earlier releases saved yet — the archive started in December 2026 and grows with every release.</div>
+      : <div className="ed-hist">
+        <div className="ed-hr ed-hh"><span>Date</span><span>Actual</span><span>Forecast</span><span>Previous</span><span /></div>
+        {[e, ...hist].map(x => <button key={x.at} className={'ed-hr' + (sel === x.at ? ' on' : '')} onClick={() => setSel(x.at)} disabled={Date.parse(x.at) > Date.now()}>
+          <span>{day(x.at)}</span><span className={num(x.a) != null && num(x.f) != null ? num(x.a) > num(x.f) ? 'pos' : num(x.a) < num(x.f) ? 'neg' : '' : ''}>{x.a || '—'}</span><span>{x.f || '—'}</span><span>{x.p || '—'}</span><span className="mut">{Date.parse(x.at) > Date.now() ? '' : 'chart →'}</span></button>)}
+      </div>}
+  </div>
+}

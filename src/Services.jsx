@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react'
 import { useNews } from './news'
 import { uid, ymd } from './utils'
 import { Info, VHead } from './Viz'
+import EconDetail from './EconDetail'
+import { HANDBOOK, ASSETS, describe, num } from './econ'
 
 // Services: tools that sit next to the journal. First one — a full economic calendar (ForexFactory feed).
 const CUR = ['USD', 'EUR', 'GBP', 'JPY', 'CAD', 'AUD', 'NZD', 'CHF', 'CNY', 'All']
@@ -13,7 +15,7 @@ const left = ms => { if (ms <= 0) return ''; const m = Math.floor(ms / 6e4), d =
 function Calendar({ settings, setSettings, setPlans }) {
   const ev = useNews(), C = { cur: ['USD'], imp: ['High', 'Medium'], zone: 'ny', week: 'this', ...(settings.cal || {}) }
   const setC = p => setSettings(s => ({ ...s, cal: { ...C, ...(s.cal || {}), ...p } }))
-  const [q, setQ] = useState(''), [, tick] = useState(0), [added, setAdded] = useState({})
+  const [q, setQ] = useState(''), [, tick] = useState(0), [added, setAdded] = useState({}), [open, setOpen] = useState(null)
   useEffect(() => { const i = setInterval(() => tick(x => x + 1), 1000); return () => clearInterval(i) }, [])
   const tz = C.zone === 'ny' ? 'America/New_York' : Intl.DateTimeFormat().resolvedOptions().timeZone
   const now = Date.now()
@@ -44,23 +46,38 @@ function Calendar({ settings, setSettings, setPlans }) {
       : days.map(([d, es]) => <div key={d} className={'card vcard svc-day' + (d === todayK ? ' today' : '') + (d < todayK ? ' past' : '')}>
         <VHead title={new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })} right={d === todayK ? 'today' : `${es.length} event${es.length > 1 ? 's' : ''}`} />
         <div className="svc-rows">
-          <div className="svc-row svc-hd"><span>Time</span><span>Cur.</span><span /><span>Event</span><span>Forecast</span><span>Previous</span><span /></div>
+          <div className="svc-row svc-hd"><span>Time</span><span>Cur.</span><span /><span>Event</span><span>Actual</span><span>Forecast</span><span>Previous</span><span /></div>
           {es.map(e => { const t = new Date(e.at).getTime(), past = t < now, isNext = next === e
-            return <div key={e.t + e.at} className={'svc-row' + (past ? ' past' : '') + (isNext ? ' next' : '')}>
+            const k = e.t + e.at, isOpen = open === k, an = num(e.a), fn = num(e.f)
+            return [<div key={k} className={'svc-row svc-click' + (past ? ' past' : '') + (isNext ? ' next' : '') + (isOpen ? ' open' : '')} role="button" tabIndex={0} aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : k)} onKeyDown={ev => (ev.key === 'Enter' || ev.key === ' ') && (ev.preventDefault(), setOpen(isOpen ? null : k))}>
               <span className="svc-t">{e.i === 'Holiday' ? 'All day' : fmt(e.at, tz, { hour: '2-digit', minute: '2-digit', hour12: false })}</span>
               <span className="svc-c">{e.c}</span><i className={'svc-i imp-' + e.i} title={e.i + ' impact'} />
               <span className="svc-e">{e.t}{!past && e.i !== 'Holiday' && <small>{left(t - now)}</small>}</span>
-              <span className="svc-n">{e.f || '—'}</span><span className="svc-n">{e.p || '—'}</span>
-              <span>{!past && setPlans && e.i !== 'Holiday' && <button className="lk-x" title="Add a countdown in Planner" aria-label={'Remind me: ' + e.t} onClick={() => remind(e)}>{added[e.t + e.at] ? '✓' : '◷'}</button>}</span>
-            </div> })}
+              <span className={'svc-n svc-a' + (an != null && fn != null ? an > fn ? ' pos' : an < fn ? ' neg' : '' : '')}>{e.a || '—'}</span><span className="svc-n">{e.f || '—'}</span><span className="svc-n">{e.p || '—'}</span>
+              <span>{!past && setPlans && e.i !== 'Holiday' && <button className="lk-x" title="Add a countdown in Planner" aria-label={'Remind me: ' + e.t} onClick={ev => { ev.stopPropagation(); remind(e) }}>{added[e.t + e.at] ? '✓' : '◷'}</button>}</span>
+            </div>, isOpen && e.i !== 'Holiday' && <EconDetail key={k + 'd'} e={e} tz={tz} />] })}
         </div></div>)}
-    <div className="note">Source: ForexFactory public calendar, refreshed every 30 minutes. Actual values aren’t in this feed — check your platform at release. ◷ adds the event to Planner → Countdown.</div>
+    <div className="note">Source: ForexFactory public calendar, refreshed every 30 minutes. Actual values from Myfxbook right after release; prices from Yahoo Finance. Tap an event for its price reaction and past releases. ◷ adds it to Planner → Countdown.</div>
+  </div>
+}
+
+function Handbook() {
+  const [q, setQ] = useState('')
+  const list = HANDBOOK.filter(h => !q || (h.name + ' ' + describe(h)).toLowerCase().includes(q.toLowerCase()))
+  return <div>
+    <div className="card svc-filters"><input className="inp svc-q" placeholder="Search: CPI, NFP, Fed…" value={q} onChange={e => setQ(e.target.value)} aria-label="Search the handbook" />
+      <span className="note">Typical reaction when the number comes out higher than forecast. Lower than forecast — usually the opposite. It’s a tendency, not a rule: what matters is the surprise versus what the market expected.</span></div>
+    <div className="hb-grid">{list.map(h => <div key={h.name} className={'card hb' + (h.hot ? ' hot' : '')}>
+      <b>{h.name}{h.hot && <em>top mover</em>}</b><p>{describe(h)}</p>
+      {h.up && <div className="ed-tend">{ASSETS.map(([k, l], i) => <i key={k} className={h.up[i] > 0 ? 'pos' : h.up[i] < 0 ? 'neg' : ''}>{l} {h.up[i] > 0 ? '↑' : h.up[i] < 0 ? '↓' : '·'}</i>)}</div>}
+    </div>)}</div>
   </div>
 }
 
 export default function Services(props) {
+  const v = props.settings.svcView || 'cal', setV = k => props.setSettings(s => ({ ...s, svcView: k }))
   return <div>
-    <div className="seg pviews" role="tablist" style={{ width: "fit-content" }}><button role="tab" aria-selected="true" className="on" style={{ padding: "6px 16px" }}>Economic calendar</button></div>
-    <Calendar {...props} />
+    <div className="seg pviews" role="tablist" style={{ width: "fit-content" }}>{[['cal', 'Economic calendar'], ['hb', 'Handbook']].map(([k, l]) => <button key={k} role="tab" aria-selected={v === k} className={v === k ? 'on' : ''} style={{ padding: "6px 16px" }} onClick={() => setV(k)}>{l}</button>)}</div>
+    {v === 'hb' ? <Handbook /> : <Calendar {...props} />}
   </div>
 }

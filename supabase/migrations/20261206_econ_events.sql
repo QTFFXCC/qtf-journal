@@ -1,0 +1,3 @@
+-- Economic calendar archive: econ_events (public read) + econ_ingest(secret, rows) used by /api/calendar.
+-- The secret lives in private_cfg (no API access) and in the Vercel env ECON_SECRET.
+-- See the applied migration "econ_events_archive" for the full function body.
