@@ -989,3 +989,5 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .ed-sum{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 6px}
 .ed-sum>div{padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.04)}.ed-sum small{display:block;font-size:11px;color:var(--mut)}.ed-sum b{display:block;font-size:14px;margin:2px 0}.ed-sum span{font-size:12px;color:var(--mut)}
 @media(max-width:820px){.ed-sum{grid-template-columns:1fr}}
+
+.ed-chart .ed-dust rect{fill:#f5f5f7}.ed-chart .ed-dust:not(.post){opacity:.7}

@@ -250,7 +250,7 @@ Object.assign(RU, {
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many }
 const PATTERNS = [
-  [/^The number over the last (\d+) releases( · ○ = forecast for this one)?$/, (m, n, f) => `Значение за последние ${n} выходов${f ? ' · ○ = прогноз на этот выход' : ''}`],
+  [/^The number over the last (\d+) releases( · fcst = forecast for this one)?$/, (m, n, f) => `Значение за последние ${n} выходов${f ? ' · fcst = прогноз на этот выход' : ''}`],
   [/^How (.+) moved in the hour after each release$/, (m, a) => `Как двигался ${a === 'Gold' ? 'золото' : a} в течение часа после каждого выхода`],
   [/^Number (rose|fell) vs previous \((\d+)×\)$/, (m, d, n) => `Значение ${d === 'rose' ? 'выросло' : 'снизилось'} к прошлому (${n}×)`],
   [/^(.+) up (\d+|—)% of times$/, (m, a, p) => `${a === 'Gold' ? 'Золото' : a} росло в ${p}% случаев`],

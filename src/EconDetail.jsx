@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { sb } from './cloud'
 import { ASSETS, describe, lookup, num } from './econ'
+import { StippleBars } from './Viz'
 
 // One release opened in the calendar: what it is, the numbers, how EURUSD / Gold / Nasdaq moved, and past releases.
 const priceCache = new Map()
@@ -44,10 +45,12 @@ function Candles({ k, bars, at }) {
     {grid.map(g => <g key={g}><line x1={L} x2={W - R} y1={Y(g)} y2={Y(g)} className="ed-grid" /><text x={W - R + 6} y={Y(g) + 3.5} className="ed-ax">{pfmt(k, g)}</text></g>)}
     <line x1={xRel} x2={xRel} y1={T - 4} y2={H - B} className="ed-rel" />
     <line x1={L} x2={W - R} y1={Y(pre)} y2={Y(pre)} className="ed-pre" />
-    {bars.map((b, i) => { const o = b[1] ?? b[4], c = b[4], up = c >= o, yh = Y(b[2] ?? Math.max(o, c)), yl = Y(b[3] ?? Math.min(o, c)), bt = Y(Math.max(o, c)), bb = Y(Math.min(o, c)), dots = [], g = 2.6
-      for (let y = yh; y <= yl + .01; y += g) { const body = y >= bt - .5 && y <= bb + .5; dots.push(<circle key={y} cx={X(i)} cy={y} r={body ? Math.min(cw / 2, 1.9) : .75} className={body ? 'b' : 'w'} />) }
-      if (bb - bt < g) dots.push(<circle key="c" cx={X(i)} cy={(bt + bb) / 2} r={Math.min(cw / 2, 1.9)} className="b" />)
-      return <g key={i} className={(up ? 'up' : 'dn') + (bars[i][0] >= t0 ? ' post' : '')}>{dots}</g> })}
+    {bars.map((b, i) => { const o = b[1] ?? b[4], c = b[4], up = c >= o, yh = Y(b[2] ?? Math.max(o, c)), yl = Y(b[3] ?? Math.min(o, c)), bt = Y(Math.max(o, c)), bb = Math.max(bt + 1.2, Y(Math.min(o, c)))
+      let seed = (i + 1) * 9301 + Math.round(b[0] / 6e4) % 49297; const r = () => (seed = (seed * 9301 + 49297) % 233280) / 233280
+      const specks = [], bw = Math.max(1.6, cw), nb = Math.min(160, Math.max(6, Math.round(bw * (bb - bt) * 1.1))), nw = Math.max(2, Math.round((yl - yh) * .55))
+      for (let k = 0; k < nb; k++) specks.push(<rect key={'b' + k} x={X(i) - bw / 2 + r() * bw} y={bt + r() * (bb - bt)} width=".9" height=".9" opacity={(up ? .55 : .25) + r() * .45} />)
+      for (let k = 0; k < nw; k++) specks.push(<rect key={'w' + k} x={X(i) - .45 + (r() - .5) * .8} y={yh + r() * (yl - yh)} width=".8" height=".8" opacity={.2 + r() * .35} />)
+      return <g key={i} className={'ed-dust' + (bars[i][0] >= t0 ? ' post' : '')}>{specks}</g> })}
     <g className="ed-last"><line x1={X(n - 1)} x2={W - R} y1={Y(last)} y2={Y(last)} /><rect x={W - R + 2} y={Y(last) - 8} width={R - 4} height={16} rx="3" /><text x={W - R + 6} y={Y(last) + 4}>{pfmt(k, last)}</text></g>
     <text x={L} y={13} className={'ed-chg ' + (ch >= 0 ? 'pos' : 'neg')}>{ch >= 0 ? '▲' : '▼'} {k === 'EURUSD' ? `${ch >= 0 ? '+' : ''}${(ch * 1e4).toFixed(1)} pips` : `${ch >= 0 ? '+' : ''}${ch.toFixed(1)}`} · {chp >= 0 ? '+' : ''}{chp.toFixed(2)}%</text>
     <text x={xRel + 4} y={T + 9} className="ed-ax">release</text>
@@ -80,21 +83,6 @@ function useSeries(t, c) {
   return d
 }
 
-function DotBars({ vals, labels, height = 120, fmt, hi, mark }) {
-  const W = 640, H = height, T = 14, B = labels ? 18 : 6, n = vals.length, step = W / n
-  const fin = vals.filter(v => v != null), mx = Math.max(...fin.map(Math.abs), mark != null ? Math.abs(mark) : 0, 1e-9)
-  const allPos = fin.every(v => v >= 0) && (mark == null || mark >= 0), zero = allPos ? H - B : T + (H - T - B) / 2, span = allPos ? H - B - T : (H - T - B) / 2
-  const g = 4.2
-  return <svg viewBox={`0 0 ${W} ${H}`} className="ed-dots" preserveAspectRatio="none" role="img" aria-label="history chart">
-    <line x1="0" x2={W} y1={zero} y2={zero} className="ed-zero" />
-    {vals.map((v, i) => { if (v == null) return null; const h = Math.abs(v) / mx * span, cx = step * (i + .5), n2 = Math.max(1, Math.round(h / g)), dots = []
-      for (let k = 0; k < n2; k++) dots.push(<circle key={k} cx={cx} cy={v >= 0 ? zero - g * (k + .5) : zero + g * (k + .5)} r={Math.min(step * .28, 1.9)} />)
-      return <g key={i} className={(v >= 0 ? 'up' : 'dn') + (hi === i ? ' hi' : '')}>{dots}<title>{(labels?.[i] || '') + ': ' + fmt(v)}</title></g> })}
-    {mark != null && <circle cx={step * (n - .5)} cy={mark >= 0 ? zero - Math.abs(mark) / mx * span : zero + Math.abs(mark) / mx * span} r="4" className="ed-mark" />}
-    {labels && labels.map((l, i) => i % Math.ceil(n / 8) === 0 || i === n - 1 ? <text key={i} x={step * (i + .5)} y={H - 4} className="ed-ax" textAnchor="middle">{l}</text> : null)}
-  </svg>
-}
-
 function NumberHistory({ e }) {
   const d = useSeries(e.t, e.c), [asset, setAsset] = useState('NQ')
   if (e.c !== 'USD' || d?.supported === false) return null
@@ -102,7 +90,7 @@ function NumberHistory({ e }) {
   if (d.needKey) return <div className="note">History of this number turns on once the free FRED key is added to the site settings.</div>
   if (d.error || !d.rel?.length) return <div className="note">History is unavailable right now.</div>
   const rel = d.rel.slice(-24), u = d.unit, fv = v => v == null ? '—' : (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toFixed(2)) + (u === 'K' ? 'K' : u === 'M' ? 'M' : u)
-  const lab = rel.map(r => new Date(r.period + 'T12:00').toLocaleDateString('en-US', { month: 'short', year: '2-digit' }))
+  const weeklyS = d.id === 'ICSA', lab = rel.map(r => new Date((weeklyS ? r.released : r.period) + 'T12:00').toLocaleDateString('en-US', weeklyS ? { month: 'short', day: 'numeric' } : { month: 'short', year: '2-digit' }))
   const up = !Date.parse(e.at) || Date.parse(e.at) > Date.now(), mark = up ? num(e.f) : null
   // what did price do when the number rose vs the previous release?
   const pairs = rel.map((r, i) => i ? { dv: r.v - rel[i - 1].v, m: r.mv?.[asset] } : null).filter(p => p && p.m != null && p.dv !== 0)
@@ -110,11 +98,11 @@ function NumberHistory({ e }) {
   const avg = l => l.length ? l.reduce((a, p) => a + p.m, 0) / l.length : null, share = l => l.length ? Math.round(l.filter(p => p.m > 0).length / l.length * 100) : null
   const name = ASSETS.find(a => a[0] === asset)[1]
   return <div className="ed-hist2">
-    <div className="ed-lab">{`The number over the last ${rel.length} releases${mark != null ? ' · ○ = forecast for this one' : ''}`}</div>
-    <DotBars vals={[...rel.map(r => r.v), ...(mark != null ? [null] : [])]} labels={[...lab, ...(mark != null ? ['next'] : [])]} fmt={fv} mark={mark} />
+    <div className="ed-lab">{`The number over the last ${rel.length} releases${mark != null ? ' · fcst = forecast for this one' : ''}`}</div>
+    <StippleBars height={170} best={false} fmt={fv} data={[...rel.map((r, i) => ({ name: (rel.length - 1 - i) % 3 ? '' : lab[i], pnl: r.v ?? 0, n: 1 })), ...(mark != null ? [{ name: 'fcst', pnl: mark, n: 1 }] : [])]} />
     <div className="ed-lab ed-lab2"><span>{`How ${name} moved in the hour after each release`}</span>
       <div className="seg sm">{ASSETS.filter(a => a[0] !== 'USD').map(([k, l]) => <button key={k} className={asset === k ? 'on' : ''} onClick={() => setAsset(k)}>{l}</button>)}</div></div>
-    <DotBars vals={[...rel.map(r => r.mv?.[asset] ?? null), ...(mark != null ? [null] : [])]} height={90} fmt={v => (v > 0 ? '+' : '') + v.toFixed(2) + '%'} />
+    <StippleBars height={140} best={false} fmt={v => (v > 0 ? '+' : '') + v.toFixed(2) + '%'} data={rel.map((r, i) => ({ name: (rel.length - 1 - i) % 3 ? '' : lab[i], pnl: r.mv?.[asset] ?? 0, n: 1 }))} />
     {pairs.length >= 4 && <div className="ed-sum">
       <div><small>{`Number rose vs previous (${upN.length}×)`}</small><b>{`${name} up ${share(upN) ?? '—'}% of times`}</b><span>{`avg ${avg(upN) == null ? '—' : (avg(upN) > 0 ? '+' : '') + avg(upN).toFixed(2) + '%'}`}</span></div>
       <div><small>{`Number fell vs previous (${dnN.length}×)`}</small><b>{`${name} up ${share(dnN) ?? '—'}% of times`}</b><span>{`avg ${avg(dnN) == null ? '—' : (avg(dnN) > 0 ? '+' : '') + avg(dnN).toFixed(2) + '%'}`}</span></div>
