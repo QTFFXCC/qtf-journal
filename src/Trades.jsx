@@ -14,7 +14,7 @@ const lastAcc = (accounts, trades = []) => { const open = accounts.filter(isOpen
   const last = [...trades].sort((x, y) => (x.date + (x.time || '')).localeCompare(y.date + (y.time || ''))).reverse().find(t => open.some(a => a.id === t.accountId))
   return open.find(a => a.id === last?.accountId) || open[0] || accounts[0] }
 const blank = (accounts, trades) => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', ...(a => ({ accountId: a?.id || '', account: a?.name || '' }))(lastAcc(accounts, trades)), setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
-  entry: '', exit: '', stop: '', qty: 1, fees: '', pnl: '', r: '', mae: '', mfe: '', holdMin: '', tags: [], rating: 3, emotion: EMOTIONS[0], mistake: 'None', note: '', img: '' })
+  entry: '', exit: '', stop: '', qty: 1, fees: '', pnl: '', r: '', mae: '', mfe: '', maeR: '', mfeR: '', holdMin: '', tags: [], rating: 3, emotion: EMOTIONS[0], mistake: 'None', note: '', img: '' })
 
 function TagPicker({ value, onChange, known }) {
   const [txt, setTxt] = useState('')
@@ -135,12 +135,12 @@ function ShotDrop({ img, onImage, onRemove, readOnly }) {
   </div>
 }
 
-const DETAIL_KEYS = ['entry', 'exit', 'stop', 'qty', 'fees', 'r', 'mae', 'mfe', 'holdMin', 'emotion', 'mistake']
+const DETAIL_KEYS = ['entry', 'exit', 'stop', 'qty', 'fees', 'holdMin', 'emotion', 'mistake']
 const hasDetails = t => { const b = blank([], []); return DETAIL_KEYS.some(k => t[k] !== '' && t[k] != null && String(t[k]) !== String(b[k] ?? '')) || (t.tags || []).length > 0 }
 function Form({ init, accounts, known, comm, dims, settings, setSettings, allTrades, onSave, onDelete, onClose, isNew , readOnly, comments }) {
   const [full, setFullS] = useState(() => !!settings?.tradeFormFull || hasDetails(init) || readOnly)
   const setFull = v => { setFullS(v); setSettings?.(s => ({ ...s, tradeFormFull: v })) }   // remembered for next time
-  const [t, setT] = useState({ tags: [], mae: '', mfe: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
+  const [t, setT] = useState({ tags: [], mae: '', mfe: '', maeR: '', mfeR: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
   const set = (k, v) => setT(p => ({ ...p, [k]: v }))
   const auto = () => {
     const gross = calcPnl(t); if (gross === null) return
@@ -149,6 +149,9 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
   }
   const sel = (k, opts) => <select className="sel" value={t[k]} onChange={e => set(k, e.target.value)}>{opts.map(o => <option key={o.v ?? o} value={o.v ?? o}>{o.l ?? o}</option>)}</select>
   const num = (k, l) => <div><label>{l}</label><input className="inp" type="number" step="any" value={t[k]} onChange={e => set(k, e.target.value)} /></div>
+  // number with one-tap presets (R values, minutes)
+  const pick = (k, l, opts, suf = 'R') => <div><label>{l}</label><input className="inp" type="number" step="any" inputMode="decimal" value={t[k] ?? ''} onChange={e => set(k, e.target.value)} />
+    <div className="quick-t">{opts.map(v => <button key={v} type="button" className={'qt' + (t[k] !== '' && t[k] != null && +t[k] === v ? ' on' : '')} onClick={() => set(k, +t[k] === v && t[k] !== '' ? '' : v)}>{v > 0 && suf === 'R' && k === 'r' ? '+' : ''}{v}{suf}</button>)}</div></div>
   return <>
     <h2>{isNew ? 'New trade' : 'Trade'}{readOnly && <span className="badge" style={{ marginLeft: 10, fontSize: 11, verticalAlign: 'middle' }}>read-only</span>}</h2>
     <fieldset className="rofs" disabled={readOnly}><div className="form">
@@ -163,6 +166,9 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
         {accounts.some(a => !isOpenAcc(a)) && <optgroup label="Closed">{accounts.filter(a => !isOpenAcc(a)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}</select>
 </> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>
       <div><label>Net P&L $ (after fees)</label><PnlField value={t.pnl} onChange={v => set('pnl', v)} /></div>
+      {pick('r', 'Result, R', [-1, -0.5, 0, 0.5, 1, 1.5, 2, 3])}
+      {pick('maeR', 'MAE, R — went against you', [0.1, 0.25, 0.5, 0.75, 1])}
+      {pick('mfeR', 'MFE, R — went in your favor', [0.25, 0.5, 0.75, 1, 1.5, 2, 3])}
       <div className="full"><label>Setup</label><SetupBuilder t={t} setT={setT} dims={dims} /></div>
       <div className="full"><label>Taken by plan?</label><div className="seg" style={{ maxWidth: 320 }}>
         <button className={'l' + (t.onPlan === 'yes' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'yes' ? '' : 'yes')}>By plan</button>
@@ -173,14 +179,13 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
       <div className="full"><label>Note</label><textarea className="inp" rows={full ? 4 : 2} placeholder="Why you took it, what you learned…" value={t.note} onChange={e => set('note', e.target.value)} /></div>
     </div>
     {!readOnly && <button type="button" className="more-btn" onClick={() => setFull(!full)}>
-      <span>{full ? '− Hide details' : '+ More details'}</span><em>{full ? 'quick mode next time' : 'entry / exit / stop, R, fees, MAE / MFE, tags, emotion'}</em></button>}
+      <span>{full ? '− Hide details' : '+ More details'}</span><em>{full ? 'quick mode next time' : 'entry / exit / stop, fees, hold time, tags, emotion'}</em></button>}
     {full && <div className="form details">
       <div className="full"><label>Entry arguments (tags)</label><TagPicker value={t.tags || []} onChange={v => set('tags', v)} known={known} /></div>
       {num('entry', 'Entry')}{num('exit', 'Exit')}{num('stop', 'Stop')}{num('qty', 'Contracts')}
       <div><label>Commissions & fees $</label><input className="inp" type="number" step="any" placeholder={comm?.[t.instr] ? `auto: ${(comm[t.instr] * (+t.qty || 1)).toFixed(2)}` : '0'} value={t.fees} onChange={e => set('fees', e.target.value)} /></div>
-      <div><label>R</label><input className="inp" type="number" step="any" value={t.r} onChange={e => set('r', e.target.value)} /></div>
       <div className="full"><button className="btn sm" onClick={auto}>⚡ Auto-calc net P&L and R from entry / exit / stop / fees</button></div>
-      {num('mae', 'MAE $ (max adverse)')}{num('mfe', 'MFE $ (max favorable)')}{num('holdMin', 'Hold time, min')}
+      {pick('holdMin', 'Hold time, min', [1, 5, 15, 30, 60, 120], 'm')}
       <div />
       <div><label>Emotion</label>{sel('emotion', EMOTIONS)}</div>
       <div><label>Mistake</label>{sel('mistake', MISTAKES)}</div>
@@ -194,7 +199,7 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
       {readOnly ? <button className="btn" onClick={onClose}>Close</button> : <>
       {!isNew && <button className="btn danger" onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>Delete</button>}
       <button className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn primary" onClick={() => onSave({ ...t, pnl: t.pnl === '' ? 0 : +t.pnl, fees: t.fees === '' ? '' : +t.fees })}>Save</button></>}</div>
+      <button className="btn primary" onClick={() => onSave({ ...t, pnl: t.pnl === '' ? 0 : +t.pnl, fees: t.fees === '' ? '' : +t.fees, r: t.r === '' || t.r == null ? '' : +t.r, maeR: t.maeR === '' || t.maeR == null ? '' : Math.abs(+t.maeR), mfeR: t.mfeR === '' || t.mfeR == null ? '' : Math.abs(+t.mfeR) })}>Save</button></>}</div>
   </>
 }
 

@@ -204,7 +204,7 @@ export function StippleBars({ data, height = 220, gapAfter = -1, groups, best = 
 }
 
 // ——— result scatter: filled = win, hollow = loss; shades the zone where you do worst ———
-export function ResultScatter({ points, xLabel, xFmt, height = 300 }) {
+export function ResultScatter({ points, xLabel, xFmt, yFmt, height = 300 }) {
   const [hov, setHov] = useState(null)
   const [dust] = useState(() => !played.has('scatter') && !reduce()); useEffect(() => { played.add('scatter') }, [])
   const jit = useMemo(() => { const r = rng(21); return points.map(() => [(r() - .5) * 700, (r() - .5) * 260, r() * 380]) }, [points.length])
@@ -223,7 +223,7 @@ export function ResultScatter({ points, xLabel, xFmt, height = 300 }) {
   if (points.length < 3) return <div className="note">Not enough trades yet.</div>
   const ticks = 5, yt = [yM, yM / 2, 0, -yM / 2, -yM]
   return <div className="scat"><svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ height }}>
-    {yt.map(v => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.05)'} /><text x={L - 8} y={Y(v) + 4} textAnchor="end" className="sb-x">{fmtK(v)}</text></g>)}
+    {yt.map(v => <g key={v}><line x1={L} x2={W - R} y1={Y(v)} y2={Y(v)} stroke={v === 0 ? 'rgba(255,255,255,.18)' : 'rgba(255,255,255,.05)'} /><text x={L - 8} y={Y(v) + 4} textAnchor="end" className="sb-x">{yFmt ? yFmt(v) : fmtK(v)}</text></g>)}
     {zone && <g><rect x={zone.after ? X(zone.x) : L} y={T} width={zone.after ? W - R - X(zone.x) : X(zone.x) - L} height={H - T - B} fill="rgba(255,255,255,.045)" />
       <line x1={X(zone.x)} x2={X(zone.x)} y1={T} y2={H - B} stroke="rgba(255,255,255,.35)" />
       <text x={X(zone.x) + (zone.after ? 10 : -10)} y={T + 16} textAnchor={zone.after ? 'start' : 'end'} className="sb-v">{zone.after ? 'Past ' : 'Before '}{xFmt(zone.x)}</text>
@@ -232,7 +232,7 @@ export function ResultScatter({ points, xLabel, xFmt, height = 300 }) {
     {points.map((p, i) => <circle key={i} cx={X(p.x)} cy={Y(p.y)} r={hov === i ? 5 : 3.2} className={(p.y > 0 ? 'dw' : 'dl') + (dust ? ' dust' : '')}
       style={dust ? { '--dx': jit[i][0] + 'px', '--dy': jit[i][1] + 'px', animationDelay: jit[i][2] + 'ms' } : undefined} onMouseEnter={() => setHov(i)} onMouseLeave={() => setHov(null)} />)}
   </svg>
-    {hov != null && <div className="scat-tip" style={{ left: X(points[hov].x) / W * 100 + '%', top: Y(points[hov].y) / H * 100 + '%' }}>{points[hov].label} · <b>{money(points[hov].y)}</b> · {xFmt(points[hov].x)}</div>}
+    {hov != null && <div className="scat-tip" style={{ left: X(points[hov].x) / W * 100 + '%', top: Y(points[hov].y) / H * 100 + '%' }}>{points[hov].label} · <b>{yFmt ? yFmt(points[hov].y) : money(points[hov].y)}</b> · {xFmt(points[hov].x)}</div>}
     <div className="scat-k"><span><i className="dw" />win</span><span><i className="dl" />loss</span><span>{xLabel}</span></div>
     {zone && <div className="zone-note">{`${zone.after ? 'Past' : 'Before'} ${xFmt(zone.x)} · won ${zone.w}, lost ${zone.l}`}</div>}
   </div>

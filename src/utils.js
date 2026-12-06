@@ -89,10 +89,13 @@ export function advanced(list) {
   const payoffR = useR ? mean(rW) / Math.abs(mean(rL)) : payoff
   const WR = useR ? rW.length / rs.length : W
   const kelly = payoffR ? WR - (1 - WR) / payoffR : 0
-  const withEx = list.filter(t => +t.mfe > 0 || +t.mae > 0)
-  const maes = withEx.map(t => +t.mae || 0), mfes = withEx.map(t => +t.mfe || 0)
-  const winners = withEx.filter(t => +t.pnl > 0 && +t.mfe > 0)
-  const capture = winners.length ? mean(winners.map(t => +t.pnl / +t.mfe)) * 100 : 0
+  // MAE / MFE: measured in R (maeR / mfeR) on new trades; older trades may still have them in $ (mae / mfe)
+  const exUnit = list.some(t => +t.maeR > 0 || +t.mfeR > 0) ? 'R' : '$'
+  const exOf = t => exUnit === 'R' ? { mae: +t.maeR || 0, mfe: +t.mfeR || 0, res: t.r !== '' && t.r != null && isFinite(+t.r) ? +t.r : null } : { mae: +t.mae || 0, mfe: +t.mfe || 0, res: +t.pnl || 0 }
+  const withEx = list.filter(t => { const e = exOf(t); return e.mfe > 0 || e.mae > 0 })
+  const maes = withEx.map(t => exOf(t).mae), mfes = withEx.map(t => exOf(t).mfe)
+  const winners = withEx.filter(t => { const e = exOf(t); return e.res > 0 && e.mfe > 0 })
+  const capture = winners.length ? mean(winners.map(t => { const e = exOf(t); return Math.min(1.5, e.res / e.mfe) })) * 100 : 0
   const losersMfe = withEx.filter(t => +t.pnl < 0)
   const holds = list.map(t => +t.holdMin).filter(x => x > 0)
   // underwater
@@ -104,7 +107,7 @@ export function advanced(list) {
   return { ...base, sharpe, sortino, sqn, kelly, halfKelly: kelly / 2, kellyUnit: useR ? 'R' : '$', payoff, sampleDays: all.length, calmar: base.maxDD ? base.total / base.maxDD : 0,
     recovery: base.maxDD ? base.total / base.maxDD : 0, dailyAvg: dm, dailyStd: ds, tradingDays: d.length,
     bestDay: d.length ? Math.max(...d) : 0, worstDay: d.length ? Math.min(...d) : 0, greenDays: d.filter(x => x > 0).length,
-    avgMae: mean(maes), avgMfe: mean(mfes), edgeRatio: mean(maes) ? mean(mfes) / mean(maes) : 0, capture, withEx, losersMfe,
+    avgMae: mean(maes), avgMfe: mean(mfes), exUnit, exOf, edgeRatio: mean(maes) ? mean(mfes) / mean(maes) : 0, capture, withEx, losersMfe,
     avgHold: mean(holds), under, hist, avgRtrade: mean(rs) }
 }
 export function tagStats(list) {

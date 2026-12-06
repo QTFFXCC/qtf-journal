@@ -7,8 +7,8 @@ import { DEFAULT_RISK, DEFAULT_RULES } from './risk'
 import { NumInput } from './ui'
 import { accName, downloadFile, parseCSV, todayStr, uid } from './utils'
 
-const COLS = ['date', 'time', 'instr', 'side', 'account', 'onPlan', 'sT', 'sM', 'sI', 'sTarget', 'sRR', 'entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'mae', 'mfe', 'holdMin', 'tags', 'rating', 'emotion', 'mistake', 'note']
-const NUM = ['entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'mae', 'mfe', 'holdMin', 'rating']
+const COLS = ['date', 'time', 'instr', 'side', 'account', 'onPlan', 'sT', 'sM', 'sI', 'sTarget', 'sRR', 'entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'maeR', 'mfeR', 'mae', 'mfe', 'holdMin', 'tags', 'rating', 'emotion', 'mistake', 'note']
+const NUM = ['entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'maeR', 'mfeR', 'mae', 'mfe', 'holdMin', 'rating']
 const TZS = ['America/New_York', 'Asia/Tashkent', 'Asia/Kuala_Lumpur', 'Europe/Moscow', 'Europe/London', 'America/New_York', 'America/Chicago', 'UTC']
 
 function validTrade(t) { return t && typeof t === 'object' && /^\d{4}-\d{2}-\d{2}$/.test(t.date || '') && isFinite(+t.pnl) }
