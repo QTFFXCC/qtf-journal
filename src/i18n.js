@@ -140,6 +140,8 @@ const RU = {
   'No earlier releases saved yet — the archive started in December 2026 and grows with every release.': 'Прошлых выходов пока нет — архив начат в декабре 2026 и пополняется с каждым выходом.',
   'No handbook note for this one yet. Low and medium events usually move the market only when the number is far from the forecast.': 'В справочнике пока нет этой новости. Слабые и средние новости обычно двигают рынок, только если цифра сильно отличается от прогноза.',
   'Actual values from Myfxbook right after release; prices from Yahoo Finance. Tap an event for its price reaction and past releases. ◷ adds it to Planner → Countdown.': 'Факт — с Myfxbook сразу после выхода, цены — Yahoo Finance. Нажми на событие, чтобы увидеть реакцию цены и прошлые выходы. ◷ добавляет его в Планер → Обратный отсчёт.',
+  'Loading the history…': 'Загружаю историю…', 'History is unavailable right now.': 'История сейчас недоступна.', 'History of this number turns on once the free FRED key is added to the site settings.': 'История значений включится, когда в настройки сайта будет добавлен бесплатный ключ FRED.',
+  'First-print values and release dates from FRED (St. Louis Fed). Moves: hourly bars from about 30 min before to 90 min after the release.': 'Значения в момент выхода и даты — FRED (ФРБ Сент-Луиса). Движения — по часовым барам примерно от 30 минут до и до 90 минут после выхода.',
   'Focus music': 'Музыка для фокуса', 'Keeps playing on every page': 'Играет на любой странице', 'Live radio': 'Живое радио', 'Sounds · work offline': 'Звуки · работают без интернета', 'Your YouTube': 'Свой YouTube',
   'Brown noise': 'Коричневый шум', 'deep, like a distant waterfall': 'глубокий, как далёкий водопад', 'Rain': 'Дождь', 'steady rain on a window': 'ровный дождь за окном', 'Pink noise': 'Розовый шум', 'softer than white noise': 'мягче белого шума',
   'chilled electronic': 'спокойная электроника', 'instrumental hip-hop': 'инструментальный хип-хоп', 'deep ambient': 'глубокий эмбиент', 'atmospheric, no beats': 'атмосферный, без битов', 'mid-tempo electronica': 'электроника, средний темп',
@@ -248,6 +250,11 @@ Object.assign(RU, {
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many }
 const PATTERNS = [
+  [/^The number over the last (\d+) releases( · ○ = forecast for this one)?$/, (m, n, f) => `Значение за последние ${n} выходов${f ? ' · ○ = прогноз на этот выход' : ''}`],
+  [/^How (.+) moved in the hour after each release$/, (m, a) => `Как двигался ${a === 'Gold' ? 'золото' : a} в течение часа после каждого выхода`],
+  [/^Number (rose|fell) vs previous \((\d+)×\)$/, (m, d, n) => `Значение ${d === 'rose' ? 'выросло' : 'снизилось'} к прошлому (${n}×)`],
+  [/^(.+) up (\d+|—)% of times$/, (m, a, p) => `${a === 'Gold' ? 'Золото' : a} росло в ${p}% случаев`],
+  [/^avg (.+)$/, (m, v) => `в среднем ${v}`],
   [/^(\d+) trades?$/, (m, n) => `${n} ${plural(+n, 'сделка', 'сделки', 'сделок')}`],
   [/^(\d+) of (\d+) trades$/, (m, a, b) => `${a} из ${b} сделок`],
   [/^(\d+) of (\d+)$/, (m, a, b) => `${a} из ${b}`],

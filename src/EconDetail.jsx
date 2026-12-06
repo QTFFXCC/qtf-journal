@@ -67,6 +67,62 @@ export function Reaction({ at }) {
     </div> })}</div>
 }
 
+// ——— the number over time and how price answered it ———
+const seriesCache = new Map()
+function useSeries(t, c) {
+  const [d, setD] = useState(() => seriesCache.get(t) || null)
+  useEffect(() => {
+    if (c !== 'USD') return setD({ supported: false })
+    if (seriesCache.has(t)) return setD(seriesCache.get(t))
+    let on = true; setD(null)
+    fetch('/api/series?t=' + encodeURIComponent(t)).then(r => r.ok ? r.json() : { error: 1 }).catch(() => ({ error: 1 })).then(j => { if (!j.error) seriesCache.set(t, j); on && setD(j) })
+    return () => { on = false } }, [t, c])
+  return d
+}
+
+function DotBars({ vals, labels, height = 120, fmt, hi, mark }) {
+  const W = 640, H = height, T = 14, B = labels ? 18 : 6, n = vals.length, step = W / n
+  const fin = vals.filter(v => v != null), mx = Math.max(...fin.map(Math.abs), mark != null ? Math.abs(mark) : 0, 1e-9)
+  const allPos = fin.every(v => v >= 0) && (mark == null || mark >= 0), zero = allPos ? H - B : T + (H - T - B) / 2, span = allPos ? H - B - T : (H - T - B) / 2
+  const g = 4.2
+  return <svg viewBox={`0 0 ${W} ${H}`} className="ed-dots" preserveAspectRatio="none" role="img" aria-label="history chart">
+    <line x1="0" x2={W} y1={zero} y2={zero} className="ed-zero" />
+    {vals.map((v, i) => { if (v == null) return null; const h = Math.abs(v) / mx * span, cx = step * (i + .5), n2 = Math.max(1, Math.round(h / g)), dots = []
+      for (let k = 0; k < n2; k++) dots.push(<circle key={k} cx={cx} cy={v >= 0 ? zero - g * (k + .5) : zero + g * (k + .5)} r={Math.min(step * .28, 1.9)} />)
+      return <g key={i} className={(v >= 0 ? 'up' : 'dn') + (hi === i ? ' hi' : '')}>{dots}<title>{(labels?.[i] || '') + ': ' + fmt(v)}</title></g> })}
+    {mark != null && <circle cx={step * (n - .5)} cy={mark >= 0 ? zero - Math.abs(mark) / mx * span : zero + Math.abs(mark) / mx * span} r="4" className="ed-mark" />}
+    {labels && labels.map((l, i) => i % Math.ceil(n / 8) === 0 || i === n - 1 ? <text key={i} x={step * (i + .5)} y={H - 4} className="ed-ax" textAnchor="middle">{l}</text> : null)}
+  </svg>
+}
+
+function NumberHistory({ e }) {
+  const d = useSeries(e.t, e.c), [asset, setAsset] = useState('NQ')
+  if (e.c !== 'USD' || d?.supported === false) return null
+  if (!d) return <div className="note">Loading the history…</div>
+  if (d.needKey) return <div className="note">History of this number turns on once the free FRED key is added to the site settings.</div>
+  if (d.error || !d.rel?.length) return <div className="note">History is unavailable right now.</div>
+  const rel = d.rel.slice(-24), u = d.unit, fv = v => v == null ? '—' : (Math.abs(v) >= 100 ? Math.round(v).toLocaleString('en-US') : +v.toFixed(2)) + (u === 'K' ? 'K' : u === 'M' ? 'M' : u)
+  const lab = rel.map(r => new Date(r.period + 'T12:00').toLocaleDateString('en-US', { month: 'short', year: '2-digit' }))
+  const up = !Date.parse(e.at) || Date.parse(e.at) > Date.now(), mark = up ? num(e.f) : null
+  // what did price do when the number rose vs the previous release?
+  const pairs = rel.map((r, i) => i ? { dv: r.v - rel[i - 1].v, m: r.mv?.[asset] } : null).filter(p => p && p.m != null && p.dv !== 0)
+  const upN = pairs.filter(p => p.dv > 0), dnN = pairs.filter(p => p.dv < 0)
+  const avg = l => l.length ? l.reduce((a, p) => a + p.m, 0) / l.length : null, share = l => l.length ? Math.round(l.filter(p => p.m > 0).length / l.length * 100) : null
+  const name = ASSETS.find(a => a[0] === asset)[1]
+  return <div className="ed-hist2">
+    <div className="ed-lab">{`The number over the last ${rel.length} releases${mark != null ? ' · ○ = forecast for this one' : ''}`}</div>
+    <DotBars vals={[...rel.map(r => r.v), ...(mark != null ? [null] : [])]} labels={[...lab, ...(mark != null ? ['next'] : [])]} fmt={fv} mark={mark} />
+    <div className="ed-lab ed-lab2"><span>{`How ${name} moved in the hour after each release`}</span>
+      <div className="seg sm">{ASSETS.filter(a => a[0] !== 'USD').map(([k, l]) => <button key={k} className={asset === k ? 'on' : ''} onClick={() => setAsset(k)}>{l}</button>)}</div></div>
+    <DotBars vals={[...rel.map(r => r.mv?.[asset] ?? null), ...(mark != null ? [null] : [])]} height={90} fmt={v => (v > 0 ? '+' : '') + v.toFixed(2) + '%'} />
+    {pairs.length >= 4 && <div className="ed-sum">
+      <div><small>{`Number rose vs previous (${upN.length}×)`}</small><b>{`${name} up ${share(upN) ?? '—'}% of times`}</b><span>{`avg ${avg(upN) == null ? '—' : (avg(upN) > 0 ? '+' : '') + avg(upN).toFixed(2) + '%'}`}</span></div>
+      <div><small>{`Number fell vs previous (${dnN.length}×)`}</small><b>{`${name} up ${share(dnN) ?? '—'}% of times`}</b><span>{`avg ${avg(dnN) == null ? '—' : (avg(dnN) > 0 ? '+' : '') + avg(dnN).toFixed(2) + '%'}`}</span></div>
+    </div>}
+    <div className="note">First-print values and release dates from FRED (St. Louis Fed). Moves: hourly bars from about 30 min before to 90 min after the release.</div>
+  </div>
+}
+
 const arrow = v => v > 0 ? '↑' : v < 0 ? '↓' : '·'
 export default function EconDetail({ e, tz }) {
   const h = lookup(e), [hist, setHist] = useState(null), [sel, setSel] = useState(e.at)
@@ -91,6 +147,7 @@ export default function EconDetail({ e, tz }) {
         <div><small>vs forecast</small><b>{diff == null ? '—' : (diff > 0 ? 'above' : diff < 0 ? 'below' : 'in line')}</b></div>
       </div>
     </div>
+    <NumberHistory e={e} />
     <div className="ed-lab">How price reacted{sel !== e.at ? ` · ${day(sel)}` : ''}</div>
     <Reaction at={sel} />
     <div className="ed-lab">Past releases</div>
