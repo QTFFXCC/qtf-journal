@@ -44,9 +44,10 @@ function Candles({ k, bars, at }) {
     {grid.map(g => <g key={g}><line x1={L} x2={W - R} y1={Y(g)} y2={Y(g)} className="ed-grid" /><text x={W - R + 6} y={Y(g) + 3.5} className="ed-ax">{pfmt(k, g)}</text></g>)}
     <line x1={xRel} x2={xRel} y1={T - 4} y2={H - B} className="ed-rel" />
     <line x1={L} x2={W - R} y1={Y(pre)} y2={Y(pre)} className="ed-pre" />
-    {bars.map((b, i) => { const o = b[1] ?? b[4], c = b[4], up = c >= o
-      return <g key={i} className={up ? 'up' : 'dn'}><line x1={X(i)} x2={X(i)} y1={Y(b[2] ?? Math.max(o, c))} y2={Y(b[3] ?? Math.min(o, c))} />
-        <rect x={X(i) - cw / 2} y={Y(Math.max(o, c))} width={cw} height={Math.max(1, Math.abs(Y(o) - Y(c)))} /></g> })}
+    {bars.map((b, i) => { const o = b[1] ?? b[4], c = b[4], up = c >= o, yh = Y(b[2] ?? Math.max(o, c)), yl = Y(b[3] ?? Math.min(o, c)), bt = Y(Math.max(o, c)), bb = Y(Math.min(o, c)), dots = [], g = 2.6
+      for (let y = yh; y <= yl + .01; y += g) { const body = y >= bt - .5 && y <= bb + .5; dots.push(<circle key={y} cx={X(i)} cy={y} r={body ? Math.min(cw / 2, 1.9) : .75} className={body ? 'b' : 'w'} />) }
+      if (bb - bt < g) dots.push(<circle key="c" cx={X(i)} cy={(bt + bb) / 2} r={Math.min(cw / 2, 1.9)} className="b" />)
+      return <g key={i} className={(up ? 'up' : 'dn') + (bars[i][0] >= t0 ? ' post' : '')}>{dots}</g> })}
     <g className="ed-last"><line x1={X(n - 1)} x2={W - R} y1={Y(last)} y2={Y(last)} /><rect x={W - R + 2} y={Y(last) - 8} width={R - 4} height={16} rx="3" /><text x={W - R + 6} y={Y(last) + 4}>{pfmt(k, last)}</text></g>
     <text x={L} y={13} className={'ed-chg ' + (ch >= 0 ? 'pos' : 'neg')}>{ch >= 0 ? '▲' : '▼'} {k === 'EURUSD' ? `${ch >= 0 ? '+' : ''}${(ch * 1e4).toFixed(1)} pips` : `${ch >= 0 ? '+' : ''}${ch.toFixed(1)}`} · {chp >= 0 ? '+' : ''}{chp.toFixed(2)}%</text>
     <text x={xRel + 4} y={T + 9} className="ed-ax">release</text>
