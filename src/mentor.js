@@ -24,9 +24,11 @@ export async function rosterData(ids) {
   const pull = async t => { const rows = []; let from = 0
     for (;;) { const d = ok(await sb.from(t).select('user_id,data').in('user_id', ids).eq('deleted', false).range(from, from + 999)); rows.push(...d); if (d.length < 1000) break; from += 1000 }
     return rows }
-  const [tr, dy, ce, un] = await Promise.all([pull('trades'), pull('days'), pull('certs'),
-    sb.from('comments').select('student_id,author_id').is('read_at', null).then(ok)])
-  const out = Object.fromEntries(ids.map(id => [id, { trades: [], days: [], unread: 0, paid: 0, payouts: 0 }]))
+  const [tr, dy, ce, un, se] = await Promise.all([pull('trades'), pull('days'), pull('certs'),
+    sb.from('comments').select('student_id,author_id').is('read_at', null).then(ok),
+    sb.from('settings').select('user_id,data').in('user_id', ids).then(ok).catch(() => [])])
+  const out = Object.fromEntries(ids.map(id => [id, { trades: [], days: [], unread: 0, paid: 0, payouts: 0, settings: {} }]))
+  for (const r of se) if (out[r.user_id]) out[r.user_id].settings = r.data || {}
   for (const r of ce) if (out[r.user_id] && +r.data.amount) { out[r.user_id].paid += +r.data.amount; out[r.user_id].payouts++ }
   for (const r of tr) out[r.user_id]?.trades.push(r.data)
   for (const r of dy) out[r.user_id]?.days.push(r.data)

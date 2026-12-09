@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { invites, listProfiles, loadStudent, rosterData, setMentor, setRole, useComments, useLearning } from './mentor'
 import { MentorHomework, MentorLessons, StudentLearn } from './Learn'
 import { MentorRecordings } from './Recordings'
+import { flags as flagsOf } from './insights'
+import { StudentReport } from './Report'
 import { mergeSettings } from './settings'
 import { Thread } from './Thread'
 import { money, plain, stats, todayStr, ymd } from './utils'
@@ -59,9 +61,10 @@ export default function Mentor({ me, profile }) {
   useEffect(() => { reload() }, [])
   const byId = useMemo(() => Object.fromEntries((people || []).map(p => [p.user_id, p])), [people])
   const students = useMemo(() => (people || []).filter(p => p.user_id !== me && (isAdmin || p.mentor_id === me))
-    .map(p => ({ p, st: studentStats(data[p.user_id]), unread: data[p.user_id]?.unread || 0 })), [people, data])
+    .map(p => ({ p, st: studentStats(data[p.user_id]), unread: data[p.user_id]?.unread || 0,
+      fl: flagsOf(data[p.user_id] && { ...data[p.user_id], settings: mergeSettings(data[p.user_id].settings) }, { hw: L.submissions.filter(s => s.student_id === p.user_id).map(s => ({ ...s, due: L.assignments.find(a => a.id === s.assignment_id)?.due })), lastSeen: p.last_seen }) })), [people, data, L.submissions, L.assignments])
   const shown = students.filter(x => !q || (x.p.email || '').toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => sort === 'pnl' ? b.st.s30.total - a.st.s30.total : sort === 'unread' ? b.unread - a.unread : sort === 'plan' ? (a.st.onPlan ?? 2) - (b.st.onPlan ?? 2)
+    .sort((a, b) => sort === 'pnl' ? b.st.s30.total - a.st.s30.total : sort === 'flags' ? b.fl.reduce((s, f) => s + f.sev, 0) - a.fl.reduce((s, f) => s + f.sev, 0) : sort === 'unread' ? b.unread - a.unread : sort === 'plan' ? (a.st.onPlan ?? 2) - (b.st.onPlan ?? 2)
       : (b.st.last || b.p.last_seen || '').localeCompare(a.st.last || a.p.last_seen || ''))
 
   if (open) return <StudentView p={byId[open]} mentor={byId[byId[open]?.mentor_id]} me={me} L={L} students={students.map(x => x.p)} onBack={() => { setOpen(null); reload() }} />
@@ -90,9 +93,9 @@ export default function Mentor({ me, profile }) {
       : tab === 'lessons' ? <MentorLessons L={L} students={students.map(x => x.p)} /> : <>
       <div className="card inbox">
         <b>Today</b>
-        {[[toCheck, 'homework to check', () => setTab('homework')], [overdue, 'overdue homework', () => setTab('homework')], [unread, 'unread messages', () => setSort('unread')], [unwatched, 'recordings not watched yet', () => setTab('rec')]]
+        {[[students.filter(x => x.fl.some(f => f.sev >= 2)).length, 'students with red flags', () => setSort('flags')], [toCheck, 'homework to check', () => setTab('homework')], [overdue, 'overdue homework', () => setTab('homework')], [unread, 'unread messages', () => setSort('unread')], [unwatched, 'recordings not watched yet', () => setTab('rec')]]
           .map(([n, l, go]) => <button key={l} className={'inbox-i' + (n ? ' on' : '')} onClick={go}><strong>{n}</strong><span>{l}</span></button>)}
-        {!toCheck && !overdue && !unread && <span className="note">All clear — nothing waiting for you.</span>}
+        {!toCheck && !overdue && !unread && !students.some(x => x.fl.some(f => f.sev >= 2)) && <span className="note">All clear — nothing waiting for you.</span>}
       </div>
       <div className="grid g4 kpis" style={{ marginBottom: 14 }}>
         {[['Students', students.length, '', isAdmin ? 'everyone you can see as admin' : 'assigned to you'],
@@ -103,13 +106,14 @@ export default function Mentor({ me, profile }) {
       </div>
       <div className="toolbar">
         <input className="inp" style={{ maxWidth: 260 }} placeholder="Search students…" value={q} onChange={e => setQ(e.target.value)} />
-        <div className="seg">{[['active', 'Recent'], ['pnl', 'P&L 30d'], ['plan', 'Off-plan first'], ['unread', 'Unread']].map(([k, l]) => <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>{l}</button>)}</div>
+        <div className="seg">{[['active', 'Recent'], ['flags', 'Flags first'], ['pnl', 'P&L 30d'], ['plan', 'Off-plan first'], ['unread', 'Unread']].map(([k, l]) => <button key={k} className={sort === k ? 'on' : ''} onClick={() => setSort(k)}>{l}</button>)}</div>
       </div>
       {!shown.length ? <div className="card empty">{students.length ? 'No match.' : isAdmin ? 'No other users yet.' : 'No students assigned to you yet — the admin assigns them in Users & roles.'}</div>
-        : <div className="roster">{shown.map(({ p, st, unread }) => <button key={p.user_id} className="card stu" onClick={() => setOpen(p.user_id)}>
+        : <div className="roster">{shown.map(({ p, st, unread, fl }) => <button key={p.user_id} className={'card stu' + (fl.some(f => f.sev >= 3) ? ' flagged' : '')} onClick={() => setOpen(p.user_id)}>
           <div className="stu-h"><i className="ava">{initials(p)}</i><div style={{ minWidth: 0 }}><b>{name(p)}</b><span>{p.email}</span></div>
             {unread > 0 && <em className="dotn">{unread}</em>}<span className={'badge st-' + (p.role === 'student' ? 'eval' : 'funded')}>{p.role}</span></div>
           <Spark v={st.spark} />
+          {fl.length > 0 && <div className="flags">{fl.slice(0, 3).map((f, i) => <span key={i} className={'flag s' + f.sev}>{f.t}</span>)}{fl.length > 3 && <span className="note">+{fl.length - 3} more</span>}</div>}
           <div className="stu-g">
             <div><small>P&L 30d</small><b className={st.s30.total >= 0 ? 'pos' : 'neg'}>{money(st.s30.total)}</b></div>
             <div><small>Win rate</small><b>{st.s30.n ? st.s30.winrate.toFixed(0) + '%' : '—'}</b></div>
@@ -180,10 +184,10 @@ function Users({ people, me, onChange }) {
   </div>
 }
 
-const TABS = [['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['ach', 'Achievements'], ['fb', 'Mentoring']]
+const TABS = [['report', 'Report'], ['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['ach', 'Achievements'], ['fb', 'Mentoring']]
 
 function StudentView({ p, mentor, me, L, onBack, students = [] }) {
-  const [d, setD] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('dash')
+  const [d, setD] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('report')
   const c = useComments(p.user_id, me)
   useEffect(() => { loadStudent(p.user_id).then(x => setD({ ...x, settings: mergeSettings(x.settings) }), e => setErr(e.message || String(e))) }, [p.user_id])
   useEffect(() => { c.markRead() }, [c.list.length])
@@ -209,6 +213,7 @@ function StudentView({ p, mentor, me, L, onBack, students = [] }) {
     <div className="seg stutabs">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{k === 'fb' && c.list.length ? ` · ${c.list.length}` : ''}</button>)}</div>
     {err ? <div className="card empty">Could not open this journal: {err}</div> : !d ? <div className="card empty">Loading journal…</div> :
       <Suspense fallback={<div className="card empty">Loading…</div>}>
+        {tab === 'report' && <StudentReport d={d} p={p} L={L} me={me} goTab={setTab} />}
         {tab === 'dash' && <Dashboard {...props} />}
         {tab === 'trades' && <Trades {...props} />}
         {tab === 'journal' && <Journal {...props} />}
