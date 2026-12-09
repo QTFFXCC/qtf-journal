@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MONTHS, todayStr, uid, ymd } from './utils'
 import { Info, StippleBars, StippleLines, VHead } from './Viz'
 import { ledgerOf } from './Accounts'
@@ -6,6 +6,7 @@ import { ledgerOf } from './Accounts'
 // Money: everyday income and spending, monthly budgets and recurring bills. Private — mentors never see it.
 export const EXP_CATS = ['Food', 'Transport', 'Home', 'Bills', 'Health', 'Shopping', 'Fun', 'Education', 'Family', 'Trading', 'Other']
 export const INC_CATS = ['Payouts', 'Trading', 'Salary', 'Coaching', 'Gift', 'Other']
+const ISO = { "so'm": 'UZS', '€': 'EUR', '₽': 'RUB', RM: 'MYR', '£': 'GBP' }
 const CURRENCIES = [['$', 'USD $'], ['so\'m', 'UZS so\'m'], ['€', 'EUR €'], ['₽', 'RUB ₽'], ['RM', 'MYR RM'], ['£', 'GBP £']]
 
 const nice = d => new Date(d + 'T12:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -19,7 +20,12 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
   const M = settings.money || {}, cur = M.currency || '$'
   const setM = patch => setSettings(s => ({ ...s, money: { ...(s.money || {}), ...patch } }))
   // trading money flows in automatically: payouts → income, challenge purchases / resets / activation fees → expenses
-  const link = M.linkTrading !== false, rate = cur === '$' ? 1 : +M.usdRate || 0
+  // dollar rate: your own if you typed one, otherwise today's market rate (fetched once, cached)
+  const [auto, setAuto] = useState(null)
+  useEffect(() => { if (cur === '$' || !ISO[cur]) return setAuto(null); let on = true
+    fetch('/api/fx?to=' + ISO[cur]).then(r => r.ok ? r.json() : null).then(j => on && setAuto(j?.rate ? +j.rate : 0)).catch(() => on && setAuto(0)); return () => { on = false } }, [cur])
+  const manual = +M.usdRate || 0
+  const link = M.linkTrading !== false, rate = cur === '$' ? 1 : manual || auto || 0
   const linked = useMemo(() => !link || !rate ? [] : accounts.flatMap(ledgerOf).filter(r => r.date).map(r => ({ id: 'acc:' + r.id, date: r.date.slice(0, 10), type: r.amount > 0 ? 'income' : 'expense',
     amount: +(Math.abs(r.amount) * rate).toFixed(2), cat: r.amount > 0 ? 'Payouts' : 'Prop fees', note: r.acc.name + (r.type === 'purchase' ? ' · purchase' : r.note ? ' · ' + r.note : r.type === 'payout' ? ' · payout' : ' · fee'), linked: true })), [accounts, link, rate])
   const expenses = useMemo(() => [...own, ...linked], [own, linked])
@@ -106,7 +112,8 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
 
     <div className="mhead"><button className="btn sm" aria-label="Previous month" onClick={() => go(-1)}>←</button><b>{MONTHS[ym.m]} {ym.y}</b><button className="btn sm" aria-label="Next month" onClick={() => go(1)}>→</button>
       <label className="mlink"><input type="checkbox" checked={link} onChange={e => setM({ linkTrading: e.target.checked })} /> Include trading <Info text="Payouts from your funded accounts count as income; challenge purchases, resets and activation fees as expenses. They come from Accounts automatically — edit them there." /></label>
-      {link && cur !== '$' && <label className="mrate">1 USD =<input className="inp" inputMode="decimal" value={M.usdRate ?? ''} placeholder="rate" onChange={e => setM({ usdRate: e.target.value.replace(',', '.') })} aria-label="Dollar exchange rate" />{cur}</label>}
+      {link && cur !== '$' && <label className="mrate" title={manual ? 'Your own rate — clear it to use the market rate' : 'Market rate, updated daily — type your own to override'}>1 USD =<input className="inp" inputMode="decimal" value={M.usdRate ?? ''} placeholder={auto ? String(Math.round(auto * 100) / 100) : 'rate'} onChange={e => setM({ usdRate: e.target.value.replace(',', '.') })} aria-label="Dollar exchange rate" />{cur}{!manual && auto ? <small className="note"> market</small> : null}</label>}
+      {link && cur !== '$' && !rate && auto !== null && <span className="note neg">Type the dollar rate — without it trading payouts can’t be counted in {cur}.</span>}
       <select className="sel vsel" value={cur} onChange={e => setM({ currency: e.target.value })} aria-label="Currency">{CURRENCIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
     {link && cur !== '$' && !rate && <div className="note neg" style={{ marginBottom: 8 }}>Set the dollar rate to bring in payouts and prop fees — they’re in USD.</div>}
 

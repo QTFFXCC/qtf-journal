@@ -161,6 +161,7 @@ const RU = {
   'Registration is by invitation only — enter the invite code from your mentor.': 'Регистрация только по приглашению — введи код от своего ментора.',
   'This invite code is not valid, already used or expired — ask your mentor for a new one.': 'Код приглашения неверный, уже использован или истёк — попроси у ментора новый.',
   'QTF Journal is private: accounts are created by invitation from a mentor.': 'QTF Journal закрытый: аккаунты создаются по приглашению ментора.',
+  ' market': ' рынок',
   'Focus music': 'Музыка для фокуса', 'Keeps playing on every page': 'Играет на любой странице', 'Live radio': 'Живое радио', 'Sounds · work offline': 'Звуки · работают без интернета', 'Your YouTube': 'Свой YouTube',
   'Brown noise': 'Коричневый шум', 'deep, like a distant waterfall': 'глубокий, как далёкий водопад', 'Rain': 'Дождь', 'steady rain on a window': 'ровный дождь за окном', 'Pink noise': 'Розовый шум', 'softer than white noise': 'мягче белого шума',
   'chilled electronic': 'спокойная электроника', 'instrumental hip-hop': 'инструментальный хип-хоп', 'deep ambient': 'глубокий эмбиент', 'atmospheric, no beats': 'атмосферный, без битов', 'mid-tempo electronica': 'электроника, средний темп',
@@ -269,6 +270,7 @@ Object.assign(RU, {
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many }
 const PATTERNS = [
+  [/^Type the dollar rate — without it trading payouts can’t be counted in (.+)\.$/, (m, c) => `Укажи курс доллара — без него выплаты нельзя посчитать в ${c}.`],
   [/^Recordings · (\d+) new$/, (m, n) => `Записи уроков · ${n} новых`], [/^Recordings · (\d+)$/, (m, n) => `Записи уроков · ${n}`], [/^Library · (.+)$/, (m, n) => `Библиотека · ${n}`],
   [/^Attach trades from your journal( · (\d+) picked)?$/, (m, a, n) => `Прикрепить сделки из журнала${n ? ` · выбрано ${n}` : ''}`], [/^Trades attached · (\d+)$/, (m, n) => `Прикреплено сделок · ${n}`],
   [/^Steps done: (\d+)\/(\d+)$/, (m, a, b) => `Шагов выполнено: ${a}/${b}`], [/^(\d+)\/(\d+) watched$/, (m, a, b) => `${a}/${b} посмотрели`], [/^Share with (\d+|…) students?$/, (m, n) => `Отправить ученикам: ${n}`],
