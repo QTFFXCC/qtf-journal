@@ -36,12 +36,11 @@ export async function edgeCall(report, ticker, months) {
   inflight.set(k, p); return p
 }
 
-const pretty = s => String(s).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()
+const pretty = s => String(s).replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/(fomc|cpi|nfp|adr|atr|ib|orb)(performance|reaction|range|break)/gi, '$1 $2').replace(/\s+/g, ' ').trim().toLowerCase()
 function Summary({ s }) {
-  if (Array.isArray(s) && s.length && s[0] && 'category' in s[0]) return <div className="eg-rows">{s.map((x, i) => <div key={i} className="eg-row">
-    <span>{x.category}</span><i className="eg-bar"><em style={{ width: Math.max(0, Math.min(100, +x.percentage || 0)) + '%' }} /></i><b>{x.percentage != null ? Math.round(x.percentage) + '%' : '—'}</b><small>{x.frequency ?? ''}</small></div>)}</div>
+  if (Array.isArray(s) && s.length && s[0] && 'category' in s[0]) return <div className="eg-list">{s.map((x, i) => <div key={i} className="eg-li"><div><span>{x.category}</span><b>{x.percentage != null ? Math.round(x.percentage) + '%' : '—'}</b><small>{x.frequency ?? ''}</small></div><i className="eg-bar"><Specks pct={+x.percentage || 0} h={8} /></i></div>)}</div>
   if (Array.isArray(s)) return <div className="eg-kv">{s.slice(0, 20).map((x, i) => <div key={i}>{typeof x === 'object' ? Object.entries(x).map(([k, v]) => <span key={k}><small>{pretty(k)}</small> {typeof v === 'number' ? +v.toFixed(2) : String(v)} </span>) : String(x)}</div>)}</div>
-  if (s && typeof s === 'object') return <div className="eg-kv">{Object.entries(s).slice(0, 24).map(([k, v]) => <div key={k}><small>{pretty(k)}</small><b>{typeof v === 'number' ? +v.toFixed(2) : typeof v === 'object' ? JSON.stringify(v).slice(0, 80) : String(v)}</b></div>)}</div>
+  if (s && typeof s === 'object') return <div className="eg-kv">{Object.entries(s).slice(0, 24).map(([k, v]) => <div key={k}><small>{pretty(k)}</small><b>{typeof v === 'number' ? (Number.isInteger(v) ? v : v.toFixed(2)) : typeof v === 'object' ? JSON.stringify(v).slice(0, 80) : String(v)}</b></div>)}</div>
   return <div className="note">No summary in this report.</div>
 }
 
@@ -63,26 +62,54 @@ function Specks({ pct, bright = true, h = 14 }) {   // a dust-filled bar segment
   return <i className={'eg-specks' + (bright ? '' : ' dim')} style={{ width: Math.max(0, Math.min(100, pct)) + '%', height: h }} />
 }
 
-// object summaries ({bothBroken: 90, singleBreak: 400} or {exceeded: {frequency, percentage}}) → a flat distribution
-function flat(s) {
+// object summaries come in two kinds:
+//  counts   {bothBroken: 90, singleBreak: 400, totalDays: 515} or {exceeded: {frequency, percentage}} → a distribution
+//  metrics  {preFomcPerformance: 0.63, postFomcPerformance: 1.10} (averages, returns) → compared on one signed scale
+const isMetricKey = k => /perf|return|change|move|avg|average|mean|median|reaction|pct|percent/i.test(k)
+function classify(s) {
   if (!s || Array.isArray(s) || typeof s !== 'object') return null
-  const ent = Object.entries(s), totK = ent.find(([k, v]) => /^total/i.test(k) && typeof v === 'number')
+  const ent = Object.entries(s)
+  const nums = ent.filter(([, v]) => typeof v === 'number')
+  if (nums.length >= 2 && nums.length === ent.length && (nums.some(([k]) => isMetricKey(k)) || nums.some(([, v]) => !Number.isInteger(v) || v < 0)))
+    return { kind: 'metric', items: nums.map(([k, v]) => ({ k, c: pretty(k), v })) }
+  const totK = ent.find(([k, v]) => /^total/i.test(k) && typeof v === 'number')
   const items = ent.filter(([k]) => !/^total/i.test(k)).map(([k, v]) => typeof v === 'number' ? { c: pretty(k).replace(/ count$| occurred$/, ''), f: v } : v && typeof v === 'object' && 'frequency' in v ? { c: pretty(k), f: +v.frequency || 0, p: +v.percentage } : null).filter(Boolean)
   if (items.length < 2) return null
   const tot = totK ? +totK[1] : items.reduce((a, x) => a + x.f, 0)
-  return items.map(x => ({ ...x, p: x.p ?? (tot ? x.f / tot * 100 : 0) })).sort((a, b) => b.p - a.p)
+  return { kind: 'dist', items: items.map(x => ({ ...x, p: x.p ?? (tot ? x.f / tot * 100 : 0) })).sort((a, b) => b.p - a.p) }
+}
+
+// short names for the comparison chart: drop words every label shares ("fomc", "performance")
+function shortNames(labels) {
+  const words = labels.map(l => l.split(' ')), common = words[0].filter(w => words.every(ws => ws.includes(w)))
+  return labels.map(l => { const r = l.split(' ').filter(w => !common.includes(w)).join(' '); return r || 'day of' })
+}
+const sign = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2)
+
+function MetricViz({ items }) {
+  const pctLike = items.some(x => isMetricKey(x.k)), u = pctLike ? '%' : ''
+  const names = shortNames(items.map(x => x.c))
+  const order = ['pre', 'before', 'day of', 'day', 'during', 'post', 'after']
+  const rows = items.map((x, i) => ({ ...x, n: names[i] })).sort((a, b) => { const ia = order.findIndex(o => a.n.startsWith(o)), ib = order.findIndex(o => b.n.startsWith(o)); return (ia < 0 ? 9 : ia) - (ib < 0 ? 9 : ib) })
+  return <div className="eg-sum">
+    <div className="eg-big eg-wrap">{rows.map(x => <div key={x.k}><strong className={x.v > 0 ? 'pos' : x.v < 0 ? 'neg' : ''}>{sign(x.v)}{u}</strong><small>{x.n}</small></div>)}</div>
+    <div className="eg-viz"><div className="eg-vt">Average move, compared</div>
+      <StippleBars data={rows.map(x => ({ name: x.n, pnl: +x.v.toFixed(4), n: 1 }))} height={170} best fmt={v => sign(v) + u} /></div>
+  </div>
 }
 
 function Distribution({ items }) {
   return <div className="eg-sum"><div className="eg-grp">
-    <div className="eg-big">{items.slice(0, 4).map((k, i) => <div key={k.c} className={i ? 'dim' : ''}><strong>{Math.round(k.p)}%</strong><small>{k.c}</small></div>)}</div>
+    <div className="eg-big eg-wrap">{items.slice(0, 3).map((k, i) => <div key={k.c} className={i ? 'dim' : ''}><strong>{Math.round(k.p)}%</strong><small>{k.c}</small></div>)}</div>
     <div className="eg-split">{items.map((k, i) => <Specks key={k.c} pct={k.p} bright={i === 0} />)}</div>
-    <div className="eg-rows" style={{ marginTop: 10 }}>{items.map(x => <div key={x.c} className="eg-row"><span>{x.c}</span><i className="eg-bar"><Specks pct={x.p} h={10} /></i><b>{Math.round(x.p)}%</b><small>{x.f}</small></div>)}</div>
+    <div className="eg-list">{items.map(x => <div key={x.c} className="eg-li"><div><span>{x.c}</span><b>{Math.round(x.p)}%</b><small>{x.f} days</small></div><i className="eg-bar"><Specks pct={x.p} h={8} /></i></div>)}</div>
   </div></div>
 }
 
 function SummaryViz({ s }) {
-  const fl = flat(s); if (fl) return <Distribution items={fl} />
+  const cl = classify(s)
+  if (cl?.kind === 'metric') return <MetricViz items={cl.items} />
+  if (cl?.kind === 'dist') return <Distribution items={cl.items} />
   const g = groups(s)
   if (!g) return <Summary s={s} />
   return <div className="eg-sum">
@@ -91,7 +118,7 @@ function SummaryViz({ s }) {
       <div className="eg-big">{x.kids.map((k, i) => <div key={k.c} className={i ? 'dim' : ''}><strong>{Math.round(k.p)}%</strong><small>{k.l}</small></div>)}</div>
       <div className="eg-split">{x.kids.map((k, i) => <Specks key={k.c} pct={k.p} bright={i === 0} />)}</div>
     </div>)}
-    {g.rest.length > 0 && <div className="eg-rows">{g.rest.map((x, i) => <div key={i} className="eg-row"><span>{x.c}</span><i className="eg-bar"><Specks pct={x.p} h={10} /></i><b>{Math.round(x.p)}%</b><small>{x.f}</small></div>)}</div>}
+    {g.rest.length > 0 && <div className="eg-list">{g.rest.map((x, i) => <div key={i} className="eg-li"><div><span>{x.c}</span><b>{Math.round(x.p)}%</b><small>{x.f} days</small></div><i className="eg-bar"><Specks pct={x.p} h={8} /></i></div>)}</div>}
   </div>
 }
 
@@ -140,7 +167,7 @@ export function EdgeCard({ d, title }) {
   const [open, setOpen] = useState(false)
   const rows = d.rows || [], f = fieldsOf(rows)
   return <div className="card eg-card">
-    <div className="eg-h"><b>{title}</b><span>{d.ticker} · {d.startDate} → {d.endDate} · {d.days} days{d.cached ? ' · cached' : ''}</span></div>
+    <div className="eg-h"><b>{title}</b><span>{[d.ticker, `${d.startDate} → ${d.endDate}`, d.days ? `${d.days} days` : null, d.cached ? 'cached' : null].filter(Boolean).join(' · ')}</span></div>
     {d.notice && <div className="note">{typeof d.notice === 'string' ? d.notice : 'Some rows are hidden by the plan.'}</div>}
     <SummaryViz s={d.summary} />
     <Weekday rows={rows} f={f} />
