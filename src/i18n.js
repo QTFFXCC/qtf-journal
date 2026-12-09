@@ -180,6 +180,14 @@ const RU = {
   'students with red flags': 'ученики с красными флагами',
   'What works and what doesn’t': 'Что работает, а что нет',
   '✓ Homework given': '✓ Домашка выдана',
+  'Live': 'Реальные',
+  'Live trading': 'Реальная торговля',
+  'Backtest': 'Бэктест',
+  'Backtest account': 'Бэктест-аккаунт',
+  '— its trades don’t count in your main statistics, reports or Money': '— его сделки не входят в основную статистику, отчёты и Money',
+  'Backtest accounts are for practice and replay (FX Replay, bar replay, sim). Their trades stay in your journal but don’t count in Dashboard, Analytics, reports or Money — switch to “Backtest” in Trades or Analytics to see them.': 'Бэктест-аккаунты — для практики и реплея (FX Replay, bar replay, симулятор). Их сделки остаются в журнале, но не входят в Дашборд, Аналитику, отчёты и Money — чтобы их увидеть, переключись на «Бэктест» в Сделках или Аналитике.',
+  'No backtest accounts. Add one with “+ Buy accounts” → type Backtest, or mark any account as backtest in its settings.': 'Бэктест-аккаунтов нет. Добавь через «+ Купить аккаунты» → тип Бэктест или отметь любой аккаунт как бэктест в его настройках.',
+  'Avg R': 'Средний R',
   'Focus music': 'Музыка для фокуса', 'Keeps playing on every page': 'Играет на любой странице', 'Live radio': 'Живое радио', 'Sounds · work offline': 'Звуки · работают без интернета', 'Your YouTube': 'Свой YouTube',
   'Brown noise': 'Коричневый шум', 'deep, like a distant waterfall': 'глубокий, как далёкий водопад', 'Rain': 'Дождь', 'steady rain on a window': 'ровный дождь за окном', 'Pink noise': 'Розовый шум', 'softer than white noise': 'мягче белого шума',
   'chilled electronic': 'спокойная электроника', 'instrumental hip-hop': 'инструментальный хип-хоп', 'deep ambient': 'глубокий эмбиент', 'atmospheric, no beats': 'атмосферный, без битов', 'mid-tempo electronica': 'электроника, средний темп',
@@ -288,6 +296,7 @@ Object.assign(RU, {
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many }
 const PATTERNS = [
+  [/^Backtest · (\d+)$/, (m, n) => `Бэктест · ${n}`],
   [/^Result, (R|\$)$/, (m, u) => `Результат, ${u}`], [/^What works for (.+) and what doesn’t$/, (m, n) => `Что работает у ${n}, а что нет`], [/^Homework on “(.+)”$/, (m, x) => `Домашка на «${x}»`],
   [/^(\d+) trades · in (R|\$) · average (.+)$/, (m, n, u, a) => `${n} сделок · в ${u} · в среднем ${a}`], [/^(\d+) open · (\d+) done this week $/, (m, a, b) => `${a} открыто · ${b} сделано за неделю `],
   [/^Insights appear after (\d+) more trades?.*$/, (m, n) => `Инсайты появятся ещё через ${n} сделок — нужно достаточно истории, чтобы выводы были честными.`],

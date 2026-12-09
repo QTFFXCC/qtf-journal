@@ -21,9 +21,11 @@ function Scat({ data, xKey, title, hint, unit = '$' }) {
 }
 
 export default function Analytics(props) {
-  const { settings, setSettings } = props, [view, setView] = useState(settings?.anView || 'overview')
+  const { settings, setSettings, btTrades = [] } = props, [view, setView] = useState(settings?.anView || 'overview'), [scope, setScope] = useState('live')
+  if (scope === 'bt') props = { ...props, trades: btTrades }
   const go = v => { setView(v); setSettings?.(s => ({ ...s, anView: v })) }
   return <div>
+    {btTrades.length > 0 && <div className="seg an-scope" role="tablist" aria-label="Which trades">{[['live', 'Live trading'], ['bt', `Backtest · ${btTrades.length}`]].map(([k, l]) => <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{l}</button>)}</div>}
     <div className="seg pviews" role="tablist">{[['overview', 'Overview'], ['insights', 'Insights'], ['setups', 'Setups'], ['recap', 'Recap']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
     {view === 'insights' ? <div className="rp"><MyWeek trades={props.trades} days={props.days} settings={settings} /><Insights trades={props.trades} /></div> : view === 'setups' ? <Setups trades={props.trades} settings={settings} /> : view === 'recap' ? <Recap {...props} /> : <Overview {...props} />}
   </div>

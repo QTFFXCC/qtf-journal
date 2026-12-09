@@ -25,6 +25,16 @@ export function hourIn(date, time, fromTz, toTz = 'America/New_York') {
 export const browserTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
 // accounts are linked by id; old data linked by name
 export const accOf = (accounts, t) => accounts.find(a => a.id === t.accountId) || accounts.find(a => a.name === t.account)
+// backtest accounts: their trades live in the journal but stay out of the main statistics
+export const isBacktest = a => !!a?.backtest
+export const looksBacktest = a => /back ?test|бэк ?тест|бек ?тест|fx ?replay|replay/i.test(`${a?.name || ''} ${a?.firm || ''}`)
+export function splitBacktest(trades, accounts) {
+  const bt = new Set(accounts.filter(isBacktest).map(a => a.id)), btNames = new Set(accounts.filter(isBacktest).map(a => a.name))
+  if (!bt.size) return { live: trades, bt: [] }
+  const live = [], test = []
+  for (const t of trades) ((t.accountId ? bt.has(t.accountId) : btNames.has(t.account)) ? test : live).push(t)
+  return { live, bt: test }
+}
 export const accName = (accounts, t) => accOf(accounts, t)?.name || t.account || ''
 
 export function calcPnl(t) {

@@ -6,7 +6,7 @@ import { flags as flagsOf } from './insights'
 import { StudentReport } from './Report'
 import { mergeSettings } from './settings'
 import { Thread } from './Thread'
-import { money, plain, stats, todayStr, ymd } from './utils'
+import { money, plain, splitBacktest, stats, todayStr, ymd } from './utils'
 
 const Dashboard = lazy(() => import('./Dashboard'))
 const Trades = lazy(() => import('./Trades'))
@@ -189,7 +189,7 @@ const TABS = [['report', 'Report'], ['dash', 'Overview'], ['trades', 'Trades'], 
 function StudentView({ p, mentor, me, L, onBack, students = [] }) {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('report')
   const c = useComments(p.user_id, me)
-  useEffect(() => { loadStudent(p.user_id).then(x => setD({ ...x, settings: mergeSettings(x.settings) }), e => setErr(e.message || String(e))) }, [p.user_id])
+  useEffect(() => { loadStudent(p.user_id).then(x => { const sp = splitBacktest(x.trades || [], x.accounts || []); setD({ ...x, allTrades: x.trades, trades: sp.live, btTrades: sp.bt, settings: mergeSettings(x.settings) }) }, e => setErr(e.message || String(e))) }, [p.user_id])
   useEffect(() => { c.markRead() }, [c.list.length])
   useEffect(() => { // pull screenshots lazily so the gallery/drawers show them
     if (!d) return
@@ -200,7 +200,7 @@ function StudentView({ p, mentor, me, L, onBack, students = [] }) {
       } })()
     return () => { alive = false }
   }, [!!d])
-  const props = d && { trades: d.trades, allTrades: d.trades, setTrades: noop, accounts: d.accounts, setAccounts: noop, days: d.days, setDays: noop, settings: d.settings, setSettings: noop, readOnly: true, comments: c }
+  const props = d && { trades: d.trades, btTrades: d.btTrades, allTrades: d.allTrades, setTrades: noop, accounts: d.accounts, setAccounts: noop, days: d.days, setDays: noop, settings: d.settings, setSettings: noop, readOnly: true, comments: c }
   const st = d && studentStats(d)
   return <div>
     <div className="card stuhead">
@@ -221,7 +221,7 @@ function StudentView({ p, mentor, me, L, onBack, students = [] }) {
         {tab === 'setups' && <Setups {...props} />}
         {tab === 'acc' && <Accounts {...props} />}
         {tab === 'ach' && <Achievements certs={d.certs} setCerts={noop} readOnly />}
-        {tab === 'fb' && <StudentLearn L={L} me={me} comments={c} readOnlyFor={p.user_id} trades={d.trades} students={students} />}
+        {tab === 'fb' && <StudentLearn L={L} me={me} comments={c} readOnlyFor={p.user_id} trades={d.allTrades} students={students} />}
       </Suspense>}
   </div>
 }

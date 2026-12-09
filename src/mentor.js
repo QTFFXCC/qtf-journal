@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { loadAll, sb } from './cloud'
+import { splitBacktest } from './utils'
 
 const ok = r => { if (r.error) throw r.error; return r.data }
 
@@ -24,14 +25,17 @@ export async function rosterData(ids) {
   const pull = async t => { const rows = []; let from = 0
     for (;;) { const d = ok(await sb.from(t).select('user_id,data').in('user_id', ids).eq('deleted', false).range(from, from + 999)); rows.push(...d); if (d.length < 1000) break; from += 1000 }
     return rows }
-  const [tr, dy, ce, un, se] = await Promise.all([pull('trades'), pull('days'), pull('certs'),
+  const [tr, dy, ce, un, se, ac] = await Promise.all([pull('trades'), pull('days'), pull('certs'),
     sb.from('comments').select('student_id,author_id').is('read_at', null).then(ok),
-    sb.from('settings').select('user_id,data').in('user_id', ids).then(ok).catch(() => [])])
+    sb.from('settings').select('user_id,data').in('user_id', ids).then(ok).catch(() => []), pull('accounts').catch(() => [])])
   const out = Object.fromEntries(ids.map(id => [id, { trades: [], days: [], unread: 0, paid: 0, payouts: 0, settings: {} }]))
   for (const r of se) if (out[r.user_id]) out[r.user_id].settings = r.data || {}
   for (const r of ce) if (out[r.user_id] && +r.data.amount) { out[r.user_id].paid += +r.data.amount; out[r.user_id].payouts++ }
   for (const r of tr) out[r.user_id]?.trades.push(r.data)
   for (const r of dy) out[r.user_id]?.days.push(r.data)
+  // backtest trades stay out of the roster stats, flags and reports
+  const accBy = {}; for (const r of ac) (accBy[r.user_id] ||= []).push(r.data)
+  for (const id of ids) { const sp = splitBacktest(out[id].trades, accBy[id] || []); out[id].trades = sp.live; out[id].btCount = sp.bt.length }
   const me = (await sb.auth.getUser()).data.user?.id
   for (const c of un) if (c.author_id !== me && out[c.student_id]) out[c.student_id].unread++
   return out

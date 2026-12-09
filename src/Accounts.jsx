@@ -6,7 +6,7 @@ import { tipFor } from './help'
 import { FIRMS } from './config'
 import { C } from './theme'
 import { NumInput } from './ui'
-import { accOf, currentState, fundedFrom, money, plain, stampNow, todayStr, uid } from './utils'
+import { accOf, currentState, fundedFrom, money, plain, splitBacktest, stampNow, stats, todayStr, uid } from './utils'
 
 const tip = { contentStyle: { background: 'rgba(24,24,27,.92)', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, fontSize: 12 } }
 const DD_TYPES = [['eod', 'Trailing (end of day)'], ['intraday', 'Trailing (intraday)'], ['static', 'Static']]
@@ -18,6 +18,7 @@ export const statusOf = a => a.status === 'Failed' ? 'Blown' : (a.status || 'Eva
 const evs = a => a.events || []
 export function ledgerOf(a) {
   const rows = []
+  if (a.backtest) return rows                 // backtest accounts cost nothing and pay nothing
   if (+a.cost) rows.push({ id: a.id + ':buy', date: a.bought || '', type: 'purchase', amount: -Math.abs(+a.cost), acc: a })
   for (const e of evs(a)) {
     if (e.type === 'payout' && +e.amount) rows.push({ ...e, amount: Math.abs(+e.amount), acc: a })
@@ -68,11 +69,11 @@ export default function Accounts(props) {
   if (readOnly) return <AccountsMain {...props} />
   return <div>
     <div className="seg pviews" role="tablist">{[['accounts', 'Accounts'], ['sim', 'Simulator']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
-    {view === 'sim' ? <Suspense fallback={<div className="note">Loading…</div>}><Simulator trades={props.allTrades || props.trades} settings={settings} setSettings={setSettings} /></Suspense> : <AccountsMain {...props} />}
+    {view === 'sim' ? <Suspense fallback={<div className="note">Loading…</div>}><Simulator trades={splitBacktest(props.allTrades || props.trades, props.accounts || []).live} settings={settings} setSettings={setSettings} /></Suspense> : <AccountsMain {...props} />}
   </div>
 }
 
-function AccountsMain({ accounts, setAccounts, trades, readOnly, settings, setSettings }) {
+function AccountsMain({ accounts, setAccounts, trades, btTrades = [], readOnly, settings, setSettings }) {
   const [buy, setBuy] = useState(false)
   const [edit, setEditS] = useState(null)
   const setEdit = v => !readOnly && setEditS(v)
@@ -86,8 +87,9 @@ function AccountsMain({ accounts, setAccounts, trades, readOnly, settings, setSe
       setAccounts([...accounts.filter(x => x.id !== a.id), a, f]); setEdit(null); setView('active'); return
     } setAccounts(accounts.some(x => x.id === a.id) ? accounts.map(x => x.id === a.id ? a : x) : [...accounts, a]); setEdit(null) }
 
-  const firms = useMemo(() => [...new Set(accounts.map(a => a.firm))], [accounts])
-  const list = firm === 'All' ? accounts : accounts.filter(a => a.firm === firm)
+  const realAcc = useMemo(() => accounts.filter(a => !a.backtest), [accounts]), btAcc = accounts.filter(a => a.backtest)
+  const firms = useMemo(() => [...new Set(realAcc.map(a => a.firm))], [realAcc])
+  const list = firm === 'All' ? realAcc : realAcc.filter(a => a.firm === firm)
   const S = summarize(list)
   const active = list.filter(a => life(a).active), history = list.filter(a => !life(a).active)
   const ledger = list.flatMap(ledgerOf).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
@@ -98,7 +100,7 @@ function AccountsMain({ accounts, setAccounts, trades, readOnly, settings, setSe
       return { date: r.date, Payouts: p, Spent: s, Net: p - s }
     })
   }, [ledger])
-  const byFirm = firms.map(f => ({ f, ...summarize(accounts.filter(a => a.firm === f)) })).sort((a, b) => b.net - a.net)
+  const byFirm = firms.map(f => ({ f, ...summarize(realAcc.filter(a => a.firm === f)) })).sort((a, b) => b.net - a.net)
 
   const kpis = [
     ['Net', money(S.net), S.net >= 0 ? 'pos' : 'neg', S.roi == null ? 'no costs logged' : `ROI ${pct(S.roi)}`],
@@ -130,7 +132,7 @@ function AccountsMain({ accounts, setAccounts, trades, readOnly, settings, setSe
       </div>}
 
       <div className="seg" style={{ margin: '18px 0 12px' }}>
-        {[['active', `Active · ${active.length}`], ['history', `History · ${history.length}`], ['ledger', `Payouts & purchases · ${ledger.length}`]].map(([k, l]) =>
+        {[['active', `Active · ${active.length}`], ['history', `History · ${history.length}`], ['ledger', `Payouts & purchases · ${ledger.length}`], ['bt', `Backtest · ${btAcc.length}`]].map(([k, l]) =>
           <button key={k} className={view === k ? 'on' : ''} onClick={() => setView(k)}>{l}</button>)}
       </div>
 
@@ -176,6 +178,18 @@ function AccountsMain({ accounts, setAccounts, trades, readOnly, settings, setSe
           <td className="note">{r.note || ''}</td><td style={{ textAlign: 'right' }} className={r.amount >= 0 ? 'pos' : 'neg'}><b>{money(r.amount)}</b></td></tr>)}</tbody></table></div>
         : <div className="card empty">No purchases or payouts yet. Set a purchase cost on an account and log payouts in its history.</div>)}
 
+      {view === 'bt' && <div>
+        <div className="note" style={{ marginBottom: 10 }}>Backtest accounts are for practice and replay (FX Replay, bar replay, sim). Their trades stay in your journal but don’t count in Dashboard, Analytics, reports or Money — switch to “Backtest” in Trades or Analytics to see them.</div>
+        {!btAcc.length ? <div className="card empty">No backtest accounts. Add one with “+ Buy accounts” → type Backtest, or mark any account as backtest in its settings.</div>
+          : <div className="grid g3">{btAcc.map(a => { const mine = btTrades.filter(t => accOf(accounts, t)?.id === a.id), s = stats(mine), rs = mine.filter(t => t.r !== '' && t.r != null && isFinite(+t.r)).map(t => +t.r)
+            return <div key={a.id} className="card hover bt-card" onClick={() => setEdit(a)} style={{ cursor: 'pointer' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}><b>{a.name}</b><span className="badge bt">Backtest</span></div>
+              <div style={{ color: C.mut, fontSize: 12 }}>{a.firm}{a.size ? ' · ' + plain(a.size) : ''}</div>
+              <div className="bt-k"><div><small>Trades</small><b>{s.n}</b></div><div><small>Result</small><b className={s.total >= 0 ? 'pos' : 'neg'}>{money(s.total)}</b></div>
+                <div><small>Win rate</small><b>{s.n ? s.winrate.toFixed(0) + '%' : '—'}</b></div><div><small>Avg R</small><b>{rs.length ? (rs.reduce((x, y) => x + y, 0) / rs.length).toFixed(2) + 'R' : '—'}</b></div></div>
+            </div> })}</div>}
+      </div>}
+
       <AnimatePresence>{buy && <>
         <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setBuy(false)} />
         <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
@@ -212,6 +226,7 @@ function AccountForm({ edit, setEdit, isOld, onSave, onDelete }) {
       <div className="full"><label>Name</label><input className="inp" value={edit.name} onChange={e => set('name', e.target.value)} /></div>
       <div><label>Firm</label><input className="inp" list="firms" value={edit.firm} onChange={e => set('firm', e.target.value)} /><datalist id="firms">{FIRMS.map(f => <option key={f} value={f} />)}</datalist></div>
       <div><label>Status</label><select className="sel" value={statusOf(edit)} onChange={e => set('status', e.target.value)}>{STATUSES.map(f => <option key={f}>{f}</option>)}</select></div>
+      <div className="full"><label className="bt-check"><input type="checkbox" checked={!!edit.backtest} onChange={e => set('backtest', e.target.checked || undefined)} /> Backtest account <span className="note">— its trades don’t count in your main statistics, reports or Money</span></label></div>
       <div><label>Purchase cost $</label><NumInput className="inp" value={edit.cost} onChange={v => set('cost', v)} /></div>
       <div><label>Bought on</label><input className="inp" type="date" value={edit.bought || ''} onChange={e => set('bought', e.target.value)} /></div>
       {[['size', 'Starting balance $'], ['target', 'Profit target $'], ['maxDD', 'Max drawdown $']].map(([k, l]) => <div key={k}><label>{l}</label><NumInput className="inp" value={edit[k]} onChange={v => set(k, v)} /></div>)}
@@ -274,8 +289,9 @@ function QuickBuy({ accounts, memory, onAdd, onClose, onAdvanced }) {
   const n = accounts.filter(a => a.firm === firm && +a.size === size && !a.fromId).length   // funded copies don't take a number
   const total = (+price || 0) * qty
   const go = () => {
-    const list = Array.from({ length: qty }, (_, i) => ({ id: uid(), name: `${firm} ${k$(size)} #${n + i + 1}`, firm, size, target: +r.target, maxDD: +r.maxDD, ddType: r.ddType,
-      status: phase, instant: phase === 'Funded' || undefined, cost: +price || '', bought: date, events: [] }))
+    const bt = phase === 'Backtest'
+    const list = Array.from({ length: qty }, (_, i) => ({ id: uid(), name: bt ? `Backtest ${k$(size)} #${accounts.filter(a => a.backtest).length + i + 1}` : `${firm} ${k$(size)} #${n + i + 1}`, firm, size, target: +r.target, maxDD: +r.maxDD, ddType: r.ddType,
+      status: bt ? 'Eval' : phase, instant: phase === 'Funded' || undefined, backtest: bt || undefined, cost: bt ? '' : +price || '', bought: date, events: [] }))
     onAdd(list, { [firm + '|' + size]: { target: +r.target, maxDD: +r.maxDD, ddType: r.ddType, cost: +price || '' } })
   }
   return <div className="qbuy" onKeyDown={e => e.key === 'Enter' && e.target.tagName !== 'BUTTON' && go()}>
@@ -286,7 +302,7 @@ function QuickBuy({ accounts, memory, onAdd, onClose, onAdvanced }) {
     <label>Size</label>
     <div className="chips-row">{SIZES.map(v => <button key={v} className={'pick' + (size === v ? ' on' : '')} onClick={() => setSize(v)}>{k$(v)}</button>)}</div>
     <div className="qb-row">
-      <div><label>Type</label><div className="chips-row">{[['Eval', 'Evaluation'], ['Funded', 'Instant funded']].map(([v, l]) => <button key={v} className={'pick' + (phase === v ? ' on' : '')} onClick={() => setPhase(v)}>{l}</button>)}</div></div>
+      <div><label>Type</label><div className="chips-row">{[['Eval', 'Evaluation'], ['Funded', 'Instant funded'], ['Backtest', 'Backtest']].map(([v, l]) => <button key={v} className={'pick' + (phase === v ? ' on' : '')} onClick={() => setPhase(v)}>{l}</button>)}</div></div>
       <div><label>How many</label><div className="stepper"><button onClick={() => setQty(q => Math.max(1, q - 1))}>−</button><b>{qty}</b><button onClick={() => setQty(q => Math.min(20, q + 1))}>+</button></div></div>
     </div>
     <div className="qb-row">

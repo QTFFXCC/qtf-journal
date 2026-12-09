@@ -10,7 +10,7 @@ import { useJournal } from './useCloud'
 import { splitPassedAccounts } from './utils'
 import { useComments, useLearning } from './mentor'
 import { AuthScreen, LegacyBanner, Splash } from './Auth'
-import { money, parseDay, stats, todayStr, ymd } from './utils'
+import { looksBacktest, money, parseDay, splitBacktest, stats, todayStr, ymd } from './utils'
 
 const Trades = lazy(() => import('./Trades'))
 const Analytics = lazy(() => import('./Analytics'))
@@ -107,7 +107,26 @@ function Workspace({ j }) {
     if (trades.some(t => !t.accountId && t.account && accounts.some(a => a.name === t.account)))
       setTrades(trades.map(t => t.accountId ? t : { ...t, accountId: accounts.find(a => a.name === t.account)?.id }))
   }, [accounts])
+  // one-time: accounts already named "backtest" become backtest accounts
+  useEffect(() => {
+    if (settings.btMigrated || !accounts.length) return
+    const fix = accounts.filter(a => !a.backtest && looksBacktest(a))
+    if (fix.length) setAccounts(cur => cur.map(a => !a.backtest && looksBacktest(a) ? { ...a, backtest: true } : a))
+    setSettings(s => ({ ...s, btMigrated: true }))
+  }, [accounts.length])
+  const { live: liveTrades, bt: btAll } = useMemo(() => splitBacktest(trades, accounts), [trades, accounts])
+  const inRange = list => {
+    if (range.k === 'all') return list
+    const now = new Date(); let from = '', to = todayStr()
+    if (['7', '30', '90'].includes(range.k)) { const d = new Date(); d.setDate(d.getDate() - +range.k + 1); from = ymd(d) }
+    if (range.k === 'month') from = ymd(new Date(now.getFullYear(), now.getMonth(), 1))
+    if (range.k === 'ytd') from = ymd(new Date(now.getFullYear(), 0, 1))
+    if (range.k === 'custom') { from = range.from; to = range.to || to }
+    return list.filter(t => (!from || t.date >= from) && (!to || t.date <= to))
+  }
+  const btView = useMemo(() => inRange(btAll), [btAll, range])
   const view = useMemo(() => {
+    const trades = liveTrades
     if (range.k === 'all') return trades
     const now = new Date(); let from = '', to = todayStr()
     if (['7', '30', '90'].includes(range.k)) { const d = new Date(); d.setDate(d.getDate() - +range.k + 1); from = ymd(d) }
@@ -115,11 +134,11 @@ function Workspace({ j }) {
     if (range.k === 'ytd') from = ymd(new Date(now.getFullYear(), 0, 1))
     if (range.k === 'custom') { from = range.from; to = range.to || to }
     return trades.filter(t => (!from || t.date >= from) && (!to || t.date <= to))
-  }, [trades, range])
+  }, [liveTrades, range])
   const s = stats(view), cur = tabs.find(t => t[0] === tab) || tabs[0]
   const spaces = v => <div className={'spaces ' + v} role="tablist" aria-label="Workspace">{[['trade', 'Trading'], ['life', 'Life']].map(([k, l]) => <button key={k} role="tab" aria-selected={space === k} className={space === k ? 'on' : ''} onClick={() => goSpace(k)}>{l}</button>)}</div>
   const shown = tabs.filter(([k]) => BOTH.includes(k) || (space === 'life') === LIFE_TABS.includes(k))
-  const props = { trades: view, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud, comments }
+  const props = { trades: view, btTrades: btView, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud, comments }
   return (
     <MotionConfig reducedMotion="user"><div className="layout">
       <Backdrop settings={settings} /><div className="grain" /><Music settings={settings} setSettings={setSettings} />
@@ -143,7 +162,7 @@ function Workspace({ j }) {
         </div>
         <LegacyBanner email={cloud.user.email} j={j} />
         {<div key={tab}>
-            <div className="app">{['dash', 'trades', 'journal'].includes(tab) && <RiskBar trades={trades} accounts={accounts} settings={settings} goSettings={() => { setSettings(s => ({ ...s, journalView: 'rules' })); setTab('journal') }} />}<Suspense fallback={<div className="card empty">Loading…</div>}>
+            <div className="app">{['dash', 'trades', 'journal'].includes(tab) && <RiskBar trades={liveTrades} accounts={accounts} settings={settings} goSettings={() => { setSettings(s => ({ ...s, journalView: 'rules' })); setTab('journal') }} />}<Suspense fallback={<div className="card empty">Loading…</div>}>
               {tab === 'dash' && <Dashboard {...props} go={setTab} />}
               {tab === 'trades' && <Trades {...props} />}
               {tab === 'journal' && <Journal {...props} />}
@@ -154,7 +173,7 @@ function Workspace({ j }) {
               {tab === 'ach' && <Achievements certs={certs} setCerts={setCerts} />}
               {tab === 'fb' && <StudentLearn L={L} me={j.user.id} comments={comments} trades={trades} />}
               {tab === 'mentor' && <Mentor me={j.user.id} profile={j.profile} />}
-              {tab === 'share' && <Share trades={trades} accounts={accounts} certs={certs} settings={settings} setSettings={setSettings} />}
+              {tab === 'share' && <Share trades={liveTrades} accounts={accounts} certs={certs} settings={settings} setSettings={setSettings} />}
               {tab === 'plan' && <Planner plans={j.plans} setPlans={j.setPlans} settings={settings} setSettings={setSettings} />}
               {tab === 'money' && <Money expenses={j.expenses} setExpenses={j.setExpenses} accounts={accounts} settings={settings} setSettings={setSettings} go={setTab} />}
               {tab === 'habits' && <Habits habits={j.habits} setHabits={j.setHabits} trades={trades} />}

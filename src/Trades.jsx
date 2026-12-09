@@ -203,11 +203,13 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
   </>
 }
 
-export default function Trades({ trades, allTrades, setTrades, accounts, settings, setSettings, focus, clearFocus, readOnly, comments }) {
+export default function Trades({ trades: liveTrades, btTrades = [], allTrades, setTrades, accounts, settings, setSettings, focus, clearFocus, readOnly, comments }) {
+  const [scope, setScope] = useState('live')
+  const trades = scope === 'bt' ? btTrades : scope === 'all' ? [...liveTrades, ...btTrades] : liveTrades
   const cnt = useMemo(() => { const m = {}; for (const c of comments?.list || []) if (c.target_type === 'trade') m[c.target_id] = (m[c.target_id] || 0) + 1; return m }, [comments?.list])
   const [view, setView] = useState('table'), [imp, setImp] = useState(false), [msg, setMsg] = useState(''), [showComm, setShowComm] = useState(false)
   const [q, setQ] = useState(''), [f, setF] = useState({ instr: '', account: '', side: '', res: '', tag: '' }), [sort, setSort] = useState({ k: 'date', d: -1 }), [edit, setEdit] = useState(null)
-  useEffect(() => { if (focus) { const t = trades.find(x => x.id === focus); if (t) setEdit({ t, isNew: false }); clearFocus?.() } }, [focus])
+  useEffect(() => { if (focus) { const t = allTrades.find(x => x.id === focus); if (t) setEdit({ t, isNew: false }); clearFocus?.() } }, [focus])
   const known = useMemo(() => [...new Set(trades.flatMap(t => t.tags || []))], [trades])
   const rows = useMemo(() => trades.filter(t =>
     (!f.instr || t.instr === f.instr) && (!f.account || accName(accounts, t) === f.account) && (!f.side || t.side === f.side) && (!f.tag || (t.tags || []).includes(f.tag)) &&
@@ -223,6 +225,7 @@ export default function Trades({ trades, allTrades, setTrades, accounts, setting
     <div>
       <div className="toolbar">
         <div className="seg" style={{ width: 'auto' }}>{[['table', 'Table'], ['gallery', 'Gallery'], ['cal', 'Calendar']].map(([k, l]) => <button key={k} className={view === k ? 'on l' : ''} style={{ padding: '6px 14px', background: view === k ? 'rgba(255,255,255,.16)' : undefined, color: view === k ? '#fff' : undefined, fontWeight: view === k ? 700 : 400 }} onClick={() => setView(k)}>{l}</button>)}</div>
+        {btTrades.length > 0 && <div className="seg" style={{ width: 'auto' }}>{[['live', 'Live'], ['bt', `Backtest · ${btTrades.length}`], ['all', 'All']].map(([k, l]) => <button key={k} className={scope === k ? 'on' : ''} style={{ padding: '6px 12px' }} onClick={() => setScope(k)}>{l}</button>)}</div>}
         <input className="inp" placeholder="Search…" value={q} onChange={e => setQ(e.target.value)} />
         {F('instr', 'Instrument', uniq('instr'))}{F('account', 'Account', uniq('account'))}{F('side', 'Side', ['Long', 'Short'])}{F('res', 'Result', [{ v: 'win', l: 'Win' }, { v: 'loss', l: 'Loss' }])}{F('tag', 'Argument', known)}
         <div style={{ flex: 1 }} /><span style={{ color: '#838994' }}>{rows.length} trades</span>
