@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { listProfiles, loadStudent, rosterData, setMentor, setRole, useComments, useLearning } from './mentor'
 import { MentorHomework, MentorLessons, StudentLearn } from './Learn'
+import { MentorRecordings } from './Recordings'
 import { mergeSettings } from './settings'
 import { Thread } from './Thread'
 import { money, plain, stats, todayStr, ymd } from './utils'
@@ -46,7 +47,7 @@ export default function Mentor({ me, profile }) {
   const isAdmin = profile?.role === 'admin'
   const [tab, setTab] = useState('students')
   const [people, setPeople] = useState(null), [data, setData] = useState({}), [err, setErr] = useState('')
-  const [open, setOpen] = useState(null), [q, setQ] = useState(''), [sort, setSort] = useState('active')
+  const [open, setOpen] = useState(null), [q, setQ] = useState(''), [sort, setSort] = useState('active'), [hwPrefill, setHwPrefill] = useState(null)
   const L = useLearning()
   const reload = async () => {
     try {
@@ -63,7 +64,7 @@ export default function Mentor({ me, profile }) {
     .sort((a, b) => sort === 'pnl' ? b.st.s30.total - a.st.s30.total : sort === 'unread' ? b.unread - a.unread : sort === 'plan' ? (a.st.onPlan ?? 2) - (b.st.onPlan ?? 2)
       : (b.st.last || b.p.last_seen || '').localeCompare(a.st.last || a.p.last_seen || ''))
 
-  if (open) return <StudentView p={byId[open]} mentor={byId[byId[open]?.mentor_id]} me={me} L={L} onBack={() => { setOpen(null); reload() }} />
+  if (open) return <StudentView p={byId[open]} mentor={byId[byId[open]?.mentor_id]} me={me} L={L} students={students.map(x => x.p)} onBack={() => { setOpen(null); reload() }} />
   if (err) return <div className="card empty">Could not load students: {err}</div>
   if (!people) return <div className="card empty">Loading students…</div>
 
@@ -74,14 +75,24 @@ export default function Mentor({ me, profile }) {
   const sIds = new Set(students.map(x => x.p.user_id))
   const toCheck = L.submissions.filter(x => x.status === 'submitted' && sIds.has(x.student_id)).length
   const hwOf = id => { const m = L.submissions.filter(x => x.student_id === id); return { check: m.filter(x => x.status === 'submitted').length, open: m.filter(x => x.status === 'assigned' || x.status === 'revision').length } }
+  const overdue = L.submissions.filter(x => sIds.has(x.student_id) && (x.status === 'assigned' || x.status === 'revision') && (L.assignments.find(a => a.id === x.assignment_id)?.due || '9') < todayStr()).length
+  const unwatched = L.recordings.reduce((n, r) => n + r.student_ids.filter(id => sIds.has(id) && !L.views.some(v => v.recording_id === r.id && v.user_id === id)).length, 0)
+  const recsOf = id => L.recordings.filter(r => r.student_ids.includes(id))
   const lessonsOf = id => L.lessons.length ? Math.round(L.progress.filter(x => x.user_id === id).length / L.lessons.length * 100) : null
   return <div>
     <div className="seg" style={{ marginBottom: 14, width: 'fit-content', maxWidth: '100%', overflowX: 'auto' }}>
-      {[['students', 'Students'], ['homework', `Homework${toCheck ? ' · ' + toCheck : ''}`], ['lessons', `Lessons · ${L.lessons.length}`], ...(isAdmin ? [['users', 'Users & roles']] : [])].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      {[['students', 'Students'], ['rec', `Recordings · ${L.recordings.length}`], ['homework', `Homework${toCheck ? ' · ' + toCheck : ''}`], ['lessons', `Library · ${L.lessons.length}`], ...(isAdmin ? [['users', 'Users & roles']] : [])].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>}
     {tab === 'users' && isAdmin ? <Users people={people} me={me} onChange={reload} />
-      : tab === 'homework' ? <MentorHomework L={L} students={students.map(x => x.p)} me={me} />
+      : tab === 'rec' ? <MentorRecordings L={L} students={students.map(x => x.p)} onHomework={r => { setHwPrefill(r); setTab('homework') }} />
+      : tab === 'homework' ? <MentorHomework L={L} students={students.map(x => x.p)} me={me} prefill={hwPrefill} clearPrefill={() => setHwPrefill(null)} />
       : tab === 'lessons' ? <MentorLessons L={L} students={students.map(x => x.p)} /> : <>
+      <div className="card inbox">
+        <b>Today</b>
+        {[[toCheck, 'homework to check', () => setTab('homework')], [overdue, 'overdue homework', () => setTab('homework')], [unread, 'unread messages', () => setSort('unread')], [unwatched, 'recordings not watched yet', () => setTab('rec')]]
+          .map(([n, l, go]) => <button key={l} className={'inbox-i' + (n ? ' on' : '')} onClick={go}><strong>{n}</strong><span>{l}</span></button>)}
+        {!toCheck && !overdue && !unread && <span className="note">All clear — nothing waiting for you.</span>}
+      </div>
       <div className="grid g4 kpis" style={{ marginBottom: 14 }}>
         {[['Students', students.length, '', isAdmin ? 'everyone you can see as admin' : 'assigned to you'],
           ['Active this week', active, '', `${students.length - active} quiet for 7+ days`],
@@ -107,7 +118,8 @@ export default function Mentor({ me, profile }) {
             <div><small>All-time payouts</small><b className={data[p.user_id]?.paid ? 'pos' : ''}>{data[p.user_id]?.paid ? plain(data[p.user_id].paid) : '—'}{data[p.user_id]?.payouts ? <span className="note"> · {data[p.user_id].payouts}</span> : ''}</b></div>
           </div>
           <div className="stu-f">{(h => <>{h.check > 0 && <span className="pos">{h.check} HW to check</span>}{h.open > 0 && <span>{h.open} HW open</span>}</>)(hwOf(p.user_id))}
-            {lessonsOf(p.user_id) != null && <span>Lessons {lessonsOf(p.user_id)}%</span>}<span>Last trade {st.last || '—'}</span><span>Seen {seen(p.last_seen)}</span>{isAdmin && p.mentor_id && <span>Mentor {name(byId[p.mentor_id])}</span>}</div>
+            {recsOf(p.user_id).length > 0 && <span>{recsOf(p.user_id).length} recording{recsOf(p.user_id).length === 1 ? '' : 's'}</span>}
+            {lessonsOf(p.user_id) != null && <span>Library {lessonsOf(p.user_id)}%</span>}<span>Last trade {st.last || '—'}</span><span>Seen {seen(p.last_seen)}</span>{isAdmin && p.mentor_id && <span>Mentor {name(byId[p.mentor_id])}</span>}</div>
         </button>)}</div>}
     </>}
   </div>
@@ -133,7 +145,7 @@ function Users({ people, me, onChange }) {
 
 const TABS = [['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['ach', 'Achievements'], ['fb', 'Mentoring']]
 
-function StudentView({ p, mentor, me, L, onBack }) {
+function StudentView({ p, mentor, me, L, onBack, students = [] }) {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('dash')
   const c = useComments(p.user_id, me)
   useEffect(() => { loadStudent(p.user_id).then(x => setD({ ...x, settings: mergeSettings(x.settings) }), e => setErr(e.message || String(e))) }, [p.user_id])
@@ -167,7 +179,7 @@ function StudentView({ p, mentor, me, L, onBack }) {
         {tab === 'setups' && <Setups {...props} />}
         {tab === 'acc' && <Accounts {...props} />}
         {tab === 'ach' && <Achievements certs={d.certs} setCerts={noop} readOnly />}
-        {tab === 'fb' && <StudentLearn L={L} me={me} comments={c} readOnlyFor={p.user_id} trades={d.trades} />}
+        {tab === 'fb' && <StudentLearn L={L} me={me} comments={c} readOnlyFor={p.user_id} trades={d.trades} students={students} />}
       </Suspense>}
   </div>
 }
@@ -177,7 +189,7 @@ export function Feedback({ c, trades = [], coach }) {
   useEffect(() => { c.markRead() }, [c.list.length])
   const byTrade = Object.fromEntries(trades.map(t => [t.id, t]))
   const targeted = [...c.list].filter(m => m.target_type !== 'general').reverse()
-  const label = m => m.target_type === 'day' ? `Journal · ${m.target_id}` : (t => t ? `Trade · ${t.date} ${t.instr} ${money(+t.pnl)}` : 'Trade (deleted)')(byTrade[m.target_id])
+  const label = m => m.target_type === 'day' ? `Journal · ${m.target_id}` : m.target_type === 'hw' ? 'Homework' : m.target_type === 'rec' ? 'Lesson recording' : (t => t ? `Trade · ${t.date} ${t.instr} ${money(+t.pnl)}` : 'Trade (deleted)')(byTrade[m.target_id])
   return <div className="grid g2" style={{ alignItems: 'start' }}>
     <div className="card"><Thread c={c} type="general" title={coach ? 'General feedback' : 'Chat with your mentor'} placeholder={coach ? 'Overall feedback, homework, goals for next week…' : 'Ask your mentor anything…'} /></div>
     <div className="card"><div className="thread-h"><span>On trades and journal days</span><small>{targeted.length}</small></div>

@@ -1,0 +1,4 @@
+-- Mentor center v2 (applied as "mentor_center_recordings_homework_v2"):
+-- recordings + recording_views (RLS: author, admin, the listed students, their mentor),
+-- assignments.steps / recording_id, submissions.trade_ids / steps_done,
+-- comments target types 'hw' and 'rec', submit_homework(… trade_ids, steps_done), homework_steps().

@@ -80,16 +80,37 @@ export const api = {
   assignments: async () => ok(await sb.from('assignments').select('*').order('created_at', { ascending: false })),
   submissions: async () => ok(await sb.from('submissions').select('*')),
   createAssignment: async (a, students) => {
-    let row = ok(await sb.from('assignments').insert({ title: a.title, body: a.body || '', url: a.url || '', due: a.due || null }).select().single())
+    let row = ok(await sb.from('assignments').insert({ title: a.title, body: a.body || '', url: a.url || '', due: a.due || null, steps: (a.steps || []).filter(x => x.trim()), recording_id: a.recording_id || null }).select().single())
     if (a.images?.length) { const images = await uploadHw(row.id, 'm', a.images); row = ok(await sb.from('assignments').update({ images }).eq('id', row.id).select().single()) }
     if (students.length) ok(await sb.from('submissions').insert(students.map(student_id => ({ assignment_id: row.id, student_id }))))
     return row
   },
   deleteAssignment: async id => ok(await sb.from('assignments').delete().eq('id', id)),
-  submit: async (aid, answer, links, images = []) => {
+  submit: async (aid, answer, links, images = [], trade_ids = [], steps_done = null) => {
     const me = (await sb.auth.getUser()).data.user.id
-    return ok(await sb.rpc('submit_homework', { aid, answer, links, images: await uploadHw(aid, me, images) }))
+    return ok(await sb.rpc('submit_homework', { aid, answer, links, images: await uploadHw(aid, me, images), trade_ids, ...(steps_done ? { steps_done } : {}) }))
   },
+  saveSteps: async (aid, steps_done) => ok(await sb.rpc('homework_steps', { aid, steps_done })),
+  // edit an assignment after it was given; add or remove students
+  updateAssignment: async (a, addTo = [], removeFrom = []) => {
+    let row = ok(await sb.from('assignments').update({ title: a.title, body: a.body || '', url: a.url || '', due: a.due || null, steps: (a.steps || []).filter(x => x.trim()), recording_id: a.recording_id || null }).eq('id', a.id).select().single())
+    const fresh = (a.images || []).filter(i => !i.path)
+    if (fresh.length || (a.images || []).length !== (row.images || []).length) { const images = await uploadHw(a.id, 'm', a.images || []); row = ok(await sb.from('assignments').update({ images }).eq('id', a.id).select().single()) }
+    if (addTo.length) ok(await sb.from('submissions').insert(addTo.map(student_id => ({ assignment_id: a.id, student_id }))))
+    if (removeFrom.length) ok(await sb.from('submissions').delete().eq('assignment_id', a.id).in('student_id', removeFrom))
+    return row
+  },
+  // a few trades of one student by id (attached to a homework answer)
+  tradesByIds: async (student, ids) => ids?.length ? ok(await sb.from('trades').select('id,data').eq('user_id', student).in('id', ids)).map(r => r.data) : [],
+  // ——— lesson recordings ———
+  recordings: async () => ok(await sb.from('recordings').select('*').order('held_on', { ascending: false }).order('created_at', { ascending: false })),
+  views: async () => ok(await sb.from('recording_views').select('*')),
+  saveRecording: async r => {
+    const row = { title: r.title, held_on: r.held_on || null, url: r.url || '', notes: r.notes || '', chapters: r.chapters || [], student_ids: r.student_ids || [] }
+    return r.id ? ok(await sb.from('recordings').update(row).eq('id', r.id).select().single()) : ok(await sb.from('recordings').insert(row).select().single())
+  },
+  deleteRecording: async id => ok(await sb.from('recordings').delete().eq('id', id)),
+  setWatched: async (recording_id, v) => v ? ok(await sb.from('recording_views').upsert({ recording_id })) : ok(await sb.from('recording_views').delete().eq('recording_id', recording_id).eq('user_id', (await sb.auth.getUser()).data.user.id)),
   signed: async paths => {
     const need = paths.filter(p => !signedCache[p]); if (need.length) {
       const d = ok(await sb.storage.from('homework').createSignedUrls(need, 3600))
@@ -101,11 +122,11 @@ export const api = {
 }
 
 export function useLearning() {
-  const [s, set] = useState({ lessons: [], progress: [], assignments: [], submissions: [], loaded: false })
+  const [s, set] = useState({ lessons: [], progress: [], assignments: [], submissions: [], recordings: [], views: [], loaded: false })
   const load = useCallback(async () => {
     try {
-      const [lessons, progress, assignments, submissions] = await Promise.all([api.lessons(), api.progress(), api.assignments(), api.submissions()])
-      set({ lessons, progress, assignments, submissions, loaded: true })
+      const [lessons, progress, assignments, submissions, recordings, views] = await Promise.all([api.lessons(), api.progress(), api.assignments(), api.submissions(), api.recordings().catch(() => []), api.views().catch(() => [])])
+      set({ lessons, progress, assignments, submissions, recordings, views, loaded: true })
     } catch (e) { set(x => ({ ...x, loaded: true, error: e.message })) }
   }, [])
   useEffect(() => {
