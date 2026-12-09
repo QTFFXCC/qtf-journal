@@ -22,7 +22,7 @@ function Scat({ data, xKey, title, hint, unit = '$' }) {
 
 export default function Analytics(props) {
   const { settings, setSettings, btTrades = [] } = props, [view, setView] = useState(settings?.anView || 'overview'), [scope, setScope] = useState('live')
-  if (scope === 'bt') props = { ...props, trades: btTrades }
+  if (scope === 'bt') props = { ...props, trades: btTrades, allTrades: props.btAll || btTrades }
   const go = v => { setView(v); setSettings?.(s => ({ ...s, anView: v })) }
   return <div>
     {btTrades.length > 0 && <div className="seg an-scope" role="tablist" aria-label="Which trades">{[['live', 'Live trading'], ['bt', `Backtest · ${btTrades.length}`]].map(([k, l]) => <button key={k} role="tab" aria-selected={scope === k} className={scope === k ? 'on' : ''} onClick={() => setScope(k)}>{l}</button>)}</div>}

@@ -200,7 +200,7 @@ function StudentView({ p, mentor, me, L, onBack, students = [] }) {
       } })()
     return () => { alive = false }
   }, [!!d])
-  const props = d && { trades: d.trades, btTrades: d.btTrades, allTrades: d.allTrades, setTrades: noop, accounts: d.accounts, setAccounts: noop, days: d.days, setDays: noop, settings: d.settings, setSettings: noop, readOnly: true, comments: c }
+  const props = d && { trades: d.trades, btTrades: d.btTrades, btAll: d.btTrades, allTrades: d.trades, setTrades: noop, accounts: d.accounts, setAccounts: noop, days: d.days, setDays: noop, settings: d.settings, setSettings: noop, readOnly: true, comments: c }
   const st = d && studentStats(d)
   return <div>
     <div className="card stuhead">
@@ -215,7 +215,7 @@ function StudentView({ p, mentor, me, L, onBack, students = [] }) {
       <Suspense fallback={<div className="card empty">Loading…</div>}>
         {tab === 'report' && <StudentReport d={d} p={p} L={L} me={me} goTab={setTab} />}
         {tab === 'dash' && <Dashboard {...props} />}
-        {tab === 'trades' && <Trades {...props} />}
+        {tab === 'trades' && <Trades {...props} allTrades={d.allTrades} />}
         {tab === 'journal' && <Journal {...props} />}
         {tab === 'an' && <Analytics {...props} />}
         {tab === 'setups' && <Setups {...props} />}

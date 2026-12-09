@@ -138,7 +138,8 @@ function Workspace({ j }) {
   const s = stats(view), cur = tabs.find(t => t[0] === tab) || tabs[0]
   const spaces = v => <div className={'spaces ' + v} role="tablist" aria-label="Workspace">{[['trade', 'Trading'], ['life', 'Life']].map(([k, l]) => <button key={k} role="tab" aria-selected={space === k} className={space === k ? 'on' : ''} onClick={() => goSpace(k)}>{l}</button>)}</div>
   const shown = tabs.filter(([k]) => BOTH.includes(k) || (space === 'life') === LIFE_TABS.includes(k))
-  const props = { trades: view, btTrades: btView, allTrades: trades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud, comments }
+  // allTrades = every live trade (all dates) for stats; the Trades tab gets the full list incl. backtest to edit
+  const props = { trades: view, btTrades: btView, btAll, allTrades: liveTrades, setTrades, accounts, setAccounts, days, setDays, settings, setSettings, cloud, comments }
   return (
     <MotionConfig reducedMotion="user"><div className="layout">
       <Backdrop settings={settings} /><div className="grain" /><Music settings={settings} setSettings={setSettings} />
@@ -164,7 +165,7 @@ function Workspace({ j }) {
         {<div key={tab}>
             <div className="app">{['dash', 'trades', 'journal'].includes(tab) && <RiskBar trades={liveTrades} accounts={accounts} settings={settings} goSettings={() => { setSettings(s => ({ ...s, journalView: 'rules' })); setTab('journal') }} />}<Suspense fallback={<div className="card empty">Loading…</div>}>
               {tab === 'dash' && <Dashboard {...props} go={setTab} />}
-              {tab === 'trades' && <Trades {...props} />}
+              {tab === 'trades' && <Trades {...props} allTrades={trades} />}
               {tab === 'journal' && <Journal {...props} />}
               {tab === 'play' && <Playbook {...props} uid={j.user.id} />}
               {tab === 'an' && <Analytics {...props} go={setTab} />}
