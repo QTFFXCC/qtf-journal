@@ -1,0 +1,2 @@
+-- Invite-only sign-up (applied as "invite_only_signup"): public.invites, BEFORE INSERT trigger a_check_invite on auth.users
+-- (rejects sign-ups without a valid code / invited email), AFTER INSERT z_apply_invite_mentor (assigns the inviting mentor).

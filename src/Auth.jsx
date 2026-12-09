@@ -4,18 +4,23 @@ import { idbGet, idbSet } from './db'
 
 // Full-screen sign-in. Nothing of the journal renders until a user is signed in.
 export function AuthScreen({ auth, recovery }) {
-  const [mode, setMode] = useState(recovery ? 'newpw' : 'in')   // in | up | reset | newpw
-  const [email, setEmail] = useState(''), [pw, setPw] = useState('')
+  // an invite link (?invite=CODE) opens straight on sign-up with the code filled in
+  const urlInvite = (() => { try { return new URLSearchParams(location.search).get('invite') || '' } catch { return '' } })()
+  const [mode, setMode] = useState(recovery ? 'newpw' : urlInvite ? 'up' : 'in')   // in | up | reset | newpw
+  const [email, setEmail] = useState(''), [pw, setPw] = useState(''), [invite, setInvite] = useState(urlInvite)
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState(null)
   useEffect(() => { if (recovery) setMode('newpw') }, [recovery])
   const go = async () => {
     setMsg(null)
     if (mode !== 'newpw' && !/\S+@\S+\.\S+/.test(email)) return setMsg({ err: true, t: 'Enter a valid email' })
     if ((mode === 'in' || mode === 'up' || mode === 'newpw') && pw.length < 6) return setMsg({ err: true, t: 'Password must be at least 6 characters' })
+    if (mode === 'up' && !invite.trim()) return setMsg({ err: true, t: 'Registration is by invitation only — enter the invite code from your mentor.' })
     setBusy(true)
-    const r = mode === 'in' ? await auth.signIn(email, pw) : mode === 'up' ? await auth.signUp(email, pw) : mode === 'reset' ? await auth.reset(email) : await auth.setPassword(pw)
+    const r = mode === 'in' ? await auth.signIn(email, pw) : mode === 'up' ? await auth.signUp(email, pw, invite) : mode === 'reset' ? await auth.reset(email) : await auth.setPassword(pw)
     setBusy(false)
-    if (r.error) return setMsg({ err: true, t: /invalid login/i.test(r.error.message) ? 'Wrong email or password' : r.error.message })
+    if (r.error) return setMsg({ err: true, t: /invalid login/i.test(r.error.message) ? 'Wrong email or password'
+      : /invite|database error saving new user/i.test(r.error.message) ? 'This invite code is not valid, already used or expired — ask your mentor for a new one.'
+      : /banned/i.test(r.error.message) ? 'This account is blocked.' : r.error.message })
     if (mode === 'up' && !r.data?.session) setMsg({ t: 'Account created. Check your email for the confirmation link, then sign in.' })
     if (mode === 'reset') setMsg({ t: 'Password reset link sent — open it from your email.' })
   }
@@ -29,13 +34,14 @@ export function AuthScreen({ auth, recovery }) {
       {mode !== 'newpw' && <><label htmlFor="au-email">Email</label><input id="au-email" className="inp" type="email" autoComplete="email" autoCapitalize="none" value={email} onChange={e => setEmail(e.target.value)} autoFocus /></>}
       {mode !== 'reset' && <><label htmlFor="au-pw">{mode === 'newpw' ? 'New password' : 'Password'}</label>
         <input id="au-pw" className="inp" type="password" autoComplete={mode === 'in' ? 'current-password' : 'new-password'} value={pw} onChange={e => setPw(e.target.value)} autoFocus={mode === 'newpw'} /></>}
+      {mode === 'up' && <><label htmlFor="au-inv">Invite code</label><input id="au-inv" className="inp" autoCapitalize="characters" autoComplete="off" placeholder="From your mentor" value={invite} onChange={e => setInvite(e.target.value.toUpperCase())} /></>}
       {msg && <div className={'authmsg' + (msg.err ? ' err' : '')}>{msg.t}</div>}
       <button className="btn primary authbtn" disabled={busy}>{busy ? '…' : cta}</button>
       {mode !== 'newpw' && <div className="authlinks">
-        {mode === 'in' ? <><button type="button" onClick={() => { setMode('up'); setMsg(null) }}>Create an account</button><button type="button" onClick={() => { setMode('reset'); setMsg(null) }}>Forgot password?</button></>
+        {mode === 'in' ? <><button type="button" onClick={() => { setMode('up'); setMsg(null) }}>I have an invite</button><button type="button" onClick={() => { setMode('reset'); setMsg(null) }}>Forgot password?</button></>
           : <button type="button" onClick={() => { setMode('in'); setMsg(null) }}>← Back to sign in</button>}
       </div>}
-      <p className="authnote">Your journal is stored only in your account — sign in on any device to open it.</p>
+      <p className="authnote">{mode === 'up' ? 'QTF Journal is private: accounts are created by invitation from a mentor.' : 'Your journal is stored only in your account — sign in on any device to open it.'}</p>
     </form>
   </div>
 }

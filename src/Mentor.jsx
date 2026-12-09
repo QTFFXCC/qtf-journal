@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
-import { listProfiles, loadStudent, rosterData, setMentor, setRole, useComments, useLearning } from './mentor'
+import { invites, listProfiles, loadStudent, rosterData, setMentor, setRole, useComments, useLearning } from './mentor'
 import { MentorHomework, MentorLessons, StudentLearn } from './Learn'
 import { MentorRecordings } from './Recordings'
 import { mergeSettings } from './settings'
@@ -81,9 +81,10 @@ export default function Mentor({ me, profile }) {
   const lessonsOf = id => L.lessons.length ? Math.round(L.progress.filter(x => x.user_id === id).length / L.lessons.length * 100) : null
   return <div>
     <div className="seg" style={{ marginBottom: 14, width: 'fit-content', maxWidth: '100%', overflowX: 'auto' }}>
-      {[['students', 'Students'], ['rec', `Recordings · ${L.recordings.length}`], ['homework', `Homework${toCheck ? ' · ' + toCheck : ''}`], ['lessons', `Library · ${L.lessons.length}`], ...(isAdmin ? [['users', 'Users & roles']] : [])].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
+      {[['students', 'Students'], ['rec', `Recordings · ${L.recordings.length}`], ['homework', `Homework${toCheck ? ' · ' + toCheck : ''}`], ['lessons', `Library · ${L.lessons.length}`], ['invites', 'Invites'], ...(isAdmin ? [['users', 'Users & roles']] : [])].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}
       </div>}
-    {tab === 'users' && isAdmin ? <Users people={people} me={me} onChange={reload} />
+    {tab === 'invites' ? <Invites me={me} isAdmin={isAdmin} people={people} />
+      : tab === 'users' && isAdmin ? <Users people={people} me={me} onChange={reload} />
       : tab === 'rec' ? <MentorRecordings L={L} students={students.map(x => x.p)} onHomework={r => { setHwPrefill(r); setTab('homework') }} />
       : tab === 'homework' ? <MentorHomework L={L} students={students.map(x => x.p)} me={me} prefill={hwPrefill} clearPrefill={() => setHwPrefill(null)} />
       : tab === 'lessons' ? <MentorLessons L={L} students={students.map(x => x.p)} /> : <>
@@ -122,6 +123,42 @@ export default function Mentor({ me, profile }) {
             {lessonsOf(p.user_id) != null && <span>Library {lessonsOf(p.user_id)}%</span>}<span>Last trade {st.last || '—'}</span><span>Seen {seen(p.last_seen)}</span>{isAdmin && p.mentor_id && <span>Mentor {name(byId[p.mentor_id])}</span>}</div>
         </button>)}</div>}
     </>}
+  </div>
+}
+
+function Invites({ me, isAdmin, people }) {
+  const [list, setList] = useState(null), [f, setF] = useState({ email: '', note: '', max_uses: 1, days: 14, mentor_id: me }), [busy, setBusy] = useState(false), [err, setErr] = useState(''), [copied, setCopied] = useState('')
+  const mentors = people.filter(p => p.role === 'mentor' || p.role === 'admin')
+  const load = () => invites.list().then(setList, e => setErr(e.message))
+  useEffect(() => { load() }, [])
+  const link = code => `${location.origin}/?invite=${code}`
+  const copy = async code => { try { await navigator.clipboard.writeText(link(code)); setCopied(code); setTimeout(() => setCopied(''), 1500) } catch { prompt('Copy the link', link(code)) } }
+  const create = async () => { setBusy(true); setErr(''); try { const r = await invites.create(f); await load(); copy(r.code); setF({ ...f, email: '', note: '' }) } catch (e) { setErr(e.message) } setBusy(false) }
+  const state = i => i.revoked ? 'revoked' : i.uses >= i.max_uses ? 'used' : i.expires_at && Date.parse(i.expires_at) < Date.now() ? 'expired' : 'active'
+  const byId = Object.fromEntries(people.map(p => [p.user_id, p]))
+  return <div>
+    <div className="card hwnew">
+      <h3>Invite a student</h3>
+      <div className="note" style={{ marginBottom: 10 }}>Sign-up is closed: only people with an invite can create an account. Send them the link — the code is filled in for them, and they’re assigned to the mentor you pick.</div>
+      <div className="qb-row"><input className="inp" placeholder="Their email (optional — locks the invite to this email)" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} />
+        <input className="inp" placeholder="Note — e.g. Aziz, December cohort" value={f.note} onChange={e => setF({ ...f, note: e.target.value })} /></div>
+      <div className="chips-row" style={{ marginTop: 10 }}>
+        <span className="note">Uses</span>{[1, 5, 20].map(n => <button key={n} className={'pick' + (+f.max_uses === n ? ' on' : '')} onClick={() => setF({ ...f, max_uses: n })}>{n}</button>)}
+        <span className="note" style={{ marginLeft: 10 }}>Valid</span>{[[2, '2 days'], [14, '2 weeks'], [60, '2 months']].map(([d, l]) => <button key={d} className={'pick' + (f.days === d ? ' on' : '')} onClick={() => setF({ ...f, days: d })}>{l}</button>)}
+        {isAdmin && <><span className="note" style={{ marginLeft: 10 }}>Mentor</span><select className="sel" style={{ maxWidth: 220 }} value={f.mentor_id || ''} onChange={e => setF({ ...f, mentor_id: e.target.value })}><option value="">— none —</option>{mentors.map(m => <option key={m.user_id} value={m.user_id}>{name(m)}</option>)}</select></>}
+      </div>
+      {err && <div className="note neg">{err}</div>}
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 12 }}><button className="btn primary" disabled={busy} onClick={create}>{busy ? 'Creating…' : 'Create invite and copy link'}</button></div>
+    </div>
+    {!list ? <div className="card empty">Loading…</div> : !list.length ? <div className="card empty">No invites yet.</div> :
+      <div className="card" style={{ padding: 0, overflowX: 'auto' }}><table><thead><tr><th>Code</th><th>For</th><th>Used</th><th>Valid until</th><th>Mentor</th><th>Status</th><th /></tr></thead>
+        <tbody>{list.map(i => { const st = state(i)
+          return <tr key={i.code} style={{ opacity: st === 'active' ? 1 : .55 }}><td><b style={{ fontFamily: 'ui-monospace, monospace', letterSpacing: '.06em' }}>{i.code}</b></td>
+            <td>{i.email || <span className="note">anyone with the link</span>}{i.note && <div className="note">{i.note}</div>}</td>
+            <td>{i.uses}/{i.max_uses}{i.used_by?.length ? <div className="note">{i.used_by.map(id => name(byId[id])).filter(Boolean).join(', ')}</div> : null}</td>
+            <td>{i.expires_at ? i.expires_at.slice(0, 10) : '—'}</td><td>{i.mentor_id ? name(byId[i.mentor_id]) : '—'}</td>
+            <td><span className={'badge ' + (st === 'active' ? 'st-funded' : 'st-blown')}>{st}</span></td>
+            <td className="act">{st === 'active' && <><button className="btn sm" onClick={() => copy(i.code)}>{copied === i.code ? '✓ Copied' : 'Copy link'}</button><button className="btn sm" style={{ marginLeft: 4 }} onClick={async () => { if (confirm('Revoke this invite?')) { await invites.revoke(i.code); load() } }}>Revoke</button></>}</td></tr> })}</tbody></table></div>}
   </div>
 }
 

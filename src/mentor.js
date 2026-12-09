@@ -7,6 +7,12 @@ export const getProfile = async uid => ok(await sb.from('profiles').select('*').
 export const listProfiles = async () => ok(await sb.from('profiles').select('*').order('created_at'))
 export const setRole = async (target, role) => ok(await sb.rpc('admin_set_role', { target, new_role: role }))
 export const setMentor = async (target, mentor) => ok(await sb.rpc('admin_set_mentor', { target, mentor: mentor || null }))
+// ——— invitations (sign-up is invite-only) ———
+export const invites = {
+  list: async () => ok(await sb.from('invites').select('*').order('created_at', { ascending: false })),
+  create: async ({ email, note, max_uses, days, mentor_id }) => ok(await sb.from('invites').insert({ email: email?.trim() || null, note: note || '', max_uses: +max_uses || 1, expires_at: days ? new Date(Date.now() + days * 864e5).toISOString() : null, mentor_id: mentor_id || null }).select().single()),
+  revoke: async code => ok(await sb.from('invites').update({ revoked: true }).eq('code', code)),
+}
 export const touch = () => sb.rpc('touch').then(() => {}, () => {})
 
 // a student's journal, read-only (RLS decides whether this user may see it)

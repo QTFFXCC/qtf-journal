@@ -87,7 +87,7 @@ export function useJournal() {
 
   const auth = {
     signIn: (email, password) => sb.auth.signInWithPassword({ email, password }),
-    signUp: (email, password) => sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect() } }),
+    signUp: (email, password, invite = '') => sb.auth.signUp({ email, password, options: { emailRedirectTo: redirect(), data: { invite: String(invite || '').trim().toUpperCase() } } }),
     reset: email => sb.auth.resetPasswordForEmail(email, { redirectTo: redirect() }),
     setPassword: async password => { const r = await sb.auth.updateUser({ password }); if (!r.error) setRecovery(false); return r },
     signOut: async () => { if (dirty.current) await save(); return sb.auth.signOut() },
