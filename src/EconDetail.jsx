@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { sb } from './cloud'
 import { ASSETS, describe, lookup, num } from './econ'
 import { StippleBars } from './Viz'
+import { EdgeCard, edgeCall, isStaff } from './Edge'
 
 // One release opened in the calendar: what it is, the numbers, how EURUSD / Gold / Nasdaq moved, and past releases.
 const priceCache = new Map()
@@ -112,7 +113,19 @@ function NumberHistory({ e }) {
 }
 
 const arrow = v => v > 0 ? '↑' : v < 0 ? '↓' : '·'
-export default function EconDetail({ e, tz }) {
+const EDGE_EVENT = [[/\bcpi\b/i, 'cpi-reaction-standard', 'CPI reaction'], [/federal funds rate|fomc statement/i, 'fomc-performance-standard', 'FOMC performance'], [/non-farm employment change/i, 'nfp-performance-standard', 'NFP performance']]
+function EdgeEvent({ e }) {
+  const hit = e.c === 'USD' && EDGE_EVENT.find(([re]) => re.test(e.t)), [tk, setTk] = useState('NQ'), [d, setD] = useState(null), [busy, setBusy] = useState(false)
+  if (!hit) return null
+  const go = async t => { if (busy) return; setTk(t); setBusy(true); setD(await edgeCall(hit[1], t, 96)); setBusy(false) }
+  return <div className="ed-edge">
+    <div className="ed-lab ed-lab2"><span>{`8 years of ${hit[2]} · edgeful`}</span>
+      <div className="quick-t">{['NQ', 'ES', 'GC', 'EURUSD'].map(t => <button key={t} type="button" disabled={busy} className={'qt' + (d && tk === t ? ' on' : '')} onClick={() => go(t)}>{busy && tk === t ? '…' : t}</button>)}</div></div>
+    {!d ? <div className="note">Pick an instrument to load (one edgeful call, then cached for 12 hours).</div> : d.error ? <div className="note neg">{d.error}</div> : <EdgeCard d={d} title={hit[2]} />}
+  </div>
+}
+
+export default function EconDetail({ e, tz, role }) {
   const h = lookup(e), [hist, setHist] = useState(null), [sel, setSel] = useState(e.at)
   const weekly = /claims|crude oil inventories|natural gas storage/i.test(e.t), prevWeek = new Date(Date.parse(e.at) - 7 * 864e5).toISOString()
   useEffect(() => { setSel(Date.parse(e.at) > Date.now() && weekly ? prevWeek : e.at); let on = true
@@ -136,6 +149,7 @@ export default function EconDetail({ e, tz }) {
       </div>
     </div>
     <NumberHistory e={e} />
+    {isStaff(role) && <EdgeEvent e={e} />}
     <div className="ed-lab">How price reacted{sel !== e.at ? ` · ${day(sel)}` : ''}</div>
     <Reaction at={sel} />
     <div className="ed-lab">Past releases</div>

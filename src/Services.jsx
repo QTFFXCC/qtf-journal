@@ -3,6 +3,7 @@ import { useNews } from './news'
 import { uid, ymd } from './utils'
 import { Info, VHead } from './Viz'
 import EconDetail from './EconDetail'
+import EdgeStats from './Edge'
 import { HANDBOOK, ASSETS, describe, num } from './econ'
 
 // Services: tools that sit next to the journal. First one — a full economic calendar (ForexFactory feed).
@@ -12,7 +13,7 @@ const fmt = (iso, tz, o) => new Date(iso).toLocaleString('en-US', { timeZone: tz
 const dayKey = (iso, tz) => new Date(iso).toLocaleDateString('en-CA', { timeZone: tz })
 const left = ms => { if (ms <= 0) return ''; const m = Math.floor(ms / 6e4), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m}m` }
 
-function Calendar({ settings, setSettings, setPlans }) {
+function Calendar({ settings, setSettings, setPlans, role }) {
   const ev = useNews(), C = { cur: ['USD'], imp: ['High', 'Medium'], zone: 'ny', week: 'this', ...(settings.cal || {}) }
   const setC = p => setSettings(s => ({ ...s, cal: { ...C, ...(s.cal || {}), ...p } }))
   const [q, setQ] = useState(''), [, tick] = useState(0), [added, setAdded] = useState({}), [open, setOpen] = useState(null)
@@ -55,7 +56,7 @@ function Calendar({ settings, setSettings, setPlans }) {
               <span className="svc-e">{e.t}{!past && e.i !== 'Holiday' && <small>{left(t - now)}</small>}</span>
               <span className={'svc-n svc-a' + (an != null && fn != null ? an > fn ? ' pos' : an < fn ? ' neg' : '' : '')}>{e.a || '—'}</span><span className="svc-n">{e.f || '—'}</span><span className="svc-n">{e.p || '—'}</span>
               <span>{!past && setPlans && e.i !== 'Holiday' && <button className="lk-x" title="Add a countdown in Planner" aria-label={'Remind me: ' + e.t} onClick={ev => { ev.stopPropagation(); remind(e) }}>{added[e.t + e.at] ? '✓' : '◷'}</button>}</span>
-            </div>, isOpen && e.i !== 'Holiday' && <EconDetail key={k + 'd'} e={e} tz={tz} />] })}
+            </div>, isOpen && e.i !== 'Holiday' && <EconDetail key={k + 'd'} e={e} tz={tz} role={role} />] })}
         </div></div>)}
     <div className="note">Source: ForexFactory public calendar, refreshed every 30 minutes. Actual values from Myfxbook right after release; prices from Yahoo Finance. Tap an event for its price reaction and past releases. ◷ adds it to Planner → Countdown.</div>
   </div>
@@ -78,6 +79,7 @@ function Handbook() {
 export default function Services(props) {
   return <div>
     <Calendar {...props} />
+    <EdgeStats role={props.role} />
     <Handbook />
   </div>
 }
