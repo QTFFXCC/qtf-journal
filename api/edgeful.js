@@ -63,8 +63,9 @@ export default async function handler(req, res) {
     if (r.status === 429) { err = 'edgeful rate limit'; pause = Math.max(60, +(body?.retry_after_seconds || r.headers.get('retry-after') || 300)) }
     else if (!r.ok) err = `edgeful ${r.status}${body?.detail ? ': ' + (typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)).slice(0, 160) : ''}`
     else {
-      const rows = Array.isArray(body?.detailed) ? body.detailed : []
-      data = { report, ticker, market, startDate: body?.startDate || q.start_date, endDate: body?.endDate || q.end_date, summary: body?.summary ?? null, recent: rows.slice(-15), days: rows.length, notice: body?.accessNotice || null }
+      // keep up to 400 most recent day rows for the charts, without ids, short strings only
+      const rows = (Array.isArray(body?.detailed) ? body.detailed : []).map(r => Object.fromEntries(Object.entries(r || {}).filter(([k, v]) => !/instrument_id|contract/i.test(k) && (typeof v !== 'string' || v.length < 40) && typeof v !== 'object')))
+      data = { report, ticker, market, startDate: body?.startDate || q.start_date, endDate: body?.endDate || q.end_date, summary: body?.summary ?? null, rows: rows.slice(-400), recent: rows.slice(-15), days: rows.length, notice: body?.accessNotice || null }
     }
   } catch (e) { err = e?.name === 'AbortError' ? 'edgeful timed out' : 'edgeful unreachable' }
   clearTimeout(timer)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { sb } from './cloud'
+import { StippleBars } from './Viz'
 
 // edgeful market statistics — admins and mentors only.
 // Calls go out only when you press a button; nothing loads or retries by itself.
@@ -44,12 +45,106 @@ function Summary({ s }) {
   return <div className="note">No summary in this report.</div>
 }
 
+// ——— visuals ———
+// summary rows like "gap up" + "gap up filled" + "gap up not filled" become one group with a split bar
+function groups(sum) {
+  if (!Array.isArray(sum) || !sum.length || !('category' in (sum[0] || {}))) return null
+  const cats = sum.map(x => ({ c: String(x.category), f: +x.frequency || 0, p: +x.percentage || 0 })), used = new Set(), out = []
+  for (const x of cats) {
+    if (used.has(x.c)) continue
+    const kids = cats.filter(y => y.c !== x.c && y.c.toLowerCase().startsWith(x.c.toLowerCase() + ' '))
+    if (kids.length) { kids.forEach(k => used.add(k.c)); used.add(x.c); out.push({ ...x, kids: kids.map(k => ({ ...k, l: k.c.slice(x.c.length + 1) })) }) }
+  }
+  const rest = cats.filter(x => !used.has(x.c))
+  return { out, rest }
+}
+
+function Specks({ pct, bright = true, h = 14 }) {   // a dust-filled bar segment
+  return <i className={'eg-specks' + (bright ? '' : ' dim')} style={{ width: Math.max(0, Math.min(100, pct)) + '%', height: h }} />
+}
+
+// object summaries ({bothBroken: 90, singleBreak: 400} or {exceeded: {frequency, percentage}}) → a flat distribution
+function flat(s) {
+  if (!s || Array.isArray(s) || typeof s !== 'object') return null
+  const ent = Object.entries(s), totK = ent.find(([k, v]) => /^total/i.test(k) && typeof v === 'number')
+  const items = ent.filter(([k]) => !/^total/i.test(k)).map(([k, v]) => typeof v === 'number' ? { c: pretty(k).replace(/ count$| occurred$/, ''), f: v } : v && typeof v === 'object' && 'frequency' in v ? { c: pretty(k), f: +v.frequency || 0, p: +v.percentage } : null).filter(Boolean)
+  if (items.length < 2) return null
+  const tot = totK ? +totK[1] : items.reduce((a, x) => a + x.f, 0)
+  return items.map(x => ({ ...x, p: x.p ?? (tot ? x.f / tot * 100 : 0) })).sort((a, b) => b.p - a.p)
+}
+
+function Distribution({ items }) {
+  return <div className="eg-sum"><div className="eg-grp">
+    <div className="eg-big">{items.slice(0, 4).map((k, i) => <div key={k.c} className={i ? 'dim' : ''}><strong>{Math.round(k.p)}%</strong><small>{k.c}</small></div>)}</div>
+    <div className="eg-split">{items.map((k, i) => <Specks key={k.c} pct={k.p} bright={i === 0} />)}</div>
+    <div className="eg-rows" style={{ marginTop: 10 }}>{items.map(x => <div key={x.c} className="eg-row"><span>{x.c}</span><i className="eg-bar"><Specks pct={x.p} h={10} /></i><b>{Math.round(x.p)}%</b><small>{x.f}</small></div>)}</div>
+  </div></div>
+}
+
+function SummaryViz({ s }) {
+  const fl = flat(s); if (fl) return <Distribution items={fl} />
+  const g = groups(s)
+  if (!g) return <Summary s={s} />
+  return <div className="eg-sum">
+    {g.out.map(x => <div key={x.c} className="eg-grp">
+      <div className="eg-gh"><b>{x.c}</b><span>{x.f} days · {Math.round(x.p)}%</span></div>
+      <div className="eg-big">{x.kids.map((k, i) => <div key={k.c} className={i ? 'dim' : ''}><strong>{Math.round(k.p)}%</strong><small>{k.l}</small></div>)}</div>
+      <div className="eg-split">{x.kids.map((k, i) => <Specks key={k.c} pct={k.p} bright={i === 0} />)}</div>
+    </div>)}
+    {g.rest.length > 0 && <div className="eg-rows">{g.rest.map((x, i) => <div key={i} className="eg-row"><span>{x.c}</span><i className="eg-bar"><Specks pct={x.p} h={10} /></i><b>{Math.round(x.p)}%</b><small>{x.f}</small></div>)}</div>}
+  </div>
+}
+
+// figure out which day-row fields to chart: an outcome (few text values) and a size (a number)
+function fieldsOf(rows) {
+  if (!rows?.length) return {}
+  const keys = Object.keys(rows[0]).filter(k => k !== 'date')
+  const num = keys.filter(k => rows.every(r => r[k] == null || typeof r[k] === 'number')), txt = keys.filter(k => !num.includes(k))
+  const card = k => new Set(rows.map(r => r[k])).size
+  const cat = txt.filter(k => card(k) >= 2 && card(k) <= 6)
+  const outcome = cat.find(k => /fill|break|result|hit|reach|retest|close|outcome|green|color|continu|reject/i.test(k)) || cat[0]
+  const size = num.find(k => /size|range|gap|move|points|extension|pct|percent/i.test(k)) || num[0]
+  let good = null
+  if (outcome) { const vals = [...new Set(rows.map(r => r[outcome]))]; good = vals.find(v => /^(filled|yes|true|broken|hit|reached|green|up|high|continued|retested)/i.test(String(v))) ?? vals.sort((a, b) => rows.filter(r => r[outcome] === b).length - rows.filter(r => r[outcome] === a).length)[0] }
+  const side = cat.find(k => k !== outcome && /type|direction|side|break$/i.test(k))
+  return { outcome, size, good, side }
+}
+const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+
+function Weekday({ rows, f }) {
+  if (!f.outcome || !rows[0]?.date) return null
+  const data = DOW.map((d, i) => { const day = rows.filter(r => new Date(r.date + 'T12:00').getDay() === i + 1); const hit = day.filter(r => r[f.outcome] === f.good).length
+    return { name: d, pnl: day.length ? Math.round(hit / day.length * 100) : 0, n: day.length } })
+  if (!data.some(d => d.n)) return null
+  return <div className="eg-viz"><div className="eg-vt">{`“${f.good}” by weekday`}</div>
+    <StippleBars data={data} height={150} best fmt={v => v + '%'} /></div>
+}
+
+function Timeline({ rows, f }) {
+  if (!f.size || rows.length < 5) return null
+  const W = 640, H = 150, T = 10, B = 18, vals = rows.map(r => Math.abs(+r[f.size] || 0)), mx = Math.max(...vals, 1e-9)
+  const step = W / rows.length, Y = v => H - B - Math.sqrt(v / mx) * (H - T - B)
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280
+  const ticks = [0, Math.floor(rows.length / 2), rows.length - 1]
+  return <div className="eg-viz"><div className="eg-vt">{`${f.size.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()} by day${f.outcome ? ` · bright = ${f.good}` : ''}`}</div>
+    <svg viewBox={`0 0 ${W} ${H}`} className="eg-tl" preserveAspectRatio="none" role="img" aria-label="day by day chart">
+      <line x1="0" x2={W} y1={H - B} y2={H - B} className="eg-axis" />
+      {rows.map((r, i) => { const on = !f.outcome || r[f.outcome] === f.good, x = step * (i + .5), y = Y(vals[i]), n = 2 + Math.round((H - B - y) / 14)
+        return <g key={i} className={on ? 'on' : 'off'}>{Array.from({ length: n }, (_, k) => <rect key={k} x={x + (rnd() - .5) * Math.max(1, step * .7)} y={y + rnd() * (H - B - y)} width="1.1" height="1.1" opacity={k === 0 ? 1 : .25 + rnd() * .5} />)}
+          <rect x={x - .9} y={y - .9} width="1.8" height="1.8" /><title>{`${r.date || ''} · ${r[f.size]}${f.outcome ? ' · ' + r[f.outcome] : ''}`}</title></g> })}
+      {rows[0].date && ticks.map(i => <text key={i} x={step * (i + .5)} y={H - 4} className="eg-ax" textAnchor={i === 0 ? 'start' : i === rows.length - 1 ? 'end' : 'middle'}>{rows[i].date}</text>)}
+    </svg></div>
+}
+
 export function EdgeCard({ d, title }) {
   const [open, setOpen] = useState(false)
+  const rows = d.rows || [], f = fieldsOf(rows)
   return <div className="card eg-card">
     <div className="eg-h"><b>{title}</b><span>{d.ticker} · {d.startDate} → {d.endDate} · {d.days} days{d.cached ? ' · cached' : ''}</span></div>
     {d.notice && <div className="note">{typeof d.notice === 'string' ? d.notice : 'Some rows are hidden by the plan.'}</div>}
-    <Summary s={d.summary} />
+    <SummaryViz s={d.summary} />
+    <Weekday rows={rows} f={f} />
+    <Timeline rows={rows} f={f} />
     {d.recent?.length > 0 && <><button className="more-btn" onClick={() => setOpen(!open)}><span>{open ? '− Hide last days' : '+ Last days'}</span></button>
       {open && <div className="eg-recent">{d.recent.slice().reverse().map((r, i) => <div key={i}>{Object.entries(r).filter(([k]) => !/instrument_id|contract/.test(k)).map(([k, v]) => <span key={k}><small>{pretty(k)}</small> {String(v)}</span>)}</div>)}</div>}</>}
   </div>
