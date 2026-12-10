@@ -46,6 +46,8 @@ const QUICK = c => {
     minDays: [[0, '0'], [2, '2'], [3, '3'], [5, '5']], minDays2: [[0, '0'], [3, '3'], [5, '5']], fMinDays: [[1, '1'], [5, '5'], [7, '7'], [8, '8']],
     maxDays: [[30, '30'], [60, '60'], [365, '∞']], maxDays2: [[30, '30'], [60, '60'], [365, '∞']], fMaxDays: [[60, '60'], [120, '120'], [365, '365']],
     payoutAt: pctOf(z, [1, 2, 3, 5]), payoutAmount: [[500, '500'], [1000, '1K'], [2000, '2K'], [3000, '3K'], [5000, '5K']], payoutBuffer: pctOf(z, [0.5, 1, 2]),
+    payoutPct: [[25, '25'], [50, '50'], [100, '100']], payoutMin: [[0, 'none'], [250, '250'], [500, '500']], fCycleMin: [[0, 'none'], ...pctOf(z, [2, 4, 6])],
+    fWinDays: [[0, 'off'], [4, '4'], [5, '5'], [7, '7']], fWinDayMin: [[100, '100'], [150, '150'], [200, '200'], [300, '300']],
     maxPayouts: [[1, '1'], [3, '3'], [5, '5'], [10, '10']], split: [[80, '80'], [90, '90'], [100, '100']], payoutCap: [[0, 'none'], [2000, '2K'], [5000, '5K'], [10000, '10K']],
     eWinrate: [[35, '35'], [40, '40'], [45, '45'], [50, '50'], [55, '55'], [60, '60']], fWinrate: [[35, '35'], [40, '40'], [45, '45'], [50, '50'], [55, '55'], [60, '60']],
     eRr: [[1, '1'], [1.5, '1.5'], [2, '2'], [2.5, '2.5'], [3, '3']], fRr: [[1, '1'], [1.5, '1.5'], [2, '2'], [2.5, '2.5'], [3, '3']],
@@ -373,13 +375,17 @@ export default function Simulator({ trades, settings, setSettings }) {
                 <Num {...P} k="fConsistency" label="Consistency % (0 off)" max={100} /><Num {...P} k="fMaxDays" label="Max funded days" min={1} /></>}
               {fsec === 'pay' && <>
                 <Num {...P} k="payoutAt" label="Profit needed to request $" /><Num {...P} k="fMinDays" label="Min trading days / payout" />
-                <Pick full {...P} k="payoutMode" label="How much you withdraw" opts={[['fixed', 'A fixed amount each time'], ['buffer', 'Everything above a buffer'], ['all', 'All profit']]} />
+                <Pick full {...P} k="payoutMode" label="How much you withdraw" opts={[['fixed', 'A fixed amount each time'], ['pct', 'A % of profit'], ['buffer', 'Everything above a buffer'], ['all', 'All profit']]} />
                 {c.payoutMode === 'fixed' && <Num {...P} k="payoutAmount" label="Amount per payout $" min={1} />}
                 {c.payoutMode === 'buffer' && <Num {...P} k="payoutBuffer" label="Buffer that stays $" />}
+                {c.payoutMode === 'pct' && <Num {...P} k="payoutPct" label="% of profit withdrawn" min={1} max={100} />}
+                <Num {...P} k="payoutMin" label="Min payout $ (0 none)" /><Num {...P} k="fCycleMin" label="Profit since last payout $" />
+                <Num {...P} k="fWinDays" label="Winning days / payout" max={30} /><Num {...P} k="fWinDayMin" label="…each at least $" />
+                <Pick full {...P} k="fLockAfterPay" label="Drawdown after a payout" opts={[[false, 'Unchanged'], [true, 'Locks at the starting balance']]} />
                 <Pick {...P} k="afterPayout" label="After a payout" opts={[['continue', 'Keep trading'], ['close', 'Account closes']]} />
                 <Num {...P} k="maxPayouts" label="Payouts to simulate" min={1} max={50} />
                 <Num {...P} k="split" label="Profit split %" max={100} /><Num {...P} k="payoutCap" label="Cap per payout $ (0 none)" />
-                <div className="full note">{c.payoutMode === 'fixed' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw ${plain(c.payoutAmount)} (× ${c.split}% split).` : c.payoutMode === 'buffer' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw everything above ${plain(c.payoutBuffer)} (× ${c.split}% split).` : `Each time profit reaches ${plain(c.payoutAt)}, you withdraw all of it (× ${c.split}% split).`} {c.afterPayout === 'close' ? 'Then the account is closed.' : `Then you keep trading — up to ${c.maxPayouts} payouts. If a withdrawal drops the balance to the liquidation level, the account ends.`}</div></>}</>}
+                <div className="full note">{c.payoutMode === 'fixed' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw ${plain(c.payoutAmount)} (× ${c.split}% split).` : c.payoutMode === 'pct' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw ${c.payoutPct}% of it (× ${c.split}% split).` : c.payoutMode === 'buffer' ? `Each time profit reaches ${plain(c.payoutAt)}, you withdraw everything above ${plain(c.payoutBuffer)} (× ${c.split}% split).` : `Each time profit reaches ${plain(c.payoutAt)}, you withdraw all of it (× ${c.split}% split).`} {c.afterPayout === 'close' ? 'Then the account is closed.' : `Then you keep trading — up to ${c.maxPayouts} payouts. If a withdrawal drops the balance to the liquidation level, the account ends.`}</div></>}</>}
             {sec === 'tr' && <>
               <div className="full"><Seg small value={c.source} onChange={v => set('source', v)} items={[['params', 'Parameters'], ['journal', 'Replay my journal days']]} /></div>
               {params ? <>

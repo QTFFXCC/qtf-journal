@@ -265,6 +265,15 @@ const RU = {
   ' Everything else is your rules and sizing.': ' Всё остальное — твои правила и сайзинг.',
   'Win rate (ch / funded)': 'Винрейт (чел. / фандед)',
   'Run the full analysis with this win rate': 'Полный разбор с этим винрейтом',
+  'A % of profit': '% от прибыли',
+  '% of profit withdrawn': '% прибыли на вывод',
+  'Min payout $ (0 none)': 'Мин. выплата $ (0 — нет)',
+  'Profit since last payout $': 'Прибыль с прошлой выплаты $',
+  'Winning days / payout': 'Плюсовых дней на выплату',
+  '…each at least $': '…каждый не меньше $',
+  'Drawdown after a payout': 'Просадка после выплаты',
+  'Unchanged': 'Не меняется',
+  'Locks at the starting balance': 'Фиксируется на стартовом балансе',
   'Focus music': 'Музыка для фокуса', 'Keeps playing on every page': 'Играет на любой странице', 'Live radio': 'Живое радио', 'Sounds · work offline': 'Звуки · работают без интернета', 'Your YouTube': 'Свой YouTube',
   'Brown noise': 'Коричневый шум', 'deep, like a distant waterfall': 'глубокий, как далёкий водопад', 'Rain': 'Дождь', 'steady rain on a window': 'ровный дождь за окном', 'Pink noise': 'Розовый шум', 'softer than white noise': 'мягче белого шума',
   'chilled electronic': 'спокойная электроника', 'instrumental hip-hop': 'инструментальный хип-хоп', 'deep ambient': 'глубокий эмбиент', 'atmospheric, no beats': 'атмосферный, без битов', 'mid-tempo electronica': 'электроника, средний темп',
@@ -372,6 +381,7 @@ Object.assign(RU, {
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many }
 const PATTERNS = [
+  [/^Each time profit reaches (.+), you withdraw (\d+)% of it \(× (\d+)% split\)\.$/, (m, a, b, c) => `Каждый раз, когда прибыль доходит до ${a}, выводишь ${b}% от неё (× сплит ${c}%).`],
   [/^(\d+)% at 1:1$/, (m, n) => `${n}% при 1:1`], [/^([+−-]?[\d.]+)R \/ trade$/, (m, n) => `${n}R / сделку`], [/^Win rate at 1:([\d.]+)$/, (m, n) => `Винрейт при 1:${n}`],
   [/^([⅒⅕¼⅓]) DD$/, (m, n) => `${n} DD`],
   [/^At your R:R 1:([\d.]+) the same edge as 50 \/ 55 \/ 60% at 1:1 is (.+) win rate\.$/, (m, a, b) => `При твоём R:R 1:${a} тот же эдж, что 50 / 55 / 60% при 1:1, — это винрейт ${b}.`],

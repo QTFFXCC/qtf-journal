@@ -7,6 +7,10 @@ export const DEFAULTS = {
   // payouts: request when profit ≥ payoutAt; withdraw a fixed amount / everything above a buffer / all profit
   payoutAt: 3000, payoutMode: 'fixed', payoutAmount: 2000, payoutBuffer: 1000, afterPayout: 'continue', maxPayouts: 3, fMinDays: 5,
   split: 90, payoutCap: 0, activation: 0,
+  payoutPct: 50, payoutMin: 0,            // 'pct' mode: withdraw this % of profit; skip requests smaller than payoutMin (gross)
+  fWinDays: 0, fWinDayMin: 0,             // per payout: N winning days of at least $X since the last payout
+  fCycleMin: 0,                           // profit needed since the last payout
+  fLockAfterPay: false,                   // after a payout the drawdown floor moves to the starting balance
   source: 'params',
   eWinrate: 45, eRr: 2, fWinrate: 45, fRr: 2,     // trading stats per phase (e.g. 1.5R on the challenge, 1:1 on funded)
   eRisk: 450, ePerDay: 2, eScale: 1,      // challenge sizing
@@ -65,7 +69,7 @@ export function phase(r, nextDay, keepPath) {
 // funded account: repeated payout cycles until it blows, closes, hits maxPayouts or runs out of days
 export function fundedPhase(c, nextDay) {
   const dd = c.fDD, type = c.fDdType
-  let eq = 0, peak = 0, thr = -dd, d = 0, cycleDays = 0, best = 0, cycleProfit0 = 0, res = null
+  let eq = 0, peak = 0, thr = -dd, d = 0, cycleDays = 0, best = 0, cycleProfit0 = 0, res = null, winDays = 0
   const pays = [], payDays = []
   while (!res && d < c.fMaxDays && pays.length < c.maxPayouts) {
     d++; cycleDays++; let day = 0
@@ -76,14 +80,16 @@ export function fundedPhase(c, nextDay) {
       if (c.fDailyLimit && day <= -c.fDailyLimit) { if (c.fHardDaily) res = 'blow'; break }
     }
     if (res) break
-    best = Math.max(best, day)
+    best = Math.max(best, day); if (c.fWinDays && day >= (c.fWinDayMin || 0.01)) winDays++
     if (type === 'eod') { peak = Math.max(peak, eq); thr = Math.min(0, Math.max(thr, peak - dd)) }
     const cycleProfit = eq - cycleProfit0
-    if (eq >= c.payoutAt && cycleDays >= c.fMinDays && (!c.fConsistency || best <= cycleProfit * c.fConsistency / 100)) {
-      let gross = c.payoutMode === 'all' ? eq : c.payoutMode === 'buffer' ? eq - c.payoutBuffer : Math.min(c.payoutAmount, eq)
-      if (gross <= 0) continue
+    if (eq >= c.payoutAt && cycleDays >= c.fMinDays && (!c.fWinDays || winDays >= c.fWinDays) && (!c.fCycleMin || cycleProfit >= c.fCycleMin)
+      && (!c.fConsistency || best <= cycleProfit * c.fConsistency / 100)) {
+      let gross = c.payoutMode === 'all' ? eq : c.payoutMode === 'buffer' ? eq - c.payoutBuffer : c.payoutMode === 'pct' ? eq * (c.payoutPct || 50) / 100 : Math.min(c.payoutAmount, eq)
+      if (gross <= 0 || (c.payoutMin && gross < c.payoutMin)) continue
       let net = gross * c.split / 100; if (c.payoutCap) net = Math.min(c.payoutCap, net)
-      pays.push(net); payDays.push(d); eq -= gross; cycleProfit0 = eq; cycleDays = 0; best = 0
+      pays.push(net); payDays.push(d); eq -= gross; cycleProfit0 = eq; cycleDays = 0; best = 0; winDays = 0
+      if (c.fLockAfterPay) thr = Math.max(thr, 0)
       if (c.afterPayout === 'close') { res = 'closed'; break }
       if (eq <= thr) { res = 'breached-after-payout'; break }   // withdrawal took the balance to the liquidation level
     }
@@ -151,7 +157,8 @@ export function findAlpha(c, blocks = [], N = 2000) {
   const worstDay = blocks.length ? Math.max(1, ...blocks.map(b => Math.abs(Math.min(0, b.reduce((x, y) => x + y, 0))))) : 1
   const ddOf = k => k === 'e' ? Math.min(c.maxDD, c.steps === 2 ? (c.maxDD2 || c.maxDD) : c.maxDD) : c.fDD
   // daily loss limit: one losing trade must never be bigger than the DLL (0 = no DLL)
-  const dllOf = k => { const v = k === 'e' ? [c.dailyLimit, c.steps === 2 ? c.dailyLimit2 : 0].filter(x => x > 0) : [c.fDailyLimit].filter(x => x > 0); return v.length ? Math.min(...v) : Infinity }
+  const dllOf = k => { const v = k === 'e' ? [c.dailyLimit, c.steps === 2 ? c.dailyLimit2 : 0].filter(x => x > 0) : [c.fDailyLimit].filter(x => x > 0)
+    const hard = k === 'e' ? c.hardDaily : c.fHardDaily; return v.length ? Math.min(...v) * (hard ? 0.9 : 1) : Infinity }
   const worstTrade = blocks.length ? Math.max(1, ...blocks.flat().map(x => Math.abs(Math.min(0, x)))) : 1
   const underDll = (k, v) => journal ? v[k + 'Scale'] * worstTrade <= dllOf(k) + 1e-9 : v[k + 'Risk'] <= dllOf(k) + 1e-9
   const capRisk = (k, x) => Math.min(x, isFinite(dllOf(k)) ? Math.floor(dllOf(k)) : x)
