@@ -117,13 +117,15 @@ function scaled(c, size, scaleRisk) {
   if (scaleRisk) { if (c.source === 'journal') { o.eScale = +(c.eScale * k).toFixed(2); o.fScale = +(c.fScale * k).toFixed(2) } else { o.eRisk = Math.max(1, Math.round(c.eRisk * k)); o.fRisk = Math.max(1, Math.round(c.fRisk * k)) } }
   return o
 }
-const EDIT = [['fee', 'Fee'], ['target', 'Target'], ['maxDD', 'Max DD'], ['fDD', 'Funded DD'], ['payoutAt', 'Payout at'], ['payoutAmount', 'Payout amount']]
+const EDIT_ALL = [['fee', 'Fee'], ['target', 'Target'], ['maxDD', 'Max DD'], ['dailyLimit', 'DLL'], ['target2', 'Target 2'], ['maxDD2', 'Max DD 2'], ['dailyLimit2', 'DLL 2'], ['fDD', 'Funded DD'], ['fDailyLimit', 'Funded DLL'], ['payoutAt', 'Payout at'], ['payoutAmount', 'Payout amount']]
+const editCols = c => EDIT_ALL.filter(([k]) => (c.steps === 2 || !/2$/.test(k)) && (c.steps !== 0 || !['target', 'maxDD', 'dailyLimit'].includes(k)))
 
 function Sizes({ c, blocks, onSave, name, setName, runKey, onBusy, onDrill }) {
   const [scaleRisk, setScaleRisk] = useState(true), [res, setRes] = useState(null)
   const [sizes, setSizes] = useState(() => SIZES[c.market] || SIZES.futures), [ov, setOv] = useState({}), [add, setAdd] = useState('')
   useEffect(() => { setSizes(SIZES[c.market] || SIZES.futures); setOv({}); setRes(null) }, [c.market])
   // each size = your current rules scaled to it, plus anything you typed for that size
+  const EDIT = editCols(c)
   const rows = sizes.map(sz => ({ ...scaled(c, sz, scaleRisk), ...(ov[sz] || {}) }))
   const edit = (sz, k, v) => setOv(o => ({ ...o, [sz]: { ...(o[sz] || {}), [k]: v } }))
   const run = () => {
@@ -145,7 +147,7 @@ function Sizes({ c, blocks, onSave, name, setName, runKey, onBusy, onDrill }) {
     <div className="card" style={{ padding: 16 }}>
       <div className="sz-head"><h3 style={{ margin: 0 }}>Several sizes</h3>
         <input className="inp" style={{ flex: '1 1 220px', maxWidth: 320 }} placeholder="Name for the leaderboard, e.g. Topstep" value={name} onChange={e => setName(e.target.value)} /></div>
-      <div className="note" style={{ margin: '8px 0 10px' }}>Each size starts from the rules on the left, scaled. Firms don’t scale everything evenly — fix the fee, drawdown and payout of each size to match your firm.</div>
+      <div className="note" style={{ margin: '8px 0 10px' }}>DLL 0 = no daily loss limit. Each size starts from the rules on the left, scaled. Firms don’t scale everything evenly — fix the fee, drawdown and payout of each size to match your firm.</div>
       <div className="chips-row" style={{ marginBottom: 10 }}>
         {[...new Set([...(SIZES[c.market] || SIZES.futures), ...sizes])].sort((x, y) => x - y).map(sz => <button key={sz} className={'pick' + (sizes.includes(sz) ? ' on' : '')} onClick={() => setSizes(z => z.includes(sz) ? z.filter(x => x !== sz) : [...z, sz].sort((x, y) => x - y))}>{k$(sz)}</button>)}
         <input className="inp" style={{ width: 110 }} inputMode="numeric" placeholder="+ size, $" value={add} onChange={e => setAdd(e.target.value.replace(/[^\d]/g, ''))} onKeyDown={e => { if (e.key === 'Enter' && +add >= 1000) { setSizes(z => [...new Set([...z, +add])].sort((x, y) => x - y)); setAdd('') } }} />
