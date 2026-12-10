@@ -150,11 +150,16 @@ export function findAlpha(c, blocks = [], N = 2000) {
   const variant = (phaseKey, m, from) => journal ? { [phaseKey + 'Scale']: +(from[phaseKey + 'Scale'] * m).toFixed(2) } : { [phaseKey + 'Risk']: Math.max(5, roundRisk(from[phaseKey + 'Risk'] * m)) }
   const worstDay = blocks.length ? Math.max(1, ...blocks.map(b => Math.abs(Math.min(0, b.reduce((x, y) => x + y, 0))))) : 1
   const ddOf = k => k === 'e' ? Math.min(c.maxDD, c.steps === 2 ? (c.maxDD2 || c.maxDD) : c.maxDD) : c.fDD
+  // daily loss limit: one losing trade must never be bigger than the DLL (0 = no DLL)
+  const dllOf = k => { const v = k === 'e' ? [c.dailyLimit, c.steps === 2 ? c.dailyLimit2 : 0].filter(x => x > 0) : [c.fDailyLimit].filter(x => x > 0); return v.length ? Math.min(...v) : Infinity }
+  const worstTrade = blocks.length ? Math.max(1, ...blocks.flat().map(x => Math.abs(Math.min(0, x)))) : 1
+  const underDll = (k, v) => journal ? v[k + 'Scale'] * worstTrade <= dllOf(k) + 1e-9 : v[k + 'Risk'] <= dllOf(k) + 1e-9
+  const capRisk = (k, x) => Math.min(x, isFinite(dllOf(k)) ? Math.floor(dllOf(k)) : x)
   // funded: never risk more than ⅓ of the drawdown per trade (the account itself is at stake).
   // challenge: losing it only costs the fee, so any size up to the full drawdown is a legitimate strategy.
-  const allowed = (k, v) => k === 'e'
+  const allowed = (k, v) => underDll(k, v) && (k === 'e'
     ? (journal ? v.eScale * worstDay <= ddOf('e') + 1e-9 : v.eRisk <= ddOf('e') + 1e-9)
-    : (journal ? v.fScale * worstDay <= ddOf('f') / 2 + 1e-9 : v.fRisk <= ddOf('f') / 3 + 1e-9)
+    : (journal ? v.fScale * worstDay <= ddOf('f') / 2 + 1e-9 : v.fRisk <= ddOf('f') / 3 + 1e-9))
   const sweep = (k, from) => MULTS.map(m => { const v = variant(k, m, c), ok = allowed(k, v); if (!ok && m !== 1) return null
     if (c.steps === 0 && k === 'e') return null                 // instant funding has no evaluation
     const r = run({ ...from, ...v }); return { m, v, ok, label: journal ? `×${v[k + 'Scale']}` : `$${v[k + 'Risk']}`, ev: r.evAttempt, pPass: r.pPass, pPay: r.pPayGivenPass,
@@ -174,7 +179,9 @@ export function findAlpha(c, blocks = [], N = 2000) {
   const maxEv = Math.max(...eS.map(x => x.ev), ...fS.map(x => x.ev))
   const cur = k => (k === 'e' ? eS : fS).find(x => x.m === 1)
   const out = { base: baseCheck, eS, fS, eBest, fBest, best, bestRun, journal, recommend, gain, profitableAny: maxEv > 0, currentProfitable: baseCheck.evAttempt > 0,
-    eOver: false, fOver: !cur('f')?.ok, limitNote: journal ? 'funded: scaled worst real day ≤ ½ of drawdown' : 'funded risk per trade ≤ ⅓ of drawdown; challenge up to the full drawdown' }
+    eOver: c.steps !== 0 && cur('e') ? !cur('e').ok : false, fOver: !cur('f')?.ok,
+    eDllOver: c.steps !== 0 && !underDll('e', c), fDllOver: !underDll('f', c), eDll: dllOf('e'), fDll: dllOf('f'),
+    limitNote: (journal ? 'funded: scaled worst real day ≤ ½ of drawdown' : 'funded risk per trade ≤ ⅓ of drawdown; challenge up to the full drawdown') + (isFinite(dllOf('e')) || isFinite(dllOf('f')) ? '; one losing trade ≤ daily loss limit' : '') }
   if (!journal) {
     const clampW = v => Math.max(1, Math.min(99, v)), shiftWr = d => ({ ...c, eWinrate: clampW(c.eWinrate + d), fWinrate: clampW(c.fWinrate + d) })
     const sig = ev => ev - baseCheck.evAttempt
@@ -186,7 +193,7 @@ export function findAlpha(c, blocks = [], N = 2000) {
       pack('Win rate −5 pp', shiftWr(-5)),
       ...(c.steps !== 0 ? [pack('Challenge win rate +5', { ...c, eWinrate: Math.min(99, c.eWinrate + 5) })] : []),
       pack('Funded win rate +5', { ...c, fWinrate: Math.min(99, c.fWinrate + 5) }),
-      pack('Risk ×1.5 (both)', { ...c, eRisk: roundRisk(c.eRisk * 1.5), fRisk: roundRisk(c.fRisk * 1.5) }),
+      ...(roundRisk(c.eRisk * 1.5) <= dllOf('e') || roundRisk(c.fRisk * 1.5) <= dllOf('f') ? [pack('Risk ×1.5 (both)', { ...c, eRisk: capRisk('e', roundRisk(c.eRisk * 1.5)), fRisk: capRisk('f', roundRisk(c.fRisk * 1.5)) })] : []),
       pack('Risk ×0.5 (both)', { ...c, eRisk: Math.max(5, roundRisk(c.eRisk * .5)), fRisk: Math.max(5, roundRisk(c.fRisk * .5)) }),
     ].map(x => ({ ...x, d: sig(x.ev) }))
     out.baseSpeed = { evPerDay: baseCheck.evPerDay, cycleDays: baseCheck.cycleDays, pPass: baseCheck.pPass, pPayout: baseCheck.pPayout }
@@ -216,4 +223,12 @@ export function riskOfRuin(nets, { bankroll, fee, horizon = 50, runs = 5000, see
   const sorted = Array.from(ends).sort((a, b) => a - b), q = p => sorted[Math.min(runs - 1, Math.floor(p * runs))]
   return { pRuin: ruined / runs, pDouble: doubled / runs, pProfit: profit / runs, median: q(.5), p10: q(.1), p90: q(.9), avgAttempts: attemptsSum / runs,
     affordable: Math.floor(bankroll / fee), pNoPayoutAffordable: Math.pow(1 - (pPayout ?? nets.filter(x => x > 0).length / n), Math.floor(bankroll / fee)) }
+}
+
+// Same edge at any R:R. 50/55/60% at 1:1 = 0 / +0.1R / +0.2R per trade; at R:R r that is win rate (1+e)/(1+r).
+export const EDGE_SCENARIOS = [50, 55, 60]
+export const wrFor = (wr11, rr) => { const e = 2 * wr11 / 100 - 1; return Math.max(1, Math.min(99, +((1 + e) / (1 + (rr || 1)) * 100).toFixed(1))) }
+export function edgeScenarios(c, sims = 2500) {
+  return EDGE_SCENARIOS.map(w => { const cc = { ...c, eWinrate: wrFor(w, c.eRr), fWinrate: wrFor(w, c.fRr) }, r = simulate(cc, [], { sims: Math.min(c.sims || sims, sims), seed: 777 })
+    return { w, e: +(2 * w / 100 - 1).toFixed(2), cfg: cc, r } })
 }

@@ -4,7 +4,7 @@ import { StippleBars, StippleLines } from './Viz'
 import Alpha from './Alpha'
 import { C } from './theme'
 import { NumInput, Tile, fadeUp } from './ui'
-import { dayBlocksOf, findAlpha, migrate, riskOfRuin, simulate } from './simEngine'
+import { dayBlocksOf, findAlpha, migrate, riskOfRuin, simulate, edgeScenarios, wrFor } from './simEngine'
 import { money, plain, stats, uid } from './utils'
 
 const DD_TYPES = [['eod', 'Trailing EOD'], ['intraday', 'Trailing intraday'], ['static', 'Static']]
@@ -28,7 +28,34 @@ const round = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, type
 const pct = v => (v * 100).toFixed(1) + '%'
 const tip = { contentStyle: { background: 'rgba(24,24,27,.92)', border: '1px solid rgba(255,255,255,.16)', borderRadius: 10, fontSize: 12 }, cursor: { fill: 'rgba(255,255,255,.04)' } }
 
-function Num({ c, set, k, label, min = 0, max }) { return <div><label>{label}</label><NumInput min={min} max={max} value={c[k]} onChange={v => set(k, v)} /></div> }
+// q: quick-fill chips [[value, label], …]
+function Num({ c, set, k, label, min = 0, max, q: q0, QK }) {
+  const q = q0 ?? QK?.[k]
+  return <div><label>{label}</label><NumInput min={min} max={max} value={c[k]} onChange={v => set(k, v)} />
+    {q?.length > 0 && <div className="qk">{q.map(([v, l]) => <button key={l} type="button" className={'qk-b' + (Math.abs((c[k] || 0) - v) < 1e-9 ? ' on' : '')} onClick={() => set(k, v)}>{l}</button>)}</div>}</div>
+}
+// quick-fill sets, computed from the account (size, drawdown)
+const pctOf = (z, ps) => ps.map(p => [Math.round(z * p / 100), p + '%'])
+const QUICK = c => {
+  const z = c.size || 50000, dd = c.maxDD || z * .04, fdd = c.fDD || dd
+  const riskQ = d => [[10, '⅒'], [5, '⅕'], [4, '¼'], [3, '⅓']].map(([n, l]) => [Math.max(1, Math.round(d / n / 5) * 5), l + ' DD'])
+  return {
+    target: pctOf(z, [3, 6, 8, 10]), target2: pctOf(z, [3, 5, 6]), maxDD: pctOf(z, [2, 3, 4, 5, 10]), maxDD2: pctOf(z, [2, 3, 4, 5, 10]), fDD: pctOf(z, [2, 3, 4, 5, 10]),
+    dailyLimit: [[0, 'off'], ...pctOf(z, [1, 2, 3, 5])], dailyLimit2: [[0, 'off'], ...pctOf(z, [1, 2, 3, 5])], fDailyLimit: [[0, 'off'], ...pctOf(z, [1, 2, 3, 5])],
+    consistency: [[0, 'off'], [30, '30'], [40, '40'], [50, '50']], consistency2: [[0, 'off'], [30, '30'], [40, '40'], [50, '50']], fConsistency: [[0, 'off'], [20, '20'], [30, '30'], [40, '40'], [50, '50']],
+    minDays: [[0, '0'], [2, '2'], [3, '3'], [5, '5']], minDays2: [[0, '0'], [3, '3'], [5, '5']], fMinDays: [[1, '1'], [5, '5'], [7, '7'], [8, '8']],
+    maxDays: [[30, '30'], [60, '60'], [365, '∞']], maxDays2: [[30, '30'], [60, '60'], [365, '∞']], fMaxDays: [[60, '60'], [120, '120'], [365, '365']],
+    payoutAt: pctOf(z, [1, 2, 3, 5]), payoutAmount: [[500, '500'], [1000, '1K'], [2000, '2K'], [3000, '3K'], [5000, '5K']], payoutBuffer: pctOf(z, [0.5, 1, 2]),
+    maxPayouts: [[1, '1'], [3, '3'], [5, '5'], [10, '10']], split: [[80, '80'], [90, '90'], [100, '100']], payoutCap: [[0, 'none'], [2000, '2K'], [5000, '5K'], [10000, '10K']],
+    eWinrate: [[35, '35'], [40, '40'], [45, '45'], [50, '50'], [55, '55'], [60, '60']], fWinrate: [[35, '35'], [40, '40'], [45, '45'], [50, '50'], [55, '55'], [60, '60']],
+    eRr: [[1, '1'], [1.5, '1.5'], [2, '2'], [2.5, '2.5'], [3, '3']], fRr: [[1, '1'], [1.5, '1.5'], [2, '2'], [2.5, '2.5'], [3, '3']],
+    eRisk: riskQ(Math.min(dd, c.dailyLimit || Infinity)), fRisk: riskQ(Math.min(fdd, c.fDailyLimit || Infinity)),
+    ePerDay: [[1, '1'], [2, '2'], [3, '3'], [5, '5']], fPerDay: [[1, '1'], [2, '2'], [3, '3'], [5, '5']],
+    eScale: [[0.5, '×0.5'], [1, '×1'], [2, '×2']], fScale: [[0.5, '×0.5'], [1, '×1'], [2, '×2']],
+    fee: [[50, '50'], [100, '100'], [150, '150'], [200, '200'], [300, '300'], [500, '500']], activation: [[0, '0'], [130, '130'], [150, '150']],
+    size: [[25000, '25K'], [50000, '50K'], [100000, '100K'], [150000, '150K'], [200000, '200K']],
+  }
+}
 function Pick({ c, set, k, label, opts, full }) {
   return <div className={full ? 'full' : ''}><label>{label}</label><select className="sel" value={String(c[k])} onChange={e => set(k, e.target.value === 'true' ? true : e.target.value === 'false' ? false : e.target.value)}>
     {opts.map(([v, t]) => <option key={String(v)} value={String(v)}>{t}</option>)}</select></div>
@@ -235,12 +262,31 @@ function PayoutDays({ r }) {
     <StippleBars height={190} best fmt={v => v + '% of paid accounts'} data={data} /></div>
 }
 
+// the same account at three edges: 50 / 55 / 60% at 1:1, converted to your R:R (equal EV per trade)
+function EdgeCard({ edge, rc, r, onUse }) {
+  const eR = (wr, rr) => wr / 100 * rr - (1 - wr / 100)
+  const you = { e: eR(rc.fWinrate, rc.fRr) }
+  const rows = [...edge.map(x => ({ key: x.w, name: `${x.w}% at 1:1`, sub: `${x.e >= 0 ? '+' : ''}${x.e.toFixed(1)}R / trade`, cfg: x.cfg, r: x.r })),
+    { key: 'you', name: 'Your stats', sub: `${you.e >= 0 ? '+' : ''}${you.e.toFixed(2)}R / trade`, cfg: rc, r, you: true }].sort((a, b) => eR(a.cfg.fWinrate, a.cfg.fRr) - eR(b.cfg.fWinrate, b.cfg.fRr))
+  const sameRr = rc.eRr === rc.fRr
+  return <motion.div className="card mt" style={{ padding: 0 }}>
+    <div style={{ padding: '14px 16px 6px' }}><h3 style={{ margin: 0 }}>Three edges on this account</h3>
+      <div className="note" style={{ marginTop: 4 }}>{sameRr ? `At your R:R 1:${rc.fRr} the same edge as 50 / 55 / 60% at 1:1 is ${edge.map(x => x.cfg.fWinrate + '%').join(' / ')} win rate.` : `Same edge as 50 / 55 / 60% at 1:1 — challenge at 1:${rc.eRr}: ${edge.map(x => x.cfg.eWinrate + '%').join(' / ')}, funded at 1:${rc.fRr}: ${edge.map(x => x.cfg.fWinrate + '%').join(' / ')}.`} Everything else is your rules and sizing.</div></div>
+    <div style={{ overflowX: 'auto' }}><table className="lboard"><thead><tr><th>Edge</th><th>Win rate{sameRr ? ` at 1:${rc.fRr}` : ' (ch / funded)'}</th><th>EV / attempt</th><th>EV / day</th>{rc.steps !== 0 && <th>Pass</th>}<th>Gets paid</th><th>Fee → 1st payout</th><th className="act" /></tr></thead>
+      <tbody>{rows.map(x => <tr key={x.key} className={x.you ? 'edge-you' : ''}><td><b>{x.name}</b><div className="note">{x.sub}</div></td>
+        <td>{sameRr || rc.steps === 0 ? x.cfg.fWinrate + '%' : `${x.cfg.eWinrate}% / ${x.cfg.fWinrate}%`}</td>
+        <td className={x.r.evAttempt >= 0 ? 'pos' : 'neg'}><b>{money(x.r.evAttempt)}</b></td><td className={x.r.evPerDay >= 0 ? 'pos' : 'neg'}>{money(x.r.evPerDay)}</td>
+        {rc.steps !== 0 && <td>{pct(x.r.pPass)}</td>}<td>{pct(x.r.pPayout)}</td><td>{x.r.cycleDays == null ? '—' : x.r.cycleDays.toFixed(0) + 'd'}</td>
+        <td className="act">{!x.you && <button className="btn sm" onClick={() => onUse(x.cfg)} title="Run the full analysis with this win rate">Use</button>}</td></tr>)}</tbody></table></div>
+  </motion.div>
+}
+
 export default function Simulator({ trades, settings, setSettings }) {
   const [c, setC] = useState(() => migrate(settings?.sim || {}))
   const presets = settings?.simPresets || {}, history = settings?.simHistory || []
   const setPresets = p => setSettings(s => ({ ...s, simPresets: p }))
   const [view, setView] = useState('sim'), [sec, setSec] = useState('ch'), [ph, setPh] = useState(1), [fsec, setFsec] = useState('pay')
-  const [r, setR] = useState(null), [ror, setRor] = useState(null), [alpha, setAlpha] = useState(null), [busy, setBusy] = useState(false)
+  const [edge, setEdge] = useState(null), [r, setR] = useState(null), [ror, setRor] = useState(null), [alpha, setAlpha] = useState(null), [busy, setBusy] = useState(false)
   const [saveName, setSaveName] = useState(''), [savedMsg, setSavedMsg] = useState(''), [recalc, setRecalc] = useState(false)
   const [mode, setModeS] = useState(settings?.simMode || 'one'), [runKey, setRunKey] = useState(0), [mBusy, setMBusy] = useState(false)
   const setMode = m => { setModeS(m); setSettings(s => ({ ...s, simMode: m })) }
@@ -248,15 +294,16 @@ export default function Simulator({ trades, settings, setSettings }) {
   const js = useMemo(() => stats(trades), [trades])
   const blocks = useMemo(() => dayBlocksOf(trades), [trades])
   const set = (k, v) => setC(p => ({ ...p, [k]: v }))
-  const P = { c, set }, params = c.source === 'params', nDays = blocks.length
+  const QK = useMemo(() => QUICK(c), [c.size, c.maxDD, c.fDD, c.dailyLimit, c.fDailyLimit])
+  const P = { c, set, QK }, params = c.source === 'params', nDays = blocks.length
 
   const go = (cc = c) => {
-    setBusy(true); setAlpha(null); setSavedMsg(''); setView('sim')
+    setBusy(true); setAlpha(null); setEdge(null); setSavedMsg(''); setView('sim')
     setTimeout(() => {
       const res = simulate(cc, blocks, { keep: 40 }), rr = riskOfRuin(res.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon, pPayout: res.pPayout })
       setR({ ...res, cfg: cc }); setRor(rr)
       setSettings(s => ({ ...s, sim: cc, simHistory: [{ id: uid(), name: autoLabel(cc), at: Date.now(), config: cc, res: summarize(cc, res, rr) }, ...(s.simHistory || [])].slice(0, 30) }))
-      setTimeout(() => { setAlpha(findAlpha(cc, blocks)); setBusy(false) }, 20)
+      setTimeout(() => { if (cc.source === 'params') setEdge(edgeScenarios(cc)); setTimeout(() => { setAlpha(findAlpha(cc, blocks)); setBusy(false) }, 10) }, 20)
     }, 20)
   }
   const apply = v => { const cc = { ...c, ...v }; setC(cc); go(cc) }
@@ -373,6 +420,7 @@ export default function Simulator({ trades, settings, setSettings }) {
               <Tile i={2} label="EV per attempt" value={r.evAttempt} fmt={v => money(v)} color={r.evAttempt >= 0 ? 'pos' : 'neg'} sub={`± ${plain(1.96 * (r.evSE || 0))} (95%) · ROI ${(r.roi * 100).toFixed(0)}% of the fee`} />
               <Tile i={3} label="Edge per paid account" value={isFinite(r.costPerPayout) ? r.avgPayout - r.costPerPayout : 0} fmt={v => isFinite(r.costPerPayout) ? money(v) : '—'} color={r.avgPayout - r.costPerPayout >= 0 ? 'pos' : 'neg'} sub={`payout ${plain(r.avgPayout)} − fees ${isFinite(r.costPerPayout) ? plain(r.costPerPayout) : '∞'}`} />
             </div>
+            {edge && rc.source === 'params' && <EdgeCard edge={edge} rc={rc} r={r} onUse={cfg => apply({ eWinrate: cfg.eWinrate, fWinrate: cfg.fWinrate })} />}
             {(() => { const perFunded = rc.steps === 0 ? rc.fee : rc.fee / Math.max(r.pPass, 1e-9) + rc.activation, perPaid = r.costPerPayout, edge = r.avgPayout - perPaid
               const dd = { eod: 'trailing EOD', intraday: 'trailing intraday', static: 'static' }
               return <motion.div className="card mt" style={{ padding: '14px 18px' }}>
