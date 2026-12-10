@@ -242,6 +242,16 @@ const RU = {
   'Gets paid': 'Выплата',
   'small loss': 'небольшой минус',
   'Cycle': 'Цикл',
+  'One account': 'Один аккаунт',
+  'Several sizes': 'Несколько размеров',
+  '▶ Simulate all sizes': '▶ Симулировать все размеры',
+  'Details': 'Подробнее',
+  '✓ Saved': '✓ Сохранено',
+  'Scale risk with size': 'Масштабировать риск',
+  'reset edits': 'сбросить правки',
+  'Pick at least one size.': 'Выбери хотя бы один размер.',
+  '+ size, $': '+ размер, $',
+  'Each size starts from the rules on the left, scaled. Firms don’t scale everything evenly — fix the fee, drawdown and payout of each size to match your firm.': 'Каждый размер берёт правила слева и масштабирует их. Фирмы масштабируют не всё пропорционально — поправь взнос, просадку и выплату каждого размера под свою фирму.',
   'Focus music': 'Музыка для фокуса', 'Keeps playing on every page': 'Играет на любой странице', 'Live radio': 'Живое радио', 'Sounds · work offline': 'Звуки · работают без интернета', 'Your YouTube': 'Свой YouTube',
   'Brown noise': 'Коричневый шум', 'deep, like a distant waterfall': 'глубокий, как далёкий водопад', 'Rain': 'Дождь', 'steady rain on a window': 'ровный дождь за окном', 'Pink noise': 'Розовый шум', 'softer than white noise': 'мягче белого шума',
   'chilled electronic': 'спокойная электроника', 'instrumental hip-hop': 'инструментальный хип-хоп', 'deep ambient': 'глубокий эмбиент', 'atmospheric, no beats': 'атмосферный, без битов', 'mid-tempo electronica': 'электроника, средний темп',
@@ -350,6 +360,7 @@ Object.assign(RU, {
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many }
 const PATTERNS = [
+  [/^Save all (\d+)$/, (m, n) => `Сохранить все ${n}`], [/^Press ▶ to simulate (\d+) sizes? at once\.$/, (m, n) => `Нажми ▶, чтобы симулировать ${n} размера сразу.`],
   [/^Compare (\d+)$/, (m, n) => `Сравнить ${n}`], [/^Compare · (\d+)$/, (m, n) => `Сравнение · ${n}`], [/^Compare sizes of (.+)$/, (m, n) => `Сравнить размеры: ${n === 'this account type' ? 'этот тип аккаунта' : n}`],
   [/^▶ Simulate (\d+) sizes$/, (m, n) => `▶ Симулировать ${n} размеров`], [/^then every (.+)d$/, (m, n) => `дальше каждые ${n} дн.`], [/^median (\d+)d · full cycle in trading days$/, (m, n) => `медиана ${n} дн. · полный цикл в торговых днях`],
   [/^≈(.+) \/ month per account · attempt lasts (\d+)d$/, (m, a, b) => `≈${a} / месяц на аккаунт · попытка длится ${b} дн.`], [/^(.+) of attempts pass$/, (m, a) => `${a} попыток проходят`],

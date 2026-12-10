@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { StippleBars, StippleLines } from './Viz'
 import Alpha from './Alpha'
@@ -119,50 +119,59 @@ function scaled(c, size, scaleRisk) {
 }
 const EDIT = [['fee', 'Fee'], ['target', 'Target'], ['maxDD', 'Max DD'], ['fDD', 'Funded DD'], ['payoutAt', 'Payout at'], ['payoutAmount', 'Payout amount']]
 
-function Sizes({ c, blocks, onSave, name }) {
-  const [scaleRisk, setScaleRisk] = useState(true), [busy, setBusy] = useState(false), [res, setRes] = useState(null)
-  const base = SIZES[c.market] || SIZES.futures
-  const [rows, setRows] = useState(() => base.map(sz => ({ on: true, ...scaled(c, sz, true) })))
-  const reset = (sr = scaleRisk) => setRows(base.map(sz => ({ on: true, ...scaled(c, sz, sr) })))
-  const edit = (i, k, v) => setRows(rs => rs.map((r, j) => j === i ? { ...r, [k]: v } : r))
+function Sizes({ c, blocks, onSave, name, setName, runKey, onBusy, onDrill }) {
+  const [scaleRisk, setScaleRisk] = useState(true), [res, setRes] = useState(null)
+  const [sizes, setSizes] = useState(() => SIZES[c.market] || SIZES.futures), [ov, setOv] = useState({}), [add, setAdd] = useState('')
+  useEffect(() => { setSizes(SIZES[c.market] || SIZES.futures); setOv({}); setRes(null) }, [c.market])
+  // each size = your current rules scaled to it, plus anything you typed for that size
+  const rows = sizes.map(sz => ({ ...scaled(c, sz, scaleRisk), ...(ov[sz] || {}) }))
+  const edit = (sz, k, v) => setOv(o => ({ ...o, [sz]: { ...(o[sz] || {}), [k]: v } }))
   const run = () => {
-    const list = rows.filter(r => r.on); if (!list.length) return
-    setBusy(true); setRes(null); const out = []
+    if (!rows.length) return; onBusy?.(true); setRes(null); const out = []
     const step = i => {
-      if (i >= list.length) { setRes(out); setBusy(false); return }
-      const cc = { ...list[i] }; delete cc.on
-      const r = simulate(cc, blocks, { sims: Math.min(cc.sims || 4000, 4000) }), rr = riskOfRuin(r.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon, pPayout: r.pPayout })
+      if (i >= rows.length) { setRes(out); onBusy?.(false); return }
+      const cc = rows[i], r = simulate(cc, blocks, { sims: Math.min(cc.sims || 4000, 4000) }), rr = riskOfRuin(r.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon, pPayout: r.pPayout })
       out.push({ size: cc.size, cfg: cc, r, rr }); setTimeout(() => step(i + 1), 10)
     }
     setTimeout(() => step(0), 10)
   }
+  useEffect(() => { if (runKey) run() }, [runKey])          // the main ▶ button
+  const nm = (sz, cfg) => name?.trim() ? `${name.trim()} ${k$(sz)}` : `${k$(sz)} · ${autoLabel(cfg || { ...c, size: sz })}`
+  const [saved, setSaved] = useState({})
+  const save = x => { onSave(nm(x.size, x.cfg), x.cfg, x.r, x.rr); setSaved(s => ({ ...s, [x.size]: true })) }
   const bars = (k, f) => res && <StippleBars height={150} best fmt={f} data={res.map(x => ({ name: k$(x.size), pnl: +(+x.r[k] || 0).toFixed(2), n: 1 }))} />
-  const bestOf = (k, lower) => res && res.reduce((a, b) => (lower ? b.r[k] < a.r[k] : b.r[k] > a.r[k]) ? b : a)
+  const bestOf = (k, lower) => res && res.reduce((a, b) => (b.r[k] == null ? a : a.r[k] == null || (lower ? b.r[k] < a.r[k] : b.r[k] > a.r[k]) ? b : a))
   return <div>
     <div className="card" style={{ padding: 16 }}>
-      <h3 style={{ marginTop: 0 }}>Compare sizes of {name || 'this account type'}</h3>
-      <div className="note" style={{ marginBottom: 10 }}>Starts from your current rules, scaled to each size. Firms don’t scale everything evenly — edit the fee, drawdown and payout of each size to match your firm before running.</div>
-      <label className="bt-check" style={{ marginBottom: 10 }}><input type="checkbox" checked={scaleRisk} onChange={e => { setScaleRisk(e.target.checked); reset(e.target.checked) }} /> Scale my risk per trade with the account size <span className="note">— off: same {c.source === 'journal' ? 'trade size' : `$${c.eRisk} risk`} on every size</span></label>
-      <div style={{ overflowX: 'auto' }}><table className="lboard sz-t"><thead><tr><th /><th>Size</th>{EDIT.map(([k, l]) => <th key={k}>{l}</th>)}<th>{c.source === 'journal' ? 'Size ×' : 'Risk / trade'}</th></tr></thead>
-        <tbody>{rows.map((r, i) => <tr key={r.size} style={{ opacity: r.on ? 1 : .45 }}><td><input type="checkbox" checked={r.on} onChange={e => edit(i, 'on', e.target.checked)} /></td><td><b>{k$(r.size)}</b></td>
-          {EDIT.map(([k]) => <td key={k}><NumInput value={r[k] || 0} onChange={v => edit(i, k, v)} /></td>)}
-          <td><NumInput value={c.source === 'journal' ? r.fScale : r.fRisk} onChange={v => setRows(rs => rs.map((x, j) => j === i ? (c.source === 'journal' ? { ...x, eScale: v, fScale: v } : { ...x, eRisk: v, fRisk: v }) : x))} /></td></tr>)}</tbody></table></div>
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12, flexWrap: 'wrap' }}>
-        <button className="btn sm" onClick={() => reset()}>Reset from current rules</button>
-        <button className="btn primary" disabled={busy || !rows.some(r => r.on)} onClick={run}>{busy ? 'Simulating…' : `▶ Simulate ${rows.filter(r => r.on).length} sizes`}</button></div>
+      <div className="sz-head"><h3 style={{ margin: 0 }}>Several sizes</h3>
+        <input className="inp" style={{ flex: '1 1 220px', maxWidth: 320 }} placeholder="Name for the leaderboard, e.g. Topstep" value={name} onChange={e => setName(e.target.value)} /></div>
+      <div className="note" style={{ margin: '8px 0 10px' }}>Each size starts from the rules on the left, scaled. Firms don’t scale everything evenly — fix the fee, drawdown and payout of each size to match your firm.</div>
+      <div className="chips-row" style={{ marginBottom: 10 }}>
+        {[...new Set([...(SIZES[c.market] || SIZES.futures), ...sizes])].sort((x, y) => x - y).map(sz => <button key={sz} className={'pick' + (sizes.includes(sz) ? ' on' : '')} onClick={() => setSizes(z => z.includes(sz) ? z.filter(x => x !== sz) : [...z, sz].sort((x, y) => x - y))}>{k$(sz)}</button>)}
+        <input className="inp" style={{ width: 110 }} inputMode="numeric" placeholder="+ size, $" value={add} onChange={e => setAdd(e.target.value.replace(/[^\d]/g, ''))} onKeyDown={e => { if (e.key === 'Enter' && +add >= 1000) { setSizes(z => [...new Set([...z, +add])].sort((x, y) => x - y)); setAdd('') } }} />
+        <label className="bt-check"><input type="checkbox" checked={scaleRisk} onChange={e => setScaleRisk(e.target.checked)} /> Scale risk with size</label>
+        {Object.keys(ov).length > 0 && <button className="linkbtn" onClick={() => setOv({})}>reset edits</button>}
+      </div>
+      {rows.length > 0 && <div style={{ overflowX: 'auto' }}><table className="lboard sz-t"><thead><tr><th>Size</th>{EDIT.map(([k, l]) => <th key={k}>{l}</th>)}<th>{c.source === 'journal' ? 'Size ×' : 'Risk / trade'}</th></tr></thead>
+        <tbody>{rows.map(r => <tr key={r.size}><td><b>{k$(r.size)}</b></td>
+          {EDIT.map(([k]) => <td key={k} className={ov[r.size]?.[k] != null ? 'sz-ed' : ''}><NumInput value={r[k] || 0} onChange={v => edit(r.size, k, v)} /></td>)}
+          <td className={ov[r.size]?.fRisk != null || ov[r.size]?.fScale != null ? 'sz-ed' : ''}><NumInput value={c.source === 'journal' ? r.fScale : r.fRisk} onChange={v => setOv(o => ({ ...o, [r.size]: { ...(o[r.size] || {}), ...(c.source === 'journal' ? { eScale: v, fScale: v } : { eRisk: v, fRisk: v }) } }))} /></td></tr>)}</tbody></table></div>}
+      {!rows.length && <div className="note">Pick at least one size.</div>}
     </div>
-    {res && <>
+    {!res ? <div className="card empty mt">Press ▶ to simulate {rows.length} size{rows.length === 1 ? '' : 's'} at once.</div> : <>
       <div className="card bins mt"><div className="bins-g">
-        {[['ev', 'Most money per attempt', false, x => money(x.r.evAttempt)], ['evPerDay', 'Fastest money (EV / day)', false, x => money(x.r.evPerDay) + ' / day'], ['pPayout', 'Most likely to get paid', false, x => pct(x.r.pPayout)], ['cycleDays', 'Quickest first payout', true, x => x.r.cycleDays == null ? '—' : x.r.cycleDays.toFixed(0) + ' days']]
-          .map(([k, t, lower, f]) => { const key = k === 'ev' ? 'evAttempt' : k, b = bestOf(key, lower); return <div key={k} className="bins-i"><small>{t}</small><b>{k$(b.size)}</b><span>{f(b)}</span></div> })}
+        {[['evAttempt', 'Most money per attempt', false, x => money(x.r.evAttempt)], ['evPerDay', 'Fastest money (EV / day)', false, x => money(x.r.evPerDay) + ' / day'], ['pPayout', 'Most likely to get paid', false, x => pct(x.r.pPayout)], ['cycleDays', 'Quickest first payout', true, x => x.r.cycleDays == null ? '—' : x.r.cycleDays.toFixed(0) + ' days']]
+          .map(([k, t, lower, f]) => { const b = bestOf(k, lower); return <div key={k} className="bins-i"><small>{t}</small><b>{k$(b.size)}</b><span>{f(b)}</span></div> })}
       </div></div>
-      <div style={{ overflowX: 'auto' }} className="card mt"><table className="lboard"><thead><tr><th>Size</th><th>EV / attempt</th><th>EV / day</th><th>ROI / fee</th><th>Pass</th><th>Gets paid</th><th>Avg payout</th><th>Risk of ruin</th><th>Days to pass</th><th>Funded → payout</th><th>Fee → 1st payout</th><th /></tr></thead>
+      <div style={{ overflowX: 'auto' }} className="card mt"><table className="lboard"><thead><tr><th>Size</th><th>EV / attempt</th><th>EV / day</th><th>ROI / fee</th><th>Pass</th><th>Gets paid</th><th>Avg payout</th><th>Risk of ruin</th><th>Days to pass</th><th>Funded → payout</th><th>Fee → 1st payout</th><th className="act" /></tr></thead>
         <tbody>{res.map(x => <tr key={x.size}><td><b>{k$(x.size)}</b><div className="note">fee {plain(x.cfg.fee)}</div></td>
-          <td className={x.r.evAttempt >= 0 ? 'pos' : 'neg'}><b>{money(x.r.evAttempt)}</b></td><td className={x.r.evPerDay >= 0 ? 'pos' : 'neg'}>{money(x.r.evPerDay)}</td><td>{(x.r.roi * 100).toFixed(0)}%</td>
+          <td className={x.r.evAttempt >= 0 ? 'pos' : 'neg'}><b>{money(x.r.evAttempt)}</b><div className="note">± {plain(1.96 * (x.r.evSE || 0))}</div></td><td className={x.r.evPerDay >= 0 ? 'pos' : 'neg'}>{money(x.r.evPerDay)}</td><td>{(x.r.roi * 100).toFixed(0)}%</td>
           <td>{x.cfg.steps === 0 ? '—' : pct(x.r.pPass)}</td><td>{pct(x.r.pPayout)}</td><td>{plain(x.r.avgPayout)}</td><td>{x.rr ? pct(x.rr.pRuin) : '—'}</td>
           <td>{x.cfg.steps === 0 ? '—' : x.r.avgDays.toFixed(1) + 'd'}</td><td>{x.r.daysToPayout == null ? '—' : x.r.daysToPayout.toFixed(1) + 'd'}</td><td>{x.r.cycleDays == null ? '—' : x.r.cycleDays.toFixed(1) + 'd'}</td>
-          <td className="act"><button className="btn sm" onClick={() => onSave(`${name || autoLabel(x.cfg)} ${k$(x.size)}`, x.cfg, x.r, x.rr)}>Save</button></td></tr>)}</tbody></table>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '8px 10px' }}><button className="btn sm primary" onClick={() => res.forEach(x => onSave(`${name || autoLabel(x.cfg)} ${k$(x.size)}`, x.cfg, x.r, x.rr))}>Save all to leaderboard</button></div></div>
+          <td className="act"><button className="btn sm" onClick={() => onDrill(x.cfg)} title="Open the full analysis of this size">Details</button>
+            <button className={'btn sm' + (saved[x.size] ? '' : ' primary')} style={{ marginLeft: 4 }} onClick={() => save(x)}>{saved[x.size] ? '✓ Saved' : 'Save'}</button></td></tr>)}</tbody></table>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', gap: 10, flexWrap: 'wrap' }}><span className="note">Saved as “{nm(res[0].size, res[0].cfg)}”… — each size is its own row in the leaderboard{name?.trim() ? '' : '; type a name above to label them'}.</span>
+          <button className="btn sm primary" onClick={() => res.forEach(save)}>Save all {res.length}</button></div></div>
       <div className="grid g2 mt">
         <div className="card"><h3>EV per attempt</h3>{bars('evAttempt', v => money(v))}</div>
         <div className="card"><h3>EV per trading day — speed</h3>{bars('evPerDay', v => money(v))}</div>
@@ -231,6 +240,8 @@ export default function Simulator({ trades, settings, setSettings }) {
   const [view, setView] = useState('sim'), [sec, setSec] = useState('ch'), [ph, setPh] = useState(1), [fsec, setFsec] = useState('pay')
   const [r, setR] = useState(null), [ror, setRor] = useState(null), [alpha, setAlpha] = useState(null), [busy, setBusy] = useState(false)
   const [saveName, setSaveName] = useState(''), [savedMsg, setSavedMsg] = useState(''), [recalc, setRecalc] = useState(false)
+  const [mode, setModeS] = useState(settings?.simMode || 'one'), [runKey, setRunKey] = useState(0), [mBusy, setMBusy] = useState(false)
+  const setMode = m => { setModeS(m); setSettings(s => ({ ...s, simMode: m })) }
   const types = settings?.simTypes || []
   const js = useMemo(() => stats(trades), [trades])
   const blocks = useMemo(() => dayBlocksOf(trades), [trades])
@@ -269,9 +280,8 @@ export default function Simulator({ trades, settings, setSettings }) {
   const SECTIONS = [['ch', 'Challenge'], ['fu', 'Funded'], ['tr', 'Trading'], ['bu', 'Budget']]
   return (
     <div>
-      <div className="toolbar"><Seg value={view} onChange={setView} items={[['sim', 'Simulate'], ['sizes', 'Compare sizes'], ['board', `Leaderboard${types.length ? ` (${types.length})` : ''}`], ['hist', `History${history.length ? ` (${history.length})` : ''}`]]} /></div>
+      <div className="toolbar"><Seg value={view} onChange={setView} items={[['sim', 'Simulate'], ['board', `Leaderboard${types.length ? ` (${types.length})` : ''}`], ['hist', `History${history.length ? ` (${history.length})` : ''}`]]} /></div>
 
-      {view === 'sizes' && <Sizes c={c} blocks={blocks} name={saveName} onSave={saveSized} />}
       {view === 'board' && <Board rows={types} saved title="Saved account types — ranked by edge" onLoad={load} onRecalc={recalcAll} busy={recalc} onDelete={id => setSettings(s => ({ ...s, simTypes: (s.simTypes || []).filter(t => t.id !== id) }))}
         empty="No saved account types yet. Run a simulation, give it a name like “FundedNext 100K” and press Save — it lands here to compare against the others." />}
       {view === 'hist' && <div>
@@ -341,12 +351,14 @@ export default function Simulator({ trades, settings, setSettings }) {
               <Num {...P} k="budget" label="Budget for EV $" /><Num {...P} k="sims" label="Simulations" min={200} max={20000} />
               <div className="full note">Risk of ruin = chance your bankroll can't pay for the next evaluation within the horizon, with first payouts added back.</div></>}
           </motion.div></AnimatePresence>
-          <button className="btn primary" style={{ width: '100%', marginTop: 14 }} disabled={busy || (!params && !nDays)} onClick={() => go()}>{busy ? 'Simulating…' : '▶ Run simulation'}</button>
+          <div style={{ marginTop: 14 }}><Seg small value={mode} onChange={setMode} items={[['one', 'One account'], ['multi', 'Several sizes']]} /></div>
+          <button className="btn primary" style={{ width: '100%', marginTop: 8 }} disabled={busy || mBusy || (!params && !nDays)} onClick={() => mode === 'multi' ? setRunKey(k => k + 1) : go()}>{busy || mBusy ? 'Simulating…' : mode === 'multi' ? '▶ Simulate all sizes' : '▶ Run simulation'}</button>
           <div className="note" style={{ marginTop: 8, fontSize: 11 }}>Use your firm's current rules. Closed-trade P&L only — real breach odds are a bit higher.</div>
         </motion.div>
 
         <div style={{ minWidth: 0 }}>
-          {!r ? <div className="card empty">Set the rules on the left and run. Save the result as an account type to compare firms on the leaderboard.</div> : <>
+          {mode === 'multi' ? <Sizes c={c} blocks={blocks} name={saveName} setName={setSaveName} runKey={runKey} onBusy={setMBusy} onSave={saveSized} onDrill={cfg => { setMode('one'); setC(cfg); go(cfg) }} /> :
+          !r ? <div className="card empty">Set the rules on the left and run. Save the result as an account type to compare firms on the leaderboard.</div> : <>
             <motion.div className="card" style={{ padding: 12, marginBottom: 14, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <input className="inp" style={{ flex: '1 1 220px' }} placeholder="Name this account type, e.g. FundedNext 100K Stellar" value={saveName} onChange={e => setSaveName(e.target.value)} onKeyDown={e => e.key === 'Enter' && saveType()} />
               <button className="btn primary" disabled={!saveName.trim()} onClick={saveType}>Save to leaderboard</button>
