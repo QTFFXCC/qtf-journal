@@ -131,7 +131,8 @@ export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 *
     pAnyPayout: 1 - Math.pow(1 - pPayout, attempts), costPerPayout: pPayout ? (c.fee + pPass * c.activation) / pPayout : Infinity, passDays, paths, nets,
     roi: c.fee ? evAttempt / c.fee : 0,
     // time: how long until money arrives, and how fast the whole cycle turns over
-    daysToPayout: avg(firstPayDays), cycleDays: avg(cycleDays), cycleMedian: med(cycleDays), daysBetweenPayouts: gapN ? gapSum / gapN : null,
+    daysToPayout: avg(firstPayDays), cycleDays: avg(cycleDays), cycleMedian: med(cycleDays), daysBetweenPayouts: gapN ? gapSum / gapN : null, cycles: cycleDays,
+    evSE: (() => { let m = 0; for (const x of nets) m += x; m /= sims; let v = 0; for (const x of nets) v += (x - m) ** 2; return Math.sqrt(v / Math.max(1, sims - 1) / sims) })(),
     attemptDays: attemptDays / sims, evPerDay: attemptDays ? evAttempt / (attemptDays / sims) : 0,
   }
 }
@@ -156,7 +157,8 @@ export function findAlpha(c, blocks = [], N = 2000) {
     : (journal ? v.fScale * worstDay <= ddOf('f') / 2 + 1e-9 : v.fRisk <= ddOf('f') / 3 + 1e-9)
   const sweep = (k, from) => MULTS.map(m => { const v = variant(k, m, c), ok = allowed(k, v); if (!ok && m !== 1) return null
     if (c.steps === 0 && k === 'e') return null                 // instant funding has no evaluation
-    const r = run({ ...from, ...v }); return { m, v, ok, label: journal ? `×${v[k + 'Scale']}` : `$${v[k + 'Risk']}`, ev: r.evAttempt, pPass: r.pPass, pPay: r.pPayGivenPass } }).filter(Boolean)
+    const r = run({ ...from, ...v }); return { m, v, ok, label: journal ? `×${v[k + 'Scale']}` : `$${v[k + 'Risk']}`, ev: r.evAttempt, pPass: r.pPass, pPay: r.pPayGivenPass,
+      pPayout: r.pPayout, evPerDay: r.evPerDay, cycleDays: r.cycleDays, daysToPayout: r.daysToPayout, avgDays: r.avgDays } }).filter(Boolean)
   const pick = arr => { const pool = arr.filter(x => x.ok); return (pool.length ? pool : arr).reduce((a, b) => b.ev > a.ev ? b : a) }
   const eS = sweep('e', c), eBest0 = eS.length ? pick(eS) : { m: 1, v: {}, ok: true }
   const fS = sweep('f', { ...c, ...eBest0.v }), fBest0 = pick(fS)
@@ -176,14 +178,18 @@ export function findAlpha(c, blocks = [], N = 2000) {
   if (!journal) {
     const clampW = v => Math.max(1, Math.min(99, v)), shiftWr = d => ({ ...c, eWinrate: clampW(c.eWinrate + d), fWinrate: clampW(c.fWinrate + d) })
     const sig = ev => ev - baseCheck.evAttempt
-    out.perDay = [1, 2, 3, 4].map(n => ({ n, ev: run({ ...c, ePerDay: n, fPerDay: n }, C2, seed2).evAttempt }))
+    const pack = (l, cc) => { const r = run(cc, C2, seed2); return { l, ev: r.evAttempt, evPerDay: r.evPerDay, cycleDays: r.cycleDays, pPass: r.pPass, pPayout: r.pPayout } }
+    out.perDay = [1, 2, 3, 4].map(n => ({ n, ...pack(`${n} trade${n > 1 ? 's' : ''}/day`, { ...c, ePerDay: n, fPerDay: n }) }))
     out.levers = [
-      { l: 'Win rate +5 pp', ev: run(shiftWr(5), C2, seed2).evAttempt },
-      { l: 'Avg win/loss +0.25', ev: run({ ...c, eRr: c.eRr + 0.25, fRr: c.fRr + 0.25 }, C2, seed2).evAttempt },
-      { l: 'Win rate −5 pp', ev: run(shiftWr(-5), C2, seed2).evAttempt },
-      ...(c.steps !== 0 ? [{ l: 'Challenge win rate +5', ev: run({ ...c, eWinrate: Math.min(99, c.eWinrate + 5) }, C2, seed2).evAttempt }] : []),
-      { l: 'Funded win rate +5', ev: run({ ...c, fWinrate: Math.min(99, c.fWinrate + 5) }, C2, seed2).evAttempt },
+      pack('Win rate +5 pp', shiftWr(5)),
+      pack('Avg win/loss +0.25', { ...c, eRr: c.eRr + 0.25, fRr: c.fRr + 0.25 }),
+      pack('Win rate −5 pp', shiftWr(-5)),
+      ...(c.steps !== 0 ? [pack('Challenge win rate +5', { ...c, eWinrate: Math.min(99, c.eWinrate + 5) })] : []),
+      pack('Funded win rate +5', { ...c, fWinrate: Math.min(99, c.fWinrate + 5) }),
+      pack('Risk ×1.5 (both)', { ...c, eRisk: roundRisk(c.eRisk * 1.5), fRisk: roundRisk(c.fRisk * 1.5) }),
+      pack('Risk ×0.5 (both)', { ...c, eRisk: Math.max(5, roundRisk(c.eRisk * .5)), fRisk: Math.max(5, roundRisk(c.fRisk * .5)) }),
     ].map(x => ({ ...x, d: sig(x.ev) }))
+    out.baseSpeed = { evPerDay: baseCheck.evPerDay, cycleDays: baseCheck.cycleDays, pPass: baseCheck.pPass, pPayout: baseCheck.pPayout }
     // how many pp both win rates can fall (or must rise) before EV per attempt hits zero
     let lo = -98, hi = 98
     if (run(shiftWr(hi)).evAttempt < 0) out.breakeven = null
@@ -195,7 +201,7 @@ export function findAlpha(c, blocks = [], N = 2000) {
 
 // Risk of ruin: start with `bankroll`, keep buying attempts (fee, + activation when passed), add payouts back.
 // Ruin = can't afford the next evaluation within `horizon` attempts. Attempt outcomes are resampled from the simulation.
-export function riskOfRuin(nets, { bankroll, fee, horizon = 50, runs = 5000, seed = 99 }) {
+export function riskOfRuin(nets, { bankroll, fee, horizon = 50, runs = 5000, seed = 99, pPayout = null }) {
   if (!nets?.length || !(fee > 0)) return null
   const rnd = rng(seed), ends = new Float64Array(runs), n = nets.length
   let ruined = 0, doubled = 0, profit = 0, attemptsSum = 0
@@ -209,5 +215,5 @@ export function riskOfRuin(nets, { bankroll, fee, horizon = 50, runs = 5000, see
   }
   const sorted = Array.from(ends).sort((a, b) => a - b), q = p => sorted[Math.min(runs - 1, Math.floor(p * runs))]
   return { pRuin: ruined / runs, pDouble: doubled / runs, pProfit: profit / runs, median: q(.5), p10: q(.1), p90: q(.9), avgAttempts: attemptsSum / runs,
-    affordable: Math.floor(bankroll / fee), pNoPayoutAffordable: Math.pow(1 - nets.filter(x => x > 0).length / n, Math.floor(bankroll / fee)) }
+    affordable: Math.floor(bankroll / fee), pNoPayoutAffordable: Math.pow(1 - (pPayout ?? nets.filter(x => x > 0).length / n), Math.floor(bankroll / fee)) }
 }

@@ -131,7 +131,7 @@ function Sizes({ c, blocks, onSave, name }) {
     const step = i => {
       if (i >= list.length) { setRes(out); setBusy(false); return }
       const cc = { ...list[i] }; delete cc.on
-      const r = simulate(cc, blocks, { sims: Math.min(cc.sims || 4000, 4000) }), rr = riskOfRuin(r.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon })
+      const r = simulate(cc, blocks, { sims: Math.min(cc.sims || 4000, 4000) }), rr = riskOfRuin(r.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon, pPayout: r.pPayout })
       out.push({ size: cc.size, cfg: cc, r, rr }); setTimeout(() => step(i + 1), 10)
     }
     setTimeout(() => step(0), 10)
@@ -173,6 +173,57 @@ function Sizes({ c, blocks, onSave, name }) {
   </div>
 }
 
+// ——— visuals for one run ———
+function Funnel({ r, rc }) {
+  const rows = [
+    ['Bought', 100, `${plain(100 * rc.fee)} in fees`],
+    ...(rc.steps === 0 ? [] : [['Passed the challenge', r.pPass * 100, rc.activation ? `+ ${plain(r.pPass * 100 * rc.activation)} activation` : `${r.avgDays.toFixed(0)} days on average`]]),
+    ['Got at least one payout', r.pPayout * 100, `${r.avgPayoutCount.toFixed(1)} payouts each · ${plain(r.avgPayout)} per paid account`],
+  ]
+  const back = r.pPayout * 100 * r.avgPayout, spent = 100 * (rc.fee + r.pPass * (rc.activation || 0))
+  return <div className="card viz-card"><h3>Out of 100 accounts</h3>
+    <div className="fun">{rows.map(([l, v, sub], i) => <div key={l} className="fun-r"><div className="fun-l"><b>{Math.round(v)}</b><span>{l}</span></div>
+      <i className="fun-bar"><em style={{ width: Math.max(1, v) + '%', opacity: 1 - i * .18 }} /></i><small>{sub}</small></div>)}</div>
+    <div className="fun-money">
+      <div><small>You pay</small><b className="neg">−{plain(spent)}</b></div>
+      <div><small>You get back</small><b className="pos">+{plain(back)}</b></div>
+      <div><small>Net on 100 accounts</small><b className={back - spent >= 0 ? 'pos' : 'neg'}>{money(back - spent)}</b></div>
+    </div></div>
+}
+
+function CycleBar({ r, rc }) {
+  if (r.cycleDays == null) return <div className="card viz-card"><h3>Cycle</h3><div className="note">Nobody got paid in this simulation, so there is no cycle to show.</div></div>
+  const ev = rc.steps === 0 ? 0 : r.avgDays, toPay = r.daysToPayout || 0, more = Math.max(0, r.avgPayoutCount - 1), gap = r.daysBetweenPayouts || 0
+  const segs = [...(ev ? [['Challenge', ev]] : []), ['Funded → 1st payout', toPay], ...(more >= .1 && gap ? [[`${more.toFixed(1)} more payouts`, more * gap]] : [])]
+  const tot = segs.reduce((a, x) => a + x[1], 0)
+  return <div className="card viz-card"><h3>How long it takes <span className="note">· trading days, average of paid accounts</span></h3>
+    <div className="cyc">{segs.map(([l, d], i) => <div key={l} className={'cyc-s s' + i} style={{ flexGrow: Math.max(d, tot * .08) }}><b>{d.toFixed(0)}d</b><span>{l}</span></div>)}</div>
+    <div className="cyc-foot"><span>Fee → first money: <b>{r.cycleDays.toFixed(0)} days</b>{r.cycleMedian != null && <> · half of paid accounts within {r.cycleMedian}d</>}</span>
+      <span>≈ <b>{(r.cycleDays / 21).toFixed(1)}</b> months of trading</span></div></div>
+}
+
+function Outcomes({ r, rc }) {
+  // what one attempt ends with: lost the fee, small win, big win…
+  const nets = r.nets, n = nets.length; if (!n) return null
+  const cost = rc.fee + (rc.activation || 0), pos = []; let lost = 0, partial = 0
+  for (const x of nets) { if (x <= -rc.fee + 1e-9) lost++; else if (x < 0) partial++; else pos.push(x) }
+  const mx = pos.length ? Math.max(...pos) : 0, step = mx > 0 ? Math.max(1, Math.ceil(mx / 5 / 100) * 100) : 1
+  const buckets = [{ name: `−${k$(rc.fee)}`, pnl: -lost / n * 100 }, ...(partial ? [{ name: 'small loss', pnl: -partial / n * 100 }] : [])]
+  for (let b = 0; b < 5 && mx > 0; b++) { const lo = b * step, hi = (b + 1) * step, cnt = pos.filter(x => x >= lo && (b === 4 ? true : x < hi)).length; buckets.push({ name: `+${k$(lo)}${b === 4 ? '+' : ''}`, pnl: cnt / n * 100 }) }
+  return <div className="card viz-card"><h3>What one attempt ends with</h3>
+    <StippleBars height={190} fmt={v => Math.abs(v).toFixed(1) + '% of attempts'} data={buckets.map(x => ({ ...x, pnl: +x.pnl.toFixed(2), n: 1 }))} />
+    <div className="note">Left: attempts that lose the fee ({pct(lost / n)}). Right: net result after fees of attempts that got paid. Average of everything = EV {money(r.evAttempt)}.</div></div>
+}
+
+function PayoutDays({ r }) {
+  const xs = r.cycles || []; if (xs.length < 10) return null
+  const mx = Math.max(...xs), w = Math.max(5, Math.ceil(mx / 8 / 5) * 5), h = {}
+  for (const x of xs) { const b = Math.floor(x / w) * w; h[b] = (h[b] || 0) + 1 }
+  const data = Object.entries(h).map(([k, v]) => ({ k: +k, name: `${k}–${+k + w - 1}d`, pnl: +(v / xs.length * 100).toFixed(1), n: v })).sort((a, b) => a.k - b.k)
+  return <div className="card viz-card"><h3>Days from fee to first payout</h3>
+    <StippleBars height={190} best fmt={v => v + '% of paid accounts'} data={data} /></div>
+}
+
 export default function Simulator({ trades, settings, setSettings }) {
   const [c, setC] = useState(() => migrate(settings?.sim || {}))
   const presets = settings?.simPresets || {}, history = settings?.simHistory || []
@@ -189,7 +240,7 @@ export default function Simulator({ trades, settings, setSettings }) {
   const go = (cc = c) => {
     setBusy(true); setAlpha(null); setSavedMsg(''); setView('sim')
     setTimeout(() => {
-      const res = simulate(cc, blocks, { keep: 40 }), rr = riskOfRuin(res.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon })
+      const res = simulate(cc, blocks, { keep: 40 }), rr = riskOfRuin(res.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon, pPayout: res.pPayout })
       setR({ ...res, cfg: cc }); setRor(rr)
       setSettings(s => ({ ...s, sim: cc, simHistory: [{ id: uid(), name: autoLabel(cc), at: Date.now(), config: cc, res: summarize(cc, res, rr) }, ...(s.simHistory || [])].slice(0, 30) }))
       setTimeout(() => { setAlpha(findAlpha(cc, blocks)); setBusy(false) }, 20)
@@ -204,7 +255,7 @@ export default function Simulator({ trades, settings, setSettings }) {
   // older saved runs don't have payout timing yet — run them again (same rules, fresh paths)
   const recalcAll = () => { setRecalc(true)
     setTimeout(() => { const next = types.map(t => { if (t.res.cycleDays !== undefined) return t; const cc = migrate(t.config); if (cc.source === 'journal' && !blocks.length) return t
-      const r0 = simulate(cc, blocks, { sims: Math.min(cc.sims || 4000, 4000) }), rr0 = riskOfRuin(r0.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon }); return { ...t, res: summarize(cc, r0, rr0) } })
+      const r0 = simulate(cc, blocks, { sims: Math.min(cc.sims || 4000, 4000) }), rr0 = riskOfRuin(r0.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon, pPayout: r0.pPayout }); return { ...t, res: summarize(cc, r0, rr0) } })
       setSettings(s => ({ ...s, simTypes: next })); setRecalc(false) }, 20) }
   const savePreset = () => { const name = prompt('Preset name (e.g. "Topstep 150K")'); if (!name) return; const p = { ...presets, [name]: Object.fromEntries(RULE_KEYS.map(k => [k, c[k]])) }; setPresets(p) }
   const delPreset = name => { const p = { ...presets }; delete p[name]; setPresets(p) }
@@ -305,7 +356,7 @@ export default function Simulator({ trades, settings, setSettings }) {
               {rc.steps === 0 ? <Tile i={0} label="Gets paid per purchase" value={r.pPayout * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPayout > .5 ? 'pos' : 'neg'} sub="instant funding — no evaluation" />
                 : <Tile i={0} label={rc.steps === 2 ? 'Pass both phases' : 'Pass challenge'} value={r.pPass * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPass > .5 ? 'pos' : r.pPass < .25 ? 'neg' : ''} sub={rc.steps === 2 ? `phase 1 ${pct(r.pPhase1)} · blow ${pct(r.pBlow)}` : `blow ${pct(r.pBlow)} · timeout ${pct(r.pTimeout)}`} />}
               <Tile i={1} label={rc.steps === 0 ? 'Gets paid' : 'Gets paid after pass'} value={r.pPayGivenPass * 100} fmt={v => v.toFixed(1) + '%'} color={r.pPayGivenPass > .5 ? 'pos' : 'neg'} sub={`${r.avgPayoutCount.toFixed(1)} payouts / paid account · lost ${pct(r.pFundedBlow)}`} />
-              <Tile i={2} label="EV per attempt" value={r.evAttempt} fmt={v => money(v)} color={r.evAttempt >= 0 ? 'pos' : 'neg'} sub={`ROI ${(r.roi * 100).toFixed(0)}% of the fee`} />
+              <Tile i={2} label="EV per attempt" value={r.evAttempt} fmt={v => money(v)} color={r.evAttempt >= 0 ? 'pos' : 'neg'} sub={`± ${plain(1.96 * (r.evSE || 0))} (95%) · ROI ${(r.roi * 100).toFixed(0)}% of the fee`} />
               <Tile i={3} label="Edge per paid account" value={isFinite(r.costPerPayout) ? r.avgPayout - r.costPerPayout : 0} fmt={v => isFinite(r.costPerPayout) ? money(v) : '—'} color={r.avgPayout - r.costPerPayout >= 0 ? 'pos' : 'neg'} sub={`payout ${plain(r.avgPayout)} − fees ${isFinite(r.costPerPayout) ? plain(r.costPerPayout) : '∞'}`} />
             </div>
             {(() => { const perFunded = rc.steps === 0 ? rc.fee : rc.fee / Math.max(r.pPass, 1e-9) + rc.activation, perPaid = r.costPerPayout, edge = r.avgPayout - perPaid
@@ -326,6 +377,8 @@ export default function Simulator({ trades, settings, setSettings }) {
               <Tile i={10} label="Fee → first payout" value={r.cycleDays ?? '—'} fmt={v => v.toFixed(1) + 'd'} sub={r.cycleMedian != null ? `median ${r.cycleMedian}d · full cycle in trading days` : 'nobody got paid'} />
               <Tile i={11} label="EV per trading day" value={r.evPerDay} fmt={v => money(v)} color={r.evPerDay >= 0 ? 'pos' : 'neg'} sub={`≈${money(r.evPerDay * 21)} / month per account · attempt lasts ${r.attemptDays.toFixed(0)}d`} />
             </div>
+            <div className="grid g2 mt viz-grid"><Funnel r={r} rc={rc} /><CycleBar r={r} rc={rc} /></div>
+            <div className="grid g2 mt viz-grid"><Outcomes r={r} rc={rc} /><PayoutDays r={r} /></div>
             {ror && <div className="grid g4 mt">
               <Tile i={4} label={`Risk of ruin · ${plain(rc.bankroll)}`} value={ror.pRuin * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pRuin > .3 ? 'neg' : ror.pRuin < .1 ? 'pos' : ''} sub={`${ror.affordable} evals affordable · ${rc.horizon} attempt horizon`} />
               <Tile i={5} label="No payout before money runs out" value={ror.pNoPayoutAffordable * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pNoPayoutAffordable > .3 ? 'neg' : ''} sub="if you just buy until the bankroll is gone" />
