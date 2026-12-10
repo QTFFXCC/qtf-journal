@@ -66,7 +66,7 @@ export function phase(r, nextDay, keepPath) {
 export function fundedPhase(c, nextDay) {
   const dd = c.fDD, type = c.fDdType
   let eq = 0, peak = 0, thr = -dd, d = 0, cycleDays = 0, best = 0, cycleProfit0 = 0, res = null
-  const pays = []
+  const pays = [], payDays = []
   while (!res && d < c.fMaxDays && pays.length < c.maxPayouts) {
     d++; cycleDays++; let day = 0
     for (const p of nextDay()) {
@@ -83,12 +83,12 @@ export function fundedPhase(c, nextDay) {
       let gross = c.payoutMode === 'all' ? eq : c.payoutMode === 'buffer' ? eq - c.payoutBuffer : Math.min(c.payoutAmount, eq)
       if (gross <= 0) continue
       let net = gross * c.split / 100; if (c.payoutCap) net = Math.min(c.payoutCap, net)
-      pays.push(net); eq -= gross; cycleProfit0 = eq; cycleDays = 0; best = 0
+      pays.push(net); payDays.push(d); eq -= gross; cycleProfit0 = eq; cycleDays = 0; best = 0
       if (c.afterPayout === 'close') { res = 'closed'; break }
       if (eq <= thr) { res = 'breached-after-payout'; break }   // withdrawal took the balance to the liquidation level
     }
   }
-  return { res: res || (pays.length >= c.maxPayouts ? 'done' : 'timeout'), pays, days: d }
+  return { res: res || (pays.length >= c.maxPayouts ? 'done' : 'timeout'), pays, payDays, days: d }
 }
 
 export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 ** 31) | 0, keep = 0 } = {}) {
@@ -97,7 +97,8 @@ export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 *
   const steps = c.steps ?? 1
   const ev = { dd: c.maxDD, type: c.ddType, daily: c.dailyLimit, hardDaily: c.hardDaily, goal: c.target, minDays: c.minDays, cons: c.consistency, maxDays: c.maxDays }
   const ev2 = { dd: c.maxDD2, type: c.ddType2, daily: c.dailyLimit2, hardDaily: c.hardDaily, goal: c.target2, minDays: c.minDays2, cons: c.consistency2, maxDays: c.maxDays2 }
-  let pass = 0, blow = 0, payouts = 0, payoutSum = 0, payoutCount = 0, fBlow = 0, p1pass = 0; const passDays = [], paths = [], nets = new Float64Array(sims)
+  let pass = 0, blow = 0, payouts = 0, payoutSum = 0, payoutCount = 0, fBlow = 0, p1pass = 0, attemptDays = 0, gapSum = 0, gapN = 0
+  const passDays = [], paths = [], nets = new Float64Array(sims), firstPayDays = [], cycleDays = []
   for (let s = 0; s < sims; s++) {
     let net = -c.fee, passed = true, days = 0
     if (steps >= 1) {
@@ -110,11 +111,16 @@ export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 *
     if (passed) {
       pass++; passDays.push(days); net -= c.activation
       const f = fundedPhase(c, gf)
-      if (f.pays.length) { payouts++; const sum = f.pays.reduce((a, b) => a + b, 0); payoutSum += sum; payoutCount += f.pays.length; net += sum }
+      if (f.pays.length) { payouts++; const sum = f.pays.reduce((a, b) => a + b, 0); payoutSum += sum; payoutCount += f.pays.length; net += sum
+        firstPayDays.push(f.payDays[0]); cycleDays.push(days + f.payDays[0])
+        for (let k = 1; k < f.payDays.length; k++) { gapSum += f.payDays[k] - f.payDays[k - 1]; gapN++ } }
+      days += f.days
       if (f.res === 'blow' || f.res === 'breached-after-payout') fBlow++
     }
-    nets[s] = net
+    nets[s] = net; attemptDays += days
   }
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : null
+  const med = a => { if (!a.length) return null; const b = [...a].sort((x, y) => x - y); return b[b.length >> 1] }
   const pPass = pass / sims, pPayout = payouts / sims, avgPayout = payouts ? payoutSum / payouts : 0
   const evAttempt = (payoutSum / sims) - c.fee - pPass * c.activation
   const attempts = c.fee > 0 ? Math.floor(c.budget / c.fee) : 0
@@ -124,6 +130,9 @@ export function simulate(c, blocks, { sims = c.sims, seed = (Math.random() * 2 *
     avgPayoutCount: payouts ? payoutCount / payouts : 0, pPhase1: steps === 2 ? p1pass / sims : null,
     pAnyPayout: 1 - Math.pow(1 - pPayout, attempts), costPerPayout: pPayout ? (c.fee + pPass * c.activation) / pPayout : Infinity, passDays, paths, nets,
     roi: c.fee ? evAttempt / c.fee : 0,
+    // time: how long until money arrives, and how fast the whole cycle turns over
+    daysToPayout: avg(firstPayDays), cycleDays: avg(cycleDays), cycleMedian: med(cycleDays), daysBetweenPayouts: gapN ? gapSum / gapN : null,
+    attemptDays: attemptDays / sims, evPerDay: attemptDays ? evAttempt / (attemptDays / sims) : 0,
   }
 }
 

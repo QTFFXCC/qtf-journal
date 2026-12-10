@@ -1088,3 +1088,15 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .bt-card{border-style:dashed}.bt-k{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}.bt-k small{display:block;font-size:11px;color:var(--mut)}.bt-k b{font-variant-numeric:tabular-nums}
 .bt-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap;cursor:pointer;font-size:13px}.bt-check input{width:16px;height:16px;accent-color:#f5f5f7}
 .an-scope{margin-bottom:10px;width:fit-content}
+/* simulator: insights, compare, sizes */
+.bins{padding:14px 16px;margin-bottom:12px}.bins-h{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.bins-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.bins-i{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.04);min-width:0}.bins-i.wide{grid-column:1/-1}
+.bins-i small{font-size:11px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}.bins-i b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.bins-i span{font-size:12.5px;color:#d4d4d8}
+.cmp{padding:14px 16px;margin-bottom:12px}.cmp-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.cmp-t td,.cmp-t th{min-width:120px}.cmp-t td:first-child{min-width:130px}
+.cmp-t td b{font-variant-numeric:tabular-nums}.cmp-win{background:rgba(255,255,255,.06)}.cmp-win b{color:#fff}
+.cmp-bar{display:block;height:4px;margin-top:4px;border-radius:2px;background:radial-gradient(rgba(255,255,255,.1) .6px,transparent .8px) 0 0/3px 3px}
+.cmp-bar em{display:block;height:100%;background:radial-gradient(#f5f5f7 .7px,transparent .9px) 0 0/3px 3px}.cmp-bar em.neg{background:radial-gradient(var(--loss) .7px,transparent .9px) 0 0/3px 3px}
+.cmp-ck{width:15px;height:15px;accent-color:#f5f5f7;cursor:pointer}tr.picked td{background:rgba(255,255,255,.035)}
+.sz-t td{padding:4px 6px}.sz-t .inp,.sz-t input[type=number],.sz-t input:not([type=checkbox]){min-width:84px;max-width:110px}

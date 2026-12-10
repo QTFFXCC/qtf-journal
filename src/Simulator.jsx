@@ -39,31 +39,138 @@ function Seg({ items, value, onChange, small }) {
 
 // what we keep about a run (small, synced)
 const summarize = (c, r, ror) => ({ edgePaid: isFinite(r.costPerPayout) ? r.avgPayout - r.costPerPayout : null, market: c.market, steps: c.steps, payoutsPer: r.avgPayoutCount, pPass: r.pPass, pPay: r.pPayGivenPass, pPayout: r.pPayout, avgPayout: r.avgPayout, ev: r.evAttempt, roi: r.roi, costPerPayout: isFinite(r.costPerPayout) ? r.costPerPayout : null,
-  avgDays: r.avgDays, pBlow: r.pBlow, ror: ror?.pRuin ?? null, rorMedian: ror?.median ?? null, bankroll: c.bankroll, horizon: c.horizon, fee: c.fee, source: c.source })
+  avgDays: r.avgDays, pBlow: r.pBlow, ror: ror?.pRuin ?? null, rorMedian: ror?.median ?? null, bankroll: c.bankroll, horizon: c.horizon, fee: c.fee, source: c.source,
+  daysToPayout: r.daysToPayout, cycleDays: r.cycleDays, evPerDay: r.evPerDay, attemptDays: r.attemptDays, daysBetweenPayouts: r.daysBetweenPayouts, size: c.size })
 const autoLabel = c => `${MLABEL[c.market] || 'Futures'} ${SLABEL[c.steps ?? 1]} · ${c.steps === 0 ? '' : plain(c.target) + ' target · '}${plain(c.steps === 0 ? c.fDD : c.maxDD)} DD · ${plain(c.fee)}`
 
-const COLS = [['name', 'Account type'], ['ev', 'EV / attempt'], ['roi', 'ROI / fee'], ['pPayout', 'Gets paid'], ['avgPayout', 'Avg total payout'], ['pPass', 'Pass'], ['payoutsPer', 'Payouts / acct'], ['costPerPayout', 'Fees / paid acct'], ['edgePaid', 'Edge / paid acct'], ['ror', 'Risk of ruin'], ['avgDays', 'Days to pass']]
-const fmtCol = (k, v) => v == null ? '—' : ['pPass', 'pPay', 'pPayout', 'ror'].includes(k) ? pct(v) : k === 'roi' ? (v * 100).toFixed(0) + '%' : k === 'avgDays' || k === 'payoutsPer' ? v.toFixed(1) : ['ev', 'edgePaid'].includes(k) ? money(v) : ['costPerPayout', 'avgPayout'].includes(k) ? plain(v) : v
+const COLS = [['name', 'Account type'], ['ev', 'EV / attempt'], ['evPerDay', 'EV / day'], ['roi', 'ROI / fee'], ['pPayout', 'Gets paid'], ['avgPayout', 'Avg total payout'], ['pPass', 'Pass'], ['payoutsPer', 'Payouts / acct'], ['costPerPayout', 'Fees / paid acct'], ['edgePaid', 'Edge / paid acct'], ['ror', 'Risk of ruin'], ['avgDays', 'Days to pass'], ['daysToPayout', 'Funded → payout'], ['cycleDays', 'Fee → 1st payout']]
+const LOWER = new Set(['ror', 'costPerPayout', 'avgDays', 'daysToPayout', 'cycleDays'])            // smaller is better
+const DAYS = new Set(['avgDays', 'payoutsPer', 'daysToPayout', 'cycleDays'])
+const fmtCol = (k, v) => v == null ? '—' : ['pPass', 'pPay', 'pPayout', 'ror'].includes(k) ? pct(v) : k === 'roi' ? (v * 100).toFixed(0) + '%' : DAYS.has(k) ? v.toFixed(1) + (k === 'payoutsPer' ? '' : 'd') : ['ev', 'edgePaid', 'evPerDay'].includes(k) ? money(v) : ['costPerPayout', 'avgPayout'].includes(k) ? plain(v) : v
 
-function Board({ rows: all, onLoad, onDelete, title, empty, saved }) {
-  const [sort, setSort] = useState({ k: 'ev', d: -1 }), [mk, setMk] = useState('all')
+// plain-language takeaways over the saved account types
+function boardInsights(rows) {
+  const ok = rows.filter(r => r.res && isFinite(r.res.ev)), by = (k, lower) => [...ok].filter(r => r.res[k] != null && isFinite(r.res[k])).sort((a, b) => (lower ? 1 : -1) * (a.res[k] - b.res[k]))[0]
+  if (ok.length < 2) return []
+  const out = [], ev = by('ev'), day = by('evPerDay'), fast = by('cycleDays', true), safe = by('ror', true), paid = by('pPayout')
+  if (ev) out.push({ t: 'Most money per attempt', w: ev.name, v: `${money(ev.res.ev)} per attempt` })
+  if (day && day.res.evPerDay != null) out.push({ t: 'Fastest money (EV per day)', w: day.name, v: `${money(day.res.evPerDay)} per trading day · ≈${money(day.res.evPerDay * 21)} / month` })
+  if (fast && fast.res.cycleDays != null) out.push({ t: 'Quickest to the first payout', w: fast.name, v: `${fast.res.cycleDays.toFixed(0)} days from fee to money` })
+  if (paid) out.push({ t: 'Most likely to get paid', w: paid.name, v: `${pct(paid.res.pPayout)} of attempts get paid` })
+  if (safe && safe.res.ror != null) out.push({ t: 'Lowest risk of ruin', w: safe.name, v: pct(safe.res.ror) })
+  if (ev && day && ev.id !== day.id && day.res.evPerDay != null && ev.res.evPerDay != null)
+    out.push({ t: 'Trade-off', w: '', v: `${ev.name} pays more per attempt, but ${day.name} turns money over faster — ${money(day.res.evPerDay)} vs ${money(ev.res.evPerDay)} per day. With several accounts in parallel, speed usually wins.` })
+  return out
+}
+
+function Compare({ rows, onClose }) {
+  const metrics = COLS.slice(1)
+  const best = k => { const vals = rows.map(r => r.res[k]).filter(v => v != null && isFinite(v)); if (vals.length < 2) return null; return LOWER.has(k) ? Math.min(...vals) : Math.max(...vals) }
+  return <div className="card cmp">
+    <div className="cmp-h"><h3 style={{ margin: 0 }}>Compare · {rows.length}</h3><button className="btn sm" onClick={onClose}>Close</button></div>
+    <div style={{ overflowX: 'auto' }}><table className="lboard cmp-t"><thead><tr><th />{rows.map(r => <th key={r.id}>{r.name}</th>)}</tr></thead>
+      <tbody>{metrics.map(([k, l]) => { const b = best(k), vals = rows.map(r => r.res[k]), max = Math.max(...vals.filter(v => v != null && isFinite(v)).map(Math.abs), 1e-9)
+        return <tr key={k}><td className="note">{l}</td>{rows.map(r => { const v = r.res[k], win = b != null && v === b
+          return <td key={r.id} className={win ? 'cmp-win' : ''}><b>{fmtCol(k, v)}</b>{v != null && isFinite(v) && <i className="cmp-bar"><em style={{ width: Math.abs(v) / max * 100 + '%' }} className={v < 0 ? 'neg' : ''} /></i>}</td> })}</tr> })}</tbody></table></div>
+    <div className="note" style={{ marginTop: 8 }}>Brightest cell = best in the row. Days and risk: lower is better; everything else: higher is better.</div>
+  </div>
+}
+
+function Board({ rows: all, onLoad, onDelete, title, empty, saved, onRecalc, busy }) {
+  const [sort, setSort] = useState({ k: 'ev', d: -1 }), [mk, setMk] = useState('all'), [pick, setPick] = useState([]), [cmp, setCmp] = useState(false)
   const rows = all.filter(r => mk === 'all' || (r.res.market || 'futures') === mk)
   const sorted = [...rows].sort((a, b) => { const x = sort.k === 'name' ? a.name : a.res[sort.k], y = sort.k === 'name' ? b.name : b.res[sort.k]
     if (x == null) return 1; if (y == null) return -1; return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.d })
   const maxEv = Math.max(1, ...rows.map(r => Math.abs(r.res.ev)))
+  const ins = saved ? boardInsights(rows) : [], stale = all.filter(r => r.res.cycleDays === undefined).length
+  const toggle = id => setPick(p => p.includes(id) ? p.filter(x => x !== id) : p.length >= 5 ? p : [...p, id])
   if (!all.length) return <div className="card empty">{empty}</div>
-  return <motion.div className="card" style={{ padding: 4 }}>
+  return <>
+    {ins.length > 0 && <div className="card bins"><div className="bins-h"><h3 style={{ margin: 0 }}>Insights</h3>{stale > 0 && onRecalc && <button className="btn sm" disabled={busy} onClick={onRecalc}>{busy ? 'Recalculating…' : `↻ Recalculate ${stale} older run${stale === 1 ? '' : 's'} (adds payout timing)`}</button>}</div>
+      <div className="bins-g">{ins.map((x, i) => <div key={i} className={'bins-i' + (x.t === 'Trade-off' ? ' wide' : '')}><small>{x.t}</small>{x.w && <b>{x.w}</b>}<span>{x.v}</span></div>)}</div></div>}
+    {cmp && pick.length >= 2 && <Compare rows={all.filter(r => pick.includes(r.id))} onClose={() => setCmp(false)} />}
+    <motion.div className="card" style={{ padding: 4 }}>
     <div style={{ padding: '10px 14px 4px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}><h3 style={{ margin: 0 }}>{title}</h3>
-      <div style={{ width: 300 }}><Seg small value={mk} onChange={setMk} items={[['all', 'All'], ...MARKETS]} /></div></div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <button className={'btn sm' + (pick.length >= 2 ? ' primary' : '')} disabled={pick.length < 2} onClick={() => setCmp(true)} title="Tick 2–5 rows">{pick.length >= 2 ? `Compare ${pick.length}` : 'Compare — tick 2–5 rows'}</button>
+        {pick.length > 0 && <button className="linkbtn" onClick={() => { setPick([]); setCmp(false) }}>clear</button>}
+        <div style={{ width: 300 }}><Seg small value={mk} onChange={setMk} items={[['all', 'All'], ...MARKETS]} /></div></div></div>
     {!rows.length && <div className="empty" style={{ padding: 24 }}>Nothing saved for this market yet.</div>}
-    <div style={{ overflowX: 'auto' }}><table className="lboard"><thead><tr><th style={{ width: 28 }}>#</th>{COLS.map(([k, l]) => <th key={k} onClick={() => setSort(s => ({ k, d: s.k === k ? -s.d : (k === 'ror' || k === 'costPerPayout' || k === 'avgDays' ? 1 : -1) }))}>{l}{sort.k === k ? (sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>)}<th className="act"></th></tr></thead>
-      <tbody><AnimatePresence initial={false}>{sorted.map((r, i) => <motion.tr key={r.id} style={{ cursor: 'default' }}>
+    <div style={{ overflowX: 'auto' }}><table className="lboard"><thead><tr><th style={{ width: 28 }} /><th style={{ width: 28 }}>#</th>{COLS.map(([k, l]) => <th key={k} onClick={() => setSort(s => ({ k, d: s.k === k ? -s.d : (LOWER.has(k) ? 1 : -1) }))}>{l}{sort.k === k ? (sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>)}<th className="act"></th></tr></thead>
+      <tbody><AnimatePresence initial={false}>{sorted.map((r, i) => <motion.tr key={r.id} style={{ cursor: 'default' }} className={pick.includes(r.id) ? 'picked' : ''}>
+        <td><input type="checkbox" className="cmp-ck" checked={pick.includes(r.id)} onChange={() => toggle(r.id)} aria-label={'Compare ' + r.name} /></td>
         <td className="note">{i === 0 && sort.k === 'ev' && sort.d < 0 ? '🏆' : i + 1}</td>
         <td className="nm"><b style={{ fontWeight: 600 }}>{r.name}</b><div className="note"><span className="tag" style={{ fontSize: 10, padding: '0 6px', marginRight: 4 }}>{MLABEL[r.res.market] || 'Futures'} · {SLABEL[r.res.steps ?? 1]}</span>{saved ? new Date(r.at).toLocaleDateString() : new Date(r.at).toLocaleString()}{r.res.source === 'journal' ? ' · journal' : ''}</div></td>
         <td><b className={r.res.ev >= 0 ? 'pos' : 'neg'}>{money(r.res.ev)}</b><div className="bar" style={{ height: 3, marginTop: 4, width: 90 }}><div style={{ width: Math.abs(r.res.ev) / maxEv * 100 + '%', background: r.res.ev >= 0 ? C.win : C.loss }} /></div></td>
-        {COLS.slice(2).map(([k]) => <td key={k} className={k === 'ror' ? (r.res.ror > .3 ? 'neg' : r.res.ror < .1 ? 'pos' : '') : k === 'roi' ? (r.res.roi >= 0 ? 'pos' : 'neg') : ''}>{fmtCol(k, r.res[k])}{k === 'ror' && r.res.bankroll ? <div className="note">{plain(r.res.bankroll)}</div> : null}</td>)}
+        {COLS.slice(2).map(([k]) => <td key={k} className={k === 'ror' ? (r.res.ror > .3 ? 'neg' : r.res.ror < .1 ? 'pos' : '') : k === 'roi' || k === 'evPerDay' ? (r.res[k] >= 0 ? 'pos' : 'neg') : ''}>{fmtCol(k, r.res[k])}{k === 'ror' && r.res.bankroll ? <div className="note">{plain(r.res.bankroll)}</div> : null}</td>)}
         <td className="act"><button className="btn sm" onClick={() => onLoad(r)}>Load</button>{onDelete && <button className="btn sm" style={{ marginLeft: 4 }} title="Delete" onClick={() => confirm(`Delete “${r.name}”?`) && onDelete(r.id)}>×</button>}</td>
-      </motion.tr>)}</AnimatePresence></tbody></table></div></motion.div>
+      </motion.tr>)}</AnimatePresence></tbody></table></div></motion.div></>
+}
+
+// ——— several sizes of the same account type at once ———
+const SIZES = { futures: [25000, 50000, 100000, 150000], cfd: [10000, 25000, 50000, 100000, 200000], perps: [10000, 25000, 50000, 100000, 200000] }
+const MONEY_KEYS = ['target', 'maxDD', 'dailyLimit', 'target2', 'maxDD2', 'dailyLimit2', 'fDD', 'fDailyLimit', 'payoutAt', 'payoutAmount', 'payoutBuffer', 'payoutCap', 'fee', 'activation']
+const k$ = v => v >= 1000 ? Math.round(v / 1000) + 'K' : String(v)
+function scaled(c, size, scaleRisk) {
+  const k = size / (c.size || size), o = { ...c, size }
+  for (const key of MONEY_KEYS) if (typeof c[key] === 'number' && c[key]) o[key] = Math.round(c[key] * k)
+  if (scaleRisk) { if (c.source === 'journal') { o.eScale = +(c.eScale * k).toFixed(2); o.fScale = +(c.fScale * k).toFixed(2) } else { o.eRisk = Math.max(1, Math.round(c.eRisk * k)); o.fRisk = Math.max(1, Math.round(c.fRisk * k)) } }
+  return o
+}
+const EDIT = [['fee', 'Fee'], ['target', 'Target'], ['maxDD', 'Max DD'], ['fDD', 'Funded DD'], ['payoutAt', 'Payout at'], ['payoutAmount', 'Payout amount']]
+
+function Sizes({ c, blocks, onSave, name }) {
+  const [scaleRisk, setScaleRisk] = useState(true), [busy, setBusy] = useState(false), [res, setRes] = useState(null)
+  const base = SIZES[c.market] || SIZES.futures
+  const [rows, setRows] = useState(() => base.map(sz => ({ on: true, ...scaled(c, sz, true) })))
+  const reset = (sr = scaleRisk) => setRows(base.map(sz => ({ on: true, ...scaled(c, sz, sr) })))
+  const edit = (i, k, v) => setRows(rs => rs.map((r, j) => j === i ? { ...r, [k]: v } : r))
+  const run = () => {
+    const list = rows.filter(r => r.on); if (!list.length) return
+    setBusy(true); setRes(null); const out = []
+    const step = i => {
+      if (i >= list.length) { setRes(out); setBusy(false); return }
+      const cc = { ...list[i] }; delete cc.on
+      const r = simulate(cc, blocks, { sims: Math.min(cc.sims || 4000, 4000) }), rr = riskOfRuin(r.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon })
+      out.push({ size: cc.size, cfg: cc, r, rr }); setTimeout(() => step(i + 1), 10)
+    }
+    setTimeout(() => step(0), 10)
+  }
+  const bars = (k, f) => res && <StippleBars height={150} best fmt={f} data={res.map(x => ({ name: k$(x.size), pnl: +(+x.r[k] || 0).toFixed(2), n: 1 }))} />
+  const bestOf = (k, lower) => res && res.reduce((a, b) => (lower ? b.r[k] < a.r[k] : b.r[k] > a.r[k]) ? b : a)
+  return <div>
+    <div className="card" style={{ padding: 16 }}>
+      <h3 style={{ marginTop: 0 }}>Compare sizes of {name || 'this account type'}</h3>
+      <div className="note" style={{ marginBottom: 10 }}>Starts from your current rules, scaled to each size. Firms don’t scale everything evenly — edit the fee, drawdown and payout of each size to match your firm before running.</div>
+      <label className="bt-check" style={{ marginBottom: 10 }}><input type="checkbox" checked={scaleRisk} onChange={e => { setScaleRisk(e.target.checked); reset(e.target.checked) }} /> Scale my risk per trade with the account size <span className="note">— off: same {c.source === 'journal' ? 'trade size' : `$${c.eRisk} risk`} on every size</span></label>
+      <div style={{ overflowX: 'auto' }}><table className="lboard sz-t"><thead><tr><th /><th>Size</th>{EDIT.map(([k, l]) => <th key={k}>{l}</th>)}<th>{c.source === 'journal' ? 'Size ×' : 'Risk / trade'}</th></tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={r.size} style={{ opacity: r.on ? 1 : .45 }}><td><input type="checkbox" checked={r.on} onChange={e => edit(i, 'on', e.target.checked)} /></td><td><b>{k$(r.size)}</b></td>
+          {EDIT.map(([k]) => <td key={k}><NumInput value={r[k] || 0} onChange={v => edit(i, k, v)} /></td>)}
+          <td><NumInput value={c.source === 'journal' ? r.fScale : r.fRisk} onChange={v => setRows(rs => rs.map((x, j) => j === i ? (c.source === 'journal' ? { ...x, eScale: v, fScale: v } : { ...x, eRisk: v, fRisk: v }) : x))} /></td></tr>)}</tbody></table></div>
+      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12, flexWrap: 'wrap' }}>
+        <button className="btn sm" onClick={() => reset()}>Reset from current rules</button>
+        <button className="btn primary" disabled={busy || !rows.some(r => r.on)} onClick={run}>{busy ? 'Simulating…' : `▶ Simulate ${rows.filter(r => r.on).length} sizes`}</button></div>
+    </div>
+    {res && <>
+      <div className="card bins mt"><div className="bins-g">
+        {[['ev', 'Most money per attempt', false, x => money(x.r.evAttempt)], ['evPerDay', 'Fastest money (EV / day)', false, x => money(x.r.evPerDay) + ' / day'], ['pPayout', 'Most likely to get paid', false, x => pct(x.r.pPayout)], ['cycleDays', 'Quickest first payout', true, x => x.r.cycleDays == null ? '—' : x.r.cycleDays.toFixed(0) + ' days']]
+          .map(([k, t, lower, f]) => { const key = k === 'ev' ? 'evAttempt' : k, b = bestOf(key, lower); return <div key={k} className="bins-i"><small>{t}</small><b>{k$(b.size)}</b><span>{f(b)}</span></div> })}
+      </div></div>
+      <div style={{ overflowX: 'auto' }} className="card mt"><table className="lboard"><thead><tr><th>Size</th><th>EV / attempt</th><th>EV / day</th><th>ROI / fee</th><th>Pass</th><th>Gets paid</th><th>Avg payout</th><th>Risk of ruin</th><th>Days to pass</th><th>Funded → payout</th><th>Fee → 1st payout</th><th /></tr></thead>
+        <tbody>{res.map(x => <tr key={x.size}><td><b>{k$(x.size)}</b><div className="note">fee {plain(x.cfg.fee)}</div></td>
+          <td className={x.r.evAttempt >= 0 ? 'pos' : 'neg'}><b>{money(x.r.evAttempt)}</b></td><td className={x.r.evPerDay >= 0 ? 'pos' : 'neg'}>{money(x.r.evPerDay)}</td><td>{(x.r.roi * 100).toFixed(0)}%</td>
+          <td>{x.cfg.steps === 0 ? '—' : pct(x.r.pPass)}</td><td>{pct(x.r.pPayout)}</td><td>{plain(x.r.avgPayout)}</td><td>{x.rr ? pct(x.rr.pRuin) : '—'}</td>
+          <td>{x.cfg.steps === 0 ? '—' : x.r.avgDays.toFixed(1) + 'd'}</td><td>{x.r.daysToPayout == null ? '—' : x.r.daysToPayout.toFixed(1) + 'd'}</td><td>{x.r.cycleDays == null ? '—' : x.r.cycleDays.toFixed(1) + 'd'}</td>
+          <td className="act"><button className="btn sm" onClick={() => onSave(`${name || autoLabel(x.cfg)} ${k$(x.size)}`, x.cfg, x.r, x.rr)}>Save</button></td></tr>)}</tbody></table>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '8px 10px' }}><button className="btn sm primary" onClick={() => res.forEach(x => onSave(`${name || autoLabel(x.cfg)} ${k$(x.size)}`, x.cfg, x.r, x.rr))}>Save all to leaderboard</button></div></div>
+      <div className="grid g2 mt">
+        <div className="card"><h3>EV per attempt</h3>{bars('evAttempt', v => money(v))}</div>
+        <div className="card"><h3>EV per trading day — speed</h3>{bars('evPerDay', v => money(v))}</div>
+        <div className="card"><h3>Gets paid, %</h3><StippleBars height={150} best fmt={v => v.toFixed(0) + '%'} data={res.map(x => ({ name: k$(x.size), pnl: +(x.r.pPayout * 100).toFixed(1), n: 1 }))} /></div>
+        <div className="card"><h3>Days from fee to first payout</h3><StippleBars height={150} fmt={v => v.toFixed(0) + ' days'} data={res.map(x => ({ name: k$(x.size), pnl: +(x.r.cycleDays || 0).toFixed(1), n: 1 }))} /></div>
+      </div>
+    </>}
+  </div>
 }
 
 export default function Simulator({ trades, settings, setSettings }) {
@@ -72,7 +179,7 @@ export default function Simulator({ trades, settings, setSettings }) {
   const setPresets = p => setSettings(s => ({ ...s, simPresets: p }))
   const [view, setView] = useState('sim'), [sec, setSec] = useState('ch'), [ph, setPh] = useState(1), [fsec, setFsec] = useState('pay')
   const [r, setR] = useState(null), [ror, setRor] = useState(null), [alpha, setAlpha] = useState(null), [busy, setBusy] = useState(false)
-  const [saveName, setSaveName] = useState(''), [savedMsg, setSavedMsg] = useState('')
+  const [saveName, setSaveName] = useState(''), [savedMsg, setSavedMsg] = useState(''), [recalc, setRecalc] = useState(false)
   const types = settings?.simTypes || []
   const js = useMemo(() => stats(trades), [trades])
   const blocks = useMemo(() => dayBlocksOf(trades), [trades])
@@ -93,6 +200,12 @@ export default function Simulator({ trades, settings, setSettings }) {
     const entry = { id: uid(), name: saveName.trim(), at: Date.now(), config: c, res: summarize(c, r, ror) }
     setSettings(s => ({ ...s, simTypes: [entry, ...(s.simTypes || []).filter(t => t.name !== entry.name)] })); setSavedMsg(`Saved “${entry.name}” to the leaderboard`); setSaveName('') }
   const load = t => { const cc = migrate(t.config); setC(cc); setSaveName(t.name); go(cc) }
+  const saveSized = (name, cc, rr0, ror0) => setSettings(s => ({ ...s, simTypes: [{ id: uid(), name, at: Date.now(), config: cc, res: summarize(cc, rr0, ror0) }, ...(s.simTypes || []).filter(t => t.name !== name)] }))
+  // older saved runs don't have payout timing yet — run them again (same rules, fresh paths)
+  const recalcAll = () => { setRecalc(true)
+    setTimeout(() => { const next = types.map(t => { if (t.res.cycleDays !== undefined) return t; const cc = migrate(t.config); if (cc.source === 'journal' && !blocks.length) return t
+      const r0 = simulate(cc, blocks, { sims: Math.min(cc.sims || 4000, 4000) }), rr0 = riskOfRuin(r0.nets, { bankroll: cc.bankroll, fee: cc.fee, horizon: cc.horizon }); return { ...t, res: summarize(cc, r0, rr0) } })
+      setSettings(s => ({ ...s, simTypes: next })); setRecalc(false) }, 20) }
   const savePreset = () => { const name = prompt('Preset name (e.g. "Topstep 150K")'); if (!name) return; const p = { ...presets, [name]: Object.fromEntries(RULE_KEYS.map(k => [k, c[k]])) }; setPresets(p) }
   const delPreset = name => { const p = { ...presets }; delete p[name]; setPresets(p) }
   const fromJournal = () => { if (!js.n) return; const perDay = Math.max(1, Math.round(js.n / Math.max(1, nDays))), risk = Math.round(Math.abs(js.avgLoss) || c.eRisk)
@@ -105,9 +218,10 @@ export default function Simulator({ trades, settings, setSettings }) {
   const SECTIONS = [['ch', 'Challenge'], ['fu', 'Funded'], ['tr', 'Trading'], ['bu', 'Budget']]
   return (
     <div>
-      <div className="toolbar"><Seg value={view} onChange={setView} items={[['sim', 'Simulate'], ['board', `Leaderboard${types.length ? ` (${types.length})` : ''}`], ['hist', `History${history.length ? ` (${history.length})` : ''}`]]} /></div>
+      <div className="toolbar"><Seg value={view} onChange={setView} items={[['sim', 'Simulate'], ['sizes', 'Compare sizes'], ['board', `Leaderboard${types.length ? ` (${types.length})` : ''}`], ['hist', `History${history.length ? ` (${history.length})` : ''}`]]} /></div>
 
-      {view === 'board' && <Board rows={types} saved title="Saved account types — ranked by edge" onLoad={load} onDelete={id => setSettings(s => ({ ...s, simTypes: (s.simTypes || []).filter(t => t.id !== id) }))}
+      {view === 'sizes' && <Sizes c={c} blocks={blocks} name={saveName} onSave={saveSized} />}
+      {view === 'board' && <Board rows={types} saved title="Saved account types — ranked by edge" onLoad={load} onRecalc={recalcAll} busy={recalc} onDelete={id => setSettings(s => ({ ...s, simTypes: (s.simTypes || []).filter(t => t.id !== id) }))}
         empty="No saved account types yet. Run a simulation, give it a name like “FundedNext 100K” and press Save — it lands here to compare against the others." />}
       {view === 'hist' && <div>
         {history.length > 0 && <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}><button className="btn sm" onClick={() => { if (confirm('Clear run history?')) { setSettings(s => ({ ...s, simHistory: [] })) } }}>Clear history</button></div>}
@@ -206,6 +320,12 @@ export default function Simulator({ trades, settings, setSettings }) {
                 </div>
                 <div className="note" style={{ marginTop: 8 }}>Funded rules used: {plain(rc.fDD)} {dd[rc.fDdType]} drawdown{rc.fDailyLimit ? `, ${plain(rc.fDailyLimit)} daily limit` : ''}{rc.fMinDays ? `, min ${rc.fMinDays} trading days before each payout` : ''}, max {rc.fMaxDays} days{rc.fConsistency ? `, consistency ${rc.fConsistency}%` : ''}. {rc.fDdType !== 'static' ? 'Trailing drawdown follows your profit, so it pays out less often than a static one.' : ''}</div>
               </motion.div> })()}
+            <div className="grid g4 mt">
+              <Tile i={8} label={rc.steps === 0 ? 'Days to pass' : 'Days to pass'} value={rc.steps === 0 ? '—' : r.avgDays} fmt={v => v.toFixed(1) + 'd'} sub={rc.steps === 0 ? 'instant funding' : `${pct(r.pPass)} of attempts pass`} />
+              <Tile i={9} label="Funded → first payout" value={r.daysToPayout ?? '—'} fmt={v => v.toFixed(1) + 'd'} sub={r.daysBetweenPayouts ? `then every ${r.daysBetweenPayouts.toFixed(1)}d` : 'trading days on the funded account'} />
+              <Tile i={10} label="Fee → first payout" value={r.cycleDays ?? '—'} fmt={v => v.toFixed(1) + 'd'} sub={r.cycleMedian != null ? `median ${r.cycleMedian}d · full cycle in trading days` : 'nobody got paid'} />
+              <Tile i={11} label="EV per trading day" value={r.evPerDay} fmt={v => money(v)} color={r.evPerDay >= 0 ? 'pos' : 'neg'} sub={`≈${money(r.evPerDay * 21)} / month per account · attempt lasts ${r.attemptDays.toFixed(0)}d`} />
+            </div>
             {ror && <div className="grid g4 mt">
               <Tile i={4} label={`Risk of ruin · ${plain(rc.bankroll)}`} value={ror.pRuin * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pRuin > .3 ? 'neg' : ror.pRuin < .1 ? 'pos' : ''} sub={`${ror.affordable} evals affordable · ${rc.horizon} attempt horizon`} />
               <Tile i={5} label="No payout before money runs out" value={ror.pNoPayoutAffordable * 100} fmt={v => v.toFixed(1) + '%'} color={ror.pNoPayoutAffordable > .3 ? 'neg' : ''} sub="if you just buy until the bankroll is gone" />
