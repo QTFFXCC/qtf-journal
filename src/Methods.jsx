@@ -255,8 +255,103 @@ const I6 = {
   A: [],
 }
 
+// ——— entry models ———
+const RED = '#f2555a', MDL = L('Модель', 'Model')
+const M1 = {
+  code: 'M1', kind: 'model', name: L('Реакция и закрепление', 'Reaction and hold'),
+  idea: L('Реакция на противоположный саплай / деманд и закрепление выше реакции (точка 4). Модель показывает невозможность продолжить движение. Стоп — за точкой 2.',
+    'A reaction at the opposite supply / demand and a hold above the reaction (point 4). The model shows the market cannot continue its move. The stop goes beyond point 2.'),
+  branches: [['A', L('Лонг', 'Long')]],
+  geo: { A: { s: [24, 22], a: [92, 160], b: [140, 92], c: [205, 300], p1: [252, 222], p2: [306, 364], p3: [372, 196], pb: [412, 286], p4: [454, 184], up: [590, 50] } },
+  ov: g => ({
+    n1: { type: 'label', at: [g.p1[0], g.p1[1] - 12], text: '1', cls: 'pt' },
+    l1: { type: 'hline', y: g.p1[1], x1: g.p1[0], x2: 400, color: '#fff', faint: true },
+    n2: { type: 'label', at: [g.p2[0], g.p2[1] + 26], text: '2', cls: 'pt' },
+    n3: { type: 'label', at: [g.p3[0], g.p3[1] - 12], text: '3', cls: 'pt' },
+    l3: { type: 'hline', y: g.p3[1], x1: g.p3[0], x2: 520, color: GOLD },
+    cant: { type: 'label', at: [g.p3[0] + 16, g.p3[1] + 34], text: L('не смогли продолжить вниз', 'could not continue down'), cls: 'tag', anchor: 'start' },
+    n4: { type: 'label', at: [g.p4[0] + 50, g.p4[1] + 16], text: '4', cls: 'pt' },
+    hold: { type: 'candles', at: [g.p4[0] + 6, g.p3[1] - 13] },
+    entry: { type: 'ring', at: g.p4, text: L('вход', 'entry'), tat: [g.p4[0] - 18, g.p4[1] - 8], anchor: 'end' },
+    stop: { type: 'hline', y: g.p2[1] + 12, x1: g.p2[0] - 20, x2: 620, color: RED, text: L('стоп — за точкой 2', 'stop — beyond point 2'), tx: 612, ty: g.p2[1] + 28, anchor: 'end' },
+  }),
+  base: [
+    { t: L('Движение', 'The move'), d: L('Цена идёт вниз.', 'Price is moving down.'), to: ['s', 'a', 'b', 'c'] },
+    { t: L('Реакция — точка 1', 'Reaction — point 1'), d: L('Реакция на противоположный деманд — точка 1.', 'A reaction at the opposite demand — point 1.'), to: ['p1'], show: ['n1', 'l1'] },
+    { t: L('Лой — точка 2', 'Low — point 2'), d: L('Цена ещё раз пробует продолжить и делает лой — точка 2.', 'Price tries once more to continue and makes a low — point 2.'), to: ['p2'], show: ['n2'] },
+    { t: L('Выше реакции — точка 3', 'Above the reaction — point 3'), d: L('Цена уходит выше точки 1 — точка 3. Продолжить движение не получилось.', 'Price runs above point 1 — point 3. The move could not continue.'), to: ['p3'], show: ['n3', 'l3', 'cant'] },
+    { t: L('Откат', 'Pullback'), d: L('Откат после точки 3.', 'A pullback after point 3.'), to: ['pb'] },
+    { t: L('Закрепление — точка 4', 'Hold — point 4'), d: L('Закрепление выше реакции 3 — точка 4. Вход; стоп за точкой 2.', 'A hold above reaction 3 — point 4. Entry; the stop goes beyond point 2.'), to: ['p4'], show: ['n4', 'hold', 'entry', 'stop'], arrows: [['up', MDL]] },
+    { t: L('Реализация', 'The move plays out'), d: L('Модель — одна стрелка. Вместе с теорией или инструментом в ту же сторону это сделка.', 'The model is one arrow. Together with a theory or a tool the same way, it is a trade.'), to: ['up'], arrows: [['up', MDL], ['up', L('Теория / инструмент', 'Theory / tool')]] },
+  ],
+  A: [],
+}
+
+const yb = f => 360 - f * 320                         // big range: 0 = low (y 360), 1 = high (y 40)
+const M11 = {
+  code: 'M1.1', kind: 'model', name: L('Модель 1 в середине коррекции', 'Model 1 in the middle of a correction'),
+  idea: L('Получить реакцию на саплай в середине диапазона, а в середине коррекции — модель 1. Таргет — хай диапазона.',
+    'Get a reaction at supply in the middle of the range, then model 1 in the middle of the correction. The target is the range high.'),
+  branches: [['A', L('Лонг', 'Long')]],
+  geo: { A: { s: [20, 396], lo: [70, yb(0)], hi: [170, yb(1)], c1: [240, 232], r: [272, yb(.5)], p2: [330, 318], p1: [390, 182], m: [430, 250], s3: [462, 212], dip: [482, 236], p3: [504, 204], tgt: [612, 46] } },
+  ov: g => ({
+    big: { type: 'fib', y0: yb(1), y1: yb(0), x1: 182, x2: 360, lx: 178, inv: true, la: 'end' },
+    tgt: { type: 'hline', y: yb(1), x1: g.hi[0], x2: 624, color: '#fff', faint: true, text: L('таргет — хай', 'target — the high'), tx: 612, ty: yb(1) + 18, anchor: 'end' },
+    sup: { type: 'hline', y: g.r[1], x1: g.r[0], x2: 400, color: GOLD },
+    supL: { type: 'label', at: [g.r[0] - 4, g.r[1] - 12], text: L('саплай в середине', 'supply at the middle'), cls: 'tag' },
+    n2: { type: 'label', at: [g.p2[0], g.p2[1] + 26], text: '2', cls: 'pt' },
+    n1: { type: 'label', at: [g.p1[0], g.p1[1] - 12], text: '1', cls: 'pt' },
+    mid: { type: 'hline', y: (g.p1[1] + g.p2[1]) / 2, x1: g.p2[0], x2: 600, color: '#fff', faint: true, text: L('середина коррекции 2–1', 'middle of correction 2–1'), tx: 600, ty: (g.p1[1] + g.p2[1]) / 2 - 8, anchor: 'end' },
+    m1: { type: 'zone', at: g.m, text: '', tat: [0, 0] },
+    l3: { type: 'hline', y: g.s3[1], x1: g.s3[0], x2: 515, color: '#fff', faint: true },
+    n3: { type: 'label', at: [g.s3[0], g.s3[1] - 10], text: '3', cls: 'pt' },
+    entry: { type: 'ring', at: g.p3, text: L('модель 1 → вход', 'model 1 → entry'), tat: [620, g.p3[1] + 12], anchor: 'end' },
+    stop: { type: 'hline', y: g.m[1] + 14, x1: g.m[0] - 14, x2: 600, color: RED, text: L('стоп', 'stop'), tx: 600, ty: g.m[1] + 30, anchor: 'end' },
+  }),
+  base: [
+    { t: L('Диапазон', 'The range'), d: L('Импульс формирует диапазон от лоя до хая.', 'An impulse forms a range from the low to the high.'), to: ['s', 'lo', 'hi'], show: ['big', 'tgt'] },
+    { t: L('Реакция на саплай в середине', 'Reaction at supply in the middle'), d: L('Коррекция; цена реагирует на саплай в середине диапазона (0.5).', 'A correction; price reacts at supply in the middle of the range (0.5).'), to: ['c1', 'r'], show: ['sup', 'supL'] },
+    { t: L('Коррекция: 2 → 1', 'The correction: 2 → 1'), d: L('Цена делает лой 2 и уходит выше саплая — точка 1. Диапазон коррекции 2–1.', 'Price makes low 2 and runs above the supply — point 1. The correction range is 2–1.'), to: ['p2', 'p1'], show: ['n2', 'n1'] },
+    { t: L('Середина коррекции', 'The middle of the correction'), d: L('Откат в середину коррекции — здесь ждём модель 1.', 'A pullback to the middle of the correction — wait for model 1 here.'), to: ['m'], show: ['m1', 'mid'] },
+    { t: L('Модель 1 — вход', 'Model 1 — entry'), d: L('Реакция, откат и закрепление выше реакции — точка 3. Вход, стоп за лоем модели.', 'A reaction, a pullback and a hold above the reaction — point 3. Entry; the stop goes beyond the model’s low.'), to: ['s3', 'dip', 'p3'], show: ['l3', 'n3', 'entry', 'stop'], arrows: [['up', MDL]] },
+    { t: L('Таргет — хай', 'Target — the high'), d: L('Позиция к хаю диапазона.', 'The position runs to the range high.'), to: ['tgt'], arrows: [['up', MDL], ['up', L('Теория / инструмент', 'Theory / tool')]] },
+  ],
+  A: [],
+}
+
+const M2 = {
+  code: 'M2', kind: 'model', name: L('Двойная реаккумуляция', 'Double reaccumulation'),
+  idea: L('Получить реакцию на саплай (1), дойти до деманда, без закрепления снести его (2) и закрепиться выше 1. Стоп — за лоем 2. Модель 2.2 — то же самое, только через две середины.',
+    'Get a reaction at supply (1), reach demand, sweep it without a hold (2) and hold above 1. The stop goes beyond low 2. Model 2.2 is the same, through two middles.'),
+  branches: [['A', L('Лонг', 'Long')]],
+  geo: { A: { s: [20, 24], a: [100, 172], b: [150, 112], c: [206, 284], p1: [252, 214], d: [302, 326], p3: [352, 202], p2: [390, 354], e: [440, 188], up: [586, 52] } },
+  ov: g => ({
+    n1: { type: 'label', at: [g.p1[0] - 8, g.p1[1] - 12], text: '1', cls: 'pt' },
+    sup: { type: 'hline', y: g.p1[1], x1: g.p1[0], x2: 470, color: GOLD },
+    dem: { type: 'hline', y: g.d[1], x1: g.d[0], x2: 430, color: GOLD },
+    demL: { type: 'label', at: [g.d[0] - 10, g.d[1] + 24], text: L('деманд', 'demand'), cls: 'tag' },
+    n3: { type: 'label', at: [g.p3[0], g.p3[1] - 12], text: '3', cls: 'pt' },
+    l3: { type: 'hline', y: g.p3[1], x1: g.p3[0], x2: 560, color: '#fff', faint: true },
+    n2: { type: 'label', at: [g.p2[0] + 4, g.p2[1] + 26], text: '2', cls: 'pt' },
+    sw: { type: 'label', at: [g.p2[0] + 20, g.p2[1] - 4], text: L('снесли без закрепа', 'swept, no hold'), cls: 'tag', anchor: 'start' },
+    hold: { type: 'candles', at: [g.e[0] + 6, g.p3[1] - 13] },
+    entry: { type: 'ring', at: g.e, text: L('закрепление выше 1 → вход', 'hold above 1 → entry'), tat: [g.e[0] + 16, g.e[1] + 26], anchor: 'start' },
+    stop: { type: 'hline', y: g.p2[1] + 12, x1: g.p2[0] - 20, x2: 620, color: RED, text: L('стоп — за лоем 2', 'stop — beyond low 2'), tx: 612, ty: g.p2[1] + 28, anchor: 'end' },
+  }),
+  base: [
+    { t: L('Движение', 'The move'), d: L('Цена идёт вниз.', 'Price is moving down.'), to: ['s', 'a', 'b', 'c'] },
+    { t: L('Реакция на саплай — 1', 'Reaction at supply — 1'), d: L('Первая реакция — точка 1.', 'The first reaction — point 1.'), to: ['p1'], show: ['n1', 'sup'] },
+    { t: L('До деманда', 'Down to demand'), d: L('Цена доходит до деманда.', 'Price reaches demand.'), to: ['d'], show: ['dem', 'demL'] },
+    { t: L('Отскок — 3', 'Bounce — 3'), d: L('Отскок выше точки 1 — точка 3.', 'A bounce above point 1 — point 3.'), to: ['p3'], show: ['n3', 'l3'] },
+    { t: L('Снос деманда — 2', 'Demand swept — 2'), d: L('Цена сносит деманд без закрепления — лой 2. Вторая реаккумуляция.', 'Price sweeps demand without a hold — low 2. The second reaccumulation.'), to: ['p2'], show: ['n2', 'sw'] },
+    { t: L('Закрепление выше 1 — вход', 'Hold above 1 — entry'), d: L('Цена закрепляется выше 1 и 3. Вход; стоп за лоем 2.', 'Price holds above 1 and 3. Entry; the stop goes beyond low 2.'), to: ['e'], show: ['hold', 'entry', 'stop'], arrows: [['up', MDL]] },
+    { t: L('Реализация', 'The move plays out'), d: L('Модель — одна стрелка; вторую даёт теория или инструмент в ту же сторону.', 'The model is one arrow; the second comes from a theory or a tool the same way.'), to: ['up'], arrows: [['up', MDL], ['up', L('Теория / инструмент', 'Theory / tool')]] },
+  ],
+  A: [],
+}
+
 const SECTIONS = [['theory', L('Теории', 'Theories')], ['model', L('Модели входа', 'Entry models')], ['tool', L('Инструменты', 'Tools')]]
-export const METHODS = [T1, T2, T3, I1, I2, I4, I5, I6]
+export const METHODS = [T1, T2, T3, M1, M11, M2, I1, I2, I4, I5, I6]
 
 // ——— dust ———
 function rng(seed) { let s = Math.max(1, Math.floor(seed)); return () => (s = (s * 16807) % 2147483647) / 2147483647 }
@@ -289,7 +384,7 @@ function Scene({ th, branch, step, prog }) {
   const statics = useMemo(() => { const r = rng(5), m = { bg: Array.from({ length: 900 }, () => ({ x: r() * W, y: r() * H, a: .03 + r() * .14, s: .5 + r() * 1.1 })) }
     Object.entries(OV).forEach(([id, o], i) => {
       if (o.type === 'hline') m[id] = dust([[o.x1, o.y], [o.x2 ?? 624, o.y]], o.faint ? { gap: 5, per: 2, spread: 1.2, seed: 30 + i } : { gap: 3, per: 3, spread: 1.8, seed: 30 + i })
-      if (o.type === 'fib') m[id] = FIBS.map(f => ({ f, d: dust([[o.x1, fibY(o, f)], [596, fibY(o, f)]], { gap: 5, per: 2, spread: 1.2, seed: 50 + f * 8 }) }))
+      if (o.type === 'fib') m[id] = FIBS.map(f => ({ f, d: dust([[o.x1, fibY(o, f)], [o.x2 ?? 596, fibY(o, f)]], { gap: 5, per: 2, spread: 1.2, seed: 50 + f * 8 }) }))
       if (o.type === 'band') m[id] = o.ys.flatMap(([a, b], j) => { const rr = rng(70 + j), x2 = o.x2 ?? 596; return Array.from({ length: Math.round((b - a) * (x2 - o.x1) / 55 * (o.strong ? 1.8 : 1)) }, () => ({ x: o.x1 + rr() * (x2 - o.x1), y: a + rr() * (b - a), a: (o.strong ? .1 : .08) + rr() * .2, s: .5 + rr() * 1.1 })) })
     }); return m }, [th, branch])
   const shownAt = id => steps.findIndex(s => (s.show || []).includes(id)), hiddenAt = id => steps.findIndex(s => (s.hide || []).includes(id))
@@ -319,7 +414,7 @@ function Scene({ th, branch, step, prog }) {
     <svg viewBox={`0 0 ${W} ${H}`} className="mt-svg">
       {Object.entries(OV).map(([id, o]) => { const v = op(id); if (!v) return null; const s = { opacity: v }
         if (o.type === 'hline') return o.text ? <g key={id} style={s}>{T(o.text, [o.tx, o.ty], o.color === GOLD ? 'gold' : 'tag', o.anchor || 'start')}</g> : null
-        if (o.type === 'fib') return <g key={id} style={s}>{FIBS.map(f => <text key={f} x={604} y={fibY(o, f) + 4} className="mt-fib" style={{ fontWeight: f === .5 ? 700 : 400 }}>{f}</text>)}</g>
+        if (o.type === 'fib') return <g key={id} style={s}>{FIBS.map(f => <text key={f} x={o.lx ?? 604} y={fibY(o, f) + 4} textAnchor={o.la || 'start'} className="mt-fib" style={{ fontWeight: f === .5 ? 700 : 400 }}>{f}</text>)}</g>
         if (o.type === 'band') return o.text ? <g key={id} style={s}>{T(o.text, o.tat, 'tag', o.anchor || 'end', { opacity: .8 })}</g> : null
         if (o.type === 'label') return <g key={id} style={s}>{T(o.text, o.at, o.cls, o.anchor || 'middle')}</g>
         if (o.type === 'candles') return <g key={id} style={s}>{[0, 1, 2].map(i => <rect key={i} x={o.at[0] + i * 9} y={o.at[1]} width="4.5" height="10" rx="1" fill="#fff" opacity=".85" />)}</g>
@@ -372,6 +467,7 @@ export default function Methods() {
       <div className="mt-sec"><div className="seg">{SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); const f = METHODS.find(m => m.kind === k); if (f) pick(f) }}>{tx(l)}</button>)}</div></div>
       <div className="mt-rule">{tx(L('Сделка = две стрелки в одну сторону. Теория — вероятностная идея, это одна стрелка; вторую даёт модель входа (или инструмент, где это указано).', 'A trade = two arrows the same way. A theory is a probabilistic idea — one arrow; the second comes from an entry model (or a tool, where stated).'))}</div>
       {th && <><div className="mt-tabs">{list.map(m => <button key={m.code} className={'pick' + (m.code === th.code ? ' on' : '')} onClick={() => pick(m)}>{m.code} · {tx(m.name)}</button>)}</div>
+        {sec === 'model' && <p className="mt-idea mt-note">{tx(L('Модели 1–2 — это невозможность продолжить движение. Модель — одна стрелка; сделка — когда она совпадает с теорией или инструментом.', 'Models 1–2 show the market cannot continue its move. A model is one arrow; a trade is when it lines up with a theory or a tool.'))}</p>}
         {sec === 'tool' && <p className="mt-idea mt-note">{tx(L('Все инструменты — концентрация высокой ликвидности.', 'Every tool is a concentration of high liquidity.'))}</p>}
         <p className="mt-idea">{tx(th.idea)}</p>{th.note && <p className="mt-idea mt-note">{tx(th.note)}</p>}</>}
     </div>
