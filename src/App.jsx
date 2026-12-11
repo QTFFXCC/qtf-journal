@@ -16,6 +16,7 @@ import { looksBacktest, money, parseDay, splitBacktest, stats, todayStr, ymd } f
 const Trades = lazy(() => import('./Trades'))
 const Analytics = lazy(() => import('./Analytics'))
 const Playbook = lazy(() => import('./Playbook'))
+const Methods = lazy(() => import('./Methods'))
 const Services = lazy(() => import('./Services'))
 const Accounts = lazy(() => import('./Accounts'))
 const Data = lazy(() => import('./Data'))
@@ -34,6 +35,7 @@ const I = {
   services: 'M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
   recap: 'M4 19V9M10 19V5M16 19v-7M22 19H2',
   play: 'M4 4h11l5 5v11H4zM15 4v5h5M8 13h8M8 17h5',
+  methods: 'M3 18l5-7 4 4 4-8 5 6M3 21h18',
   plan: 'M8 2v4M16 2v4M3 9h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM8 14l2 2 4-4',
   share: 'M4 12v7a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7M16 6l-4-4-4 4M12 2v13',
   money: 'M3 7h18v12H3zM3 11h18M7 15h3',
@@ -51,9 +53,9 @@ const I = {
   ach: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',
   data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
 }
-const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['trades', 'Trades', 'Log, review and browse every trade', true], ['journal', 'Journal', 'Daily plan, rules checklist and review', true], ['play', 'Playbook', 'Your setups: rules, examples and how each one actually performs', true], ['an', 'Analytics', 'Risk-adjusted metrics, MAE/MFE, arguments and which setups work', true],
+const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['trades', 'Trades', 'Log, review and browse every trade', true], ['journal', 'Journal', 'Daily plan, rules checklist and review', true], ['play', 'Playbook', 'Your setups: rules, examples and how each one actually performs', true], ['methods', 'Methods', 'QTF theories and entry models — animated step by step', false], ['an', 'Analytics', 'Risk-adjusted metrics, MAE/MFE, arguments and which setups work', true],
   ['acc', 'Accounts', 'Prop accounts, payouts, history — and the challenge simulator', false], ['services', 'Services', 'Economic calendar and trading tools', false], ['ach', 'Achievements', 'All-time payouts and certificate gallery', false], ['share', 'Share', 'P&L, stats and payout cards for your socials', false], ['fb', 'Mentoring', 'Homework, lessons and chat with your mentor', false], ['mentor', 'Mentor', 'Your students — journals, stats and feedback', false], ['plan', 'Planner', 'Tasks, calendar, priorities, goals, focus timer and countdowns', false], ['money', 'Money', 'Income, spending, budgets and analysis — private to you', false], ['habits', 'Habits', 'Daily habits, streaks and how they line up with your trading', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false], ['guide', 'Guide', 'How everything works, step by step', false]]
-const SHORT = { dash: 'Dash', trades: 'Trades', journal: 'Journal', play: 'Playbook', services: 'Services', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', share: 'Share', fb: 'Learn', mentor: 'Mentor', plan: 'Plan', money: 'Money', habits: 'Habits', data: 'Settings', guide: 'Guide' }
+const SHORT = { dash: 'Dash', trades: 'Trades', journal: 'Journal', play: 'Playbook', methods: 'Methods', services: 'Services', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', share: 'Share', fb: 'Learn', mentor: 'Mentor', plan: 'Plan', money: 'Money', habits: 'Habits', data: 'Settings', guide: 'Guide' }
 const RANGES = [['all', 'All time'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['ytd', 'Year to date'], ['custom', 'Custom…']]
 
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -170,6 +172,7 @@ function Workspace({ j }) {
               {tab === 'trades' && <Trades {...props} allTrades={trades} />}
               {tab === 'journal' && <Journal {...props} />}
               {tab === 'play' && <Playbook {...props} uid={j.user.id} />}
+              {tab === 'methods' && <Methods />}
               {tab === 'an' && <Analytics {...props} go={setTab} />}
               {tab === 'services' && <Services settings={settings} setSettings={setSettings} setPlans={j.setPlans} role={j.role} />}
               {tab === 'acc' && <Accounts {...props} trades={trades} />}
