@@ -1,45 +1,122 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getLang } from './i18n'
 
-// QTF methods: each theory is a short scene drawn in dust, step by step.
-// Coordinates live in a 640×400 box (y grows down). Price is one continuous path built from the steps.
-const W = 640, H = 400
+// QTF methods: theories, entry models and tools — each one a short scene drawn in dust, step by step.
+// Box is 640×400 (y grows down). A scene: geometry per branch (named points), base steps + branch steps.
+// Step: { t, d, to: [point names the price walks through], show: [overlay ids], hide: [overlay ids], arrows }
+// Overlays: hline · fib · band · label · ring · zone · arrow · candles — declared once, shown by id.
+const W = 640, H = 400, GOLD = '#f5a524'
 const L = (ru, en) => ({ ru, en })
-const tx = v => typeof v === 'string' ? v : (getLang() === 'ru' ? v.ru : v.en)
+const tx = v => v == null ? '' : typeof v === 'string' ? v : (getLang() === 'ru' ? v.ru : v.en)
+const TH = L('Теория', 'Theory'), MD = L('Модель', 'Model')
 
-// T1 — range expansion. Geometry differs per branch: on a hold point 2 runs far above the level, on a rejection it barely clears it.
+// ——— T1 · range expansion ———
 const LV = 150
-const G = {
-  A: { s: [30, 385], h: [200, LV], l1: [300, 300], h2: [410, 34], p3: [470, LV - 5], tgt: [606, 14] },
-  B: { s: [30, 385], h: [200, LV], l1: [300, 300], h2: [410, 128], up: [432, 178], p3: [455, LV + 1], tgt: [530, 214] },
-}
 const T1 = {
-  code: 'T1', name: L('Расширение диапазона', 'Range expansion'),
+  code: 'T1', kind: 'theory', name: L('Расширение диапазона', 'Range expansion'),
   idea: L('При расширении диапазона и закреплении выше него продолжение вероятнее разворота. Нет закрепления, есть отторжение — вероятнее разворот, и самый вероятный таргет — середина диапазона.',
     'When the range expands and price holds above it, continuation is more likely than a reversal. No hold and a rejection — a reversal is more likely, and the most likely target is the middle of the range.'),
   branches: [['A', L('Закрепление', 'Hold')], ['B', L('Отторжение', 'Rejection')]],
+  geo: {
+    A: { s: [30, 385], h: [200, LV], l1: [300, 300], h2: [410, 34], p3: [470, LV - 5], tgt: [606, 14] },
+    B: { s: [30, 385], h: [200, LV], l1: [300, 300], h2: [410, 128], up: [432, 178], p3: [455, LV + 1], tgt: [530, 214] },
+  },
+  ov: g => ({
+    level: { type: 'hline', y: LV, x1: g.h[0], color: GOLD, text: L('уровень расширения', 'expansion level'), tx: g.h[0] - 6, ty: LV - 10, draw: true },
+    p1: { type: 'label', at: [g.l1[0], g.l1[1] + 26], text: '1', cls: 'pt' },
+    p2: { type: 'label', at: [g.h2[0], g.h2[1] - 11], text: '2', cls: 'pt' },
+    p3: { type: 'label', at: [g.p3[0], g.p3[1] + (g.up ? -14 : 28)], text: '3', cls: 'pt' },
+    hold: { type: 'candles', at: [g.p3[0] + 6, LV - 13] },
+    rej: { type: 'label', at: [(g.up?.[0] || 0) + 10, (g.up?.[1] || 0) + 18], text: L('отторжение', 'rejection'), cls: 'tag', anchor: 'start' },
+    fib: { type: 'fib', y0: g.h2[1], y1: g.l1[1], x1: g.l1[0] + 10 },
+    zoneA: { type: 'zone', at: g.p3, text: L('T + M = вход', 'T + M = entry'), tat: [630, g.p3[1] + 26], anchor: 'end' },
+    zoneB: { type: 'zone', at: g.p3, text: L('T + M = вход', 'T + M = entry'), tat: [g.p3[0] - 22, g.p3[1] + 46] },
+    tA: { type: 'hline', y: g.h2[1], x1: g.h2[0], color: '#fff', faint: true, text: L('вероятная цель: точка 2', 'likely target: point 2'), tx: 612, ty: g.h2[1] + 18, anchor: 'end' },
+    tB: { type: 'ring', at: g.tgt, text: L('вероятная цель: 0.5', 'likely target: 0.5'), tat: [630, g.tgt[1] + 24], anchor: 'end' },
+  }),
   base: [
-    { t: L('Хай диапазона', 'Range high'), d: L('Импульс делает хай. Его уровень — граница диапазона.', 'An impulse prints a high. Its level is the edge of the range.'), to: ['s', 'h'], show: ['level'], odds: 0 },
-    { t: L('Откат', 'Pullback'), d: L('Цена откатывает. Лоу отката — точка 1.', 'Price pulls back. The pullback low is point 1.'), to: ['l1'], show: ['p1'], odds: 0 },
-    { t: L('Расширение', 'Expansion'), d: L('Цена выходит за хай и делает новый — точка 2. Диапазон расширен.', 'Price breaks the high and makes a new one — point 2. The range has expanded.'), to: ['h2'], show: ['p2'], odds: 0 },
+    { t: L('Хай диапазона', 'Range high'), d: L('Импульс делает хай. Его уровень — граница диапазона.', 'An impulse prints a high. Its level is the edge of the range.'), to: ['s', 'h'], show: ['level'] },
+    { t: L('Откат', 'Pullback'), d: L('Цена откатывает. Лоу отката — точка 1.', 'Price pulls back. The pullback low is point 1.'), to: ['l1'], show: ['p1'] },
+    { t: L('Расширение', 'Expansion'), d: L('Цена выходит за хай и делает новый — точка 2. Диапазон расширен.', 'Price breaks the high and makes a new one — point 2. The range has expanded.'), to: ['h2'], show: ['p2'] },
   ],
   A: [
-    { t: L('Ретест сверху', 'Retest from above'), d: L('Откат возвращается к уровню расширения — точка 3.', 'The pullback comes back to the expansion level — point 3.'), to: ['p3'], show: ['p3'], odds: 0 },
-    { t: L('Закрепление', 'Hold'), d: L('Свечи закрываются над уровнем. Идея: продолжение вероятнее разворота.', 'Candles close above the level. The idea: continuation is more likely than a reversal.'), to: [], show: ['hold'], odds: 1 },
-    { t: L('Нужна модель', 'A model is needed'), d: L('Теория — только идея. Позицию открываем, когда в точке 3 появляется модель входа.', 'The theory is only an idea. A position opens when an entry model forms at point 3.'), to: [], show: ['zone'], odds: 1 },
-    { t: L('Вероятная цель — точка 2', 'Likely target — point 2'), d: L('Из точки 3 дойти до точки 2 вероятнее, чем до точки 1.', 'From point 3, reaching point 2 is more likely than reaching point 1.'), to: ['tgt'], show: ['tA'], odds: 1 },
+    { t: L('Ретест сверху', 'Retest from above'), d: L('Откат возвращается к уровню расширения — точка 3.', 'The pullback comes back to the expansion level — point 3.'), to: ['p3'], show: ['p3'] },
+    { t: L('Закрепление — первая стрелка', 'Hold — the first arrow'), d: L('Свечи закрываются над уровнем. Идея: продолжение вероятнее разворота. Это одна стрелка вверх — ещё не сделка.', 'Candles close above the level. The idea: continuation is more likely than a reversal. That is one arrow up — not a trade yet.'), show: ['hold'], arrows: [['up', TH]] },
+    { t: L('Модель — вторая стрелка', 'Model — the second arrow'), d: L('В точке 3 появляется модель входа вверх. Две стрелки в одну сторону — сделка.', 'An entry model up forms at point 3. Two arrows the same way — a trade.'), show: ['zoneA'], arrows: [['up', TH], ['up', MD, 'wait']] },
+    { t: L('Вероятная цель — точка 2', 'Likely target — point 2'), d: L('Из точки 3 дойти до точки 2 вероятнее, чем до точки 1.', 'From point 3, reaching point 2 is more likely than reaching point 1.'), to: ['tgt'], show: ['tA'], arrows: [['up', TH], ['up', MD]] },
   ],
   B: [
-    { t: L('Возврат под уровень', 'Back below the level'), d: L('Закрепления нет: цена возвращается под уровень расширения — отторжение.', 'No hold: price falls back below the expansion level — a rejection.'), to: ['up'], show: ['rej'], odds: -1 },
-    { t: L('Сетка диапазона', 'Range grid'), d: L('Диапазон от точки 1 до точки 2: 0 · 0.25 · 0.5 · 0.75 · 1.', 'The range from point 1 to point 2: 0 · 0.25 · 0.5 · 0.75 · 1.'), to: [], show: ['fib'], odds: -1 },
-    { t: L('Нужна модель', 'A model is needed'), d: L('Ретест уровня снизу. Теория — только идея: позицию на коррекцию открываем по модели входа.', 'Price retests the level from below. The theory is only an idea: the correction trade opens on an entry model.'), to: ['p3'], show: ['zone'], odds: -1 },
-    { t: L('Вероятная цель — 0.5', 'Likely target — 0.5'), d: L('Коррекция в середину диапазона — самый вероятный таргет.', 'A correction to the middle of the range is the most likely target.'), to: ['tgt'], show: ['tB'], odds: -1 },
+    { t: L('Возврат под уровень', 'Back below the level'), d: L('Закрепления нет: цена возвращается под уровень расширения — отторжение.', 'No hold: price falls back below the expansion level — a rejection.'), to: ['up'], show: ['rej'] },
+    { t: L('Сетка — первая стрелка', 'Grid — the first arrow'), d: L('Диапазон от точки 1 до точки 2. Идея: разворот вероятнее, цель 0.5. Одна стрелка вниз.', 'The range from point 1 to point 2. The idea: a reversal is more likely, target 0.5. One arrow down.'), show: ['fib'], arrows: [['down', TH]] },
+    { t: L('Модель — вторая стрелка', 'Model — the second arrow'), d: L('Ретест уровня снизу. Модель входа вниз даёт вторую стрелку — сделка на коррекцию.', 'Price retests the level from below. An entry model down gives the second arrow — a correction trade.'), to: ['p3'], show: ['zoneB'], hide: ['rej'], arrows: [['down', TH], ['down', MD, 'wait']] },
+    { t: L('Вероятная цель — 0.5', 'Likely target — 0.5'), d: L('Коррекция в середину диапазона — самый вероятный таргет.', 'A correction to the middle of the range is the most likely target.'), to: ['tgt'], show: ['tB'], arrows: [['down', TH], ['down', MD]] },
   ],
 }
-export const THEORIES = [T1]
 
-// dust: many particles scattered around the path, in drawing order
-function rng(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647 }
+// ——— T2 · trade into the middle between a strong high and a strong low ———
+const fy = f => 360 - f * 320                         // 0 = strong low (y 360), 1 = strong high (y 40)
+const T2 = {
+  code: 'T2', kind: 'theory', name: L('Между сильными экстремумами', 'Between strong extremes'),
+  idea: L('После формирования сильного хая и сильного лоя развитие движения в обе стороны низковероятно. От границ 0.25 и 0.75 высоковероятно торговать в середину диапазона.',
+    'Once a strong high and a strong low have formed, a move beyond either side is unlikely. From the 0.25 and 0.75 edges, trading into the middle of the range is high-probability.'),
+  note: L('Здесь позицию можно брать без модели, но экстремумы должны быть значимыми и сформированы в определённое время — оно зависит от актива.', 'Here a position can be taken without a model, but the extremes must be significant and formed at a specific time — it depends on the asset.'),
+  branches: [['A', L('От 0.25 к 0.5', 'From 0.25 to 0.5')]],
+  geo: { A: { s: [30, 215], a: [85, 105], b: [150, 185], sh: [210, fy(1)], c: [300, 340], d: [345, 290], sl: [392, fy(0)], e: [435, 252], f: [478, 322], tgt: [548, fy(.5)] } },
+  ov: g => ({
+    prior: { type: 'hline', y: g.a[1], x1: g.a[0], x2: 250, color: '#fff', faint: true },
+    shL: { type: 'label', at: [g.sh[0], g.sh[1] - 10], text: L('сильный хай', 'strong high'), cls: 'tag' },
+    dem: { type: 'hline', y: g.c[1], x1: g.c[0], x2: 430, color: GOLD },
+    slL: { type: 'label', at: [g.sl[0], g.sl[1] + 22], text: L('сильный лой', 'strong low'), cls: 'tag' },
+    fib: { type: 'fib', y0: fy(1), y1: fy(0), x1: g.sh[0] + 14, inv: true },
+    bands: { type: 'band', ys: [[fy(1), fy(.75)], [fy(.25), fy(0)]], x1: g.sh[0] + 14, text: L('зона работы', 'work zone'), tat: [590, fy(.25) + 16] },
+    zone: { type: 'zone', at: g.f, text: L('I1 + T2 = вход', 'I1 + T2 = entry'), tat: [g.f[0] + 26, g.f[1] + 4], anchor: 'start' },
+    tgt: { type: 'ring', at: g.tgt, text: L('вероятная цель: 0.5', 'likely target: 0.5'), tat: [590, g.tgt[1] - 14], anchor: 'end' },
+  }),
+  base: [
+    { t: L('Сильный хай', 'Strong high'), d: L('Цена снимает прошлый хай, получает отторжение и пробивает локальный спрос — хай становится сильным (инструмент I1).', 'Price takes out the prior high, is rejected and breaks local demand — the high becomes strong (tool I1).'), to: ['s', 'a', 'b', 'sh', 'c'], show: ['prior', 'shL'] },
+    { t: L('Сильный лой', 'Strong low'), d: L('Внизу то же зеркально: снятие лоя, отторжение и пробой локального предложения — лой становится сильным.', 'The same, mirrored, at the bottom: the low is taken out, rejected, and local supply breaks — the low becomes strong.'), to: ['d', 'sl', 'e'], show: ['dem', 'slL'] },
+    { t: L('Диапазон', 'The range'), d: L('Между сильными хаем и лоем — диапазон 0–1. Выход за любую из границ низковероятен.', 'Between the strong high and low is a 0–1 range. A break of either edge is unlikely.'), show: ['fib', 'bands'] },
+  ],
+  A: [
+    { t: L('Цена в зоне 0–0.25', 'Price in the 0–0.25 zone'), d: L('Откат приходит в нижнюю зону. Две стрелки вверх: сильный лой держит низ, теория ведёт к середине — модель не обязательна.', 'The pullback reaches the lower zone. Two arrows up: the strong low holds the bottom, the theory points to the middle — no model needed.'), to: ['f'], show: ['zone'], arrows: [['up', L('Сильный лой', 'Strong low')], ['up', TH]] },
+    { t: L('Вероятная цель — 0.5', 'Likely target — 0.5'), d: L('Торгуем в середину диапазона.', 'Trade into the middle of the range.'), to: ['tgt'], show: ['tgt'], arrows: [['up', L('Сильный лой', 'Strong low')], ['up', TH]] },
+  ],
+}
+
+// ——— I1 · strong high / low ———
+const I1 = {
+  code: 'I1', kind: 'tool', name: L('Сильный хай / лой', 'Strong high / low'),
+  idea: L('Каждый экстремум — концентрация высокой ликвидности. Хай становится сильным, когда цена второй раз сталкивается с предложением, получает отторжение и инициирует шортовую сторону пробоем локального спроса. Сильный лой — зеркально.',
+    'Every extreme is a concentration of liquidity. A high becomes strong when price meets supply a second time, is rejected, and starts the short side by breaking local demand. A strong low is the mirror image.'),
+  branches: [['A', L('Сильный хай', 'Strong high')]],
+  geo: { A: { s: [40, 370], p1: [200, 150], p2: [300, 262], p3: [392, 112], p4: [462, 300] } },
+  ov: g => ({
+    l1: { type: 'hline', y: g.p1[1], x1: g.p1[0], x2: 430, color: '#fff', faint: true },
+    n1: { type: 'label', at: [g.p1[0] - 22, g.p1[1] + 6], text: '1', cls: 'pt' },
+    c1: { type: 'label', at: [g.p1[0] - 36, g.p1[1] - 16], text: L('предложение', 'supply'), cls: 'tag' },
+    dem: { type: 'hline', y: g.p2[1], x1: g.p2[0], x2: 560, color: GOLD, draw: true },
+    n2: { type: 'label', at: [g.p2[0], g.p2[1] + 28], text: '2', cls: 'pt' },
+    c2: { type: 'label', at: [g.p2[0] + 22, g.p2[1] + 26], text: L('локальный спрос', 'local demand'), cls: 'tag', anchor: 'start' },
+    n3: { type: 'label', at: [g.p3[0] + 22, g.p3[1] + 4], text: '3', cls: 'pt' },
+    n4: { type: 'label', at: [g.p4[0] + 22, g.p4[1] + 8], text: '4', cls: 'pt' },
+    a4: { type: 'arrow', at: [g.p4[0] + 4, g.p4[1] + 34], dir: 'down', text: L('инициация шорта', 'short side starts'), tat: [g.p4[0] + 22, g.p4[1] + 40] },
+    strong: { type: 'ring', at: g.p3, text: 'STRONG HIGH', tat: [g.p3[0], g.p3[1] - 22], big: true },
+  }),
+  base: [
+    { t: L('Столкновение с предложением', 'Meets supply'), d: L('Импульс упирается в предложение — точка 1. Экстремум = концентрация ликвидности.', 'The impulse runs into supply — point 1. An extreme = a concentration of liquidity.'), to: ['s', 'p1'], show: ['l1', 'n1', 'c1'] },
+    { t: L('Локальный спрос', 'Local demand'), d: L('Откат находит локальный спрос — точка 2.', 'The pullback finds local demand — point 2.'), to: ['p2'], show: ['dem', 'n2', 'c2'] },
+    { t: L('Повторное столкновение', 'Meets supply again'), d: L('Цена снимает хай 1, второй раз сталкивается с предложением и получает отторжение — точка 3.', 'Price takes out high 1, meets supply a second time and is rejected — point 3.'), to: ['p3'], show: ['n3'] },
+    { t: L('Инициация шорта', 'The short side starts'), d: L('Пробой локального спроса — точка 4. Шортовая сторона инициирована.', 'Local demand breaks — point 4. The short side has started.'), to: ['p4'], show: ['n4', 'a4'] },
+    { t: L('Хай 3 — сильный', 'High 3 is strong'), d: L('С этого момента хай 3 считается сильным хаем.', 'From here on, high 3 counts as a strong high.'), show: ['strong'] },
+  ],
+  A: [],
+}
+
+const SECTIONS = [['theory', L('Теории', 'Theories')], ['model', L('Модели входа', 'Entry models')], ['tool', L('Инструменты', 'Tools')]]
+export const METHODS = [T1, T2, I1]
+
+// ——— dust ———
+function rng(seed) { let s = Math.max(1, Math.floor(seed)); return () => (s = (s * 16807) % 2147483647) / 2147483647 }
 const gauss = r => (r() + r() + r() - 1.5) / 1.5
 function dust(pts, { gap = 2.6, per = 5, spread = 3.4, seed = 7 } = {}) {
   const out = [], r = rng(seed)
@@ -52,6 +129,7 @@ function dust(pts, { gap = 2.6, per = 5, spread = 3.4, seed = 7 } = {}) {
   return out
 }
 const DUR = 2.6                                     // seconds per step; drawing takes the first 65%
+const FIBS = [0, .25, .5, .75, 1]
 
 function useWidth(ref) {
   const [w, setW] = useState(640)
@@ -61,22 +139,18 @@ function useWidth(ref) {
 }
 
 function Scene({ th, branch, step, prog }) {
-  const g = G[branch], steps = [...th.base, ...th[branch]]
+  const g = th.geo[branch], steps = [...th.base, ...th[branch]], OV = useMemo(() => th.ov(g), [th, branch])
   const box = useRef(null), cv = useRef(null), w = useWidth(box)
-  const segs = useMemo(() => { let last = null; return steps.map((s, i) => { const to = s.to.map(k => g[k]); const pts = to.length ? (last ? [last, ...to] : to) : []; if (to.length) last = to[to.length - 1]; return pts.length > 1 ? dust(pts, { seed: 11 + i }) : [] }) }, [th, branch])
-  const fibY = f => g.h2[1] + (g.l1[1] - g.h2[1]) * f
-  const statics = useMemo(() => {
-    const r = rng(5)
-    return {
-      bg: Array.from({ length: 900 }, () => ({ x: r() * W, y: r() * H, a: .03 + r() * .14, s: .5 + r() * 1.1 })),
-      level: dust([[g.h[0], LV], [624, LV]], { gap: 3, per: 3, spread: 1.8, seed: 3 }),
-      fib: [0, .25, .5, .75, 1].map(f => ({ f, d: dust([[g.l1[0] + 10, fibY(f)], [596, fibY(f)]], { gap: 5, per: 2, spread: 1.2, seed: 20 + f * 8 }) })),
-      t2: dust([[g.h2[0], g.h2[1]], [624, g.h2[1]]], { gap: 5, per: 2, spread: 1.2, seed: 41 }),
-    }
-  }, [branch])
-  const shown = new Set(steps.slice(0, step + 1).flatMap(s => s.show))
-  const isNew = k => steps[step].show.includes(k)
-  const op = k => !shown.has(k) ? 0 : isNew(k) ? Math.max(0, Math.min(1, prog / .35)) : 1
+  const segs = useMemo(() => { let last = null; return steps.map((s, i) => { const to = (s.to || []).map(k => g[k]); const pts = to.length ? (last ? [last, ...to] : to) : []; if (to.length) last = to[to.length - 1]; return pts.length > 1 ? dust(pts, { seed: 11 + i }) : [] }) }, [th, branch])
+  const fibY = (o, f) => o.y0 + (o.y1 - o.y0) * (o.inv ? 1 - f : f)
+  const statics = useMemo(() => { const r = rng(5), m = { bg: Array.from({ length: 900 }, () => ({ x: r() * W, y: r() * H, a: .03 + r() * .14, s: .5 + r() * 1.1 })) }
+    Object.entries(OV).forEach(([id, o], i) => {
+      if (o.type === 'hline') m[id] = dust([[o.x1, o.y], [o.x2 ?? 624, o.y]], o.faint ? { gap: 5, per: 2, spread: 1.2, seed: 30 + i } : { gap: 3, per: 3, spread: 1.8, seed: 30 + i })
+      if (o.type === 'fib') m[id] = FIBS.map(f => ({ f, d: dust([[o.x1, fibY(o, f)], [596, fibY(o, f)]], { gap: 5, per: 2, spread: 1.2, seed: 50 + f * 8 }) }))
+      if (o.type === 'band') m[id] = o.ys.flatMap(([a, b], j) => { const rr = rng(70 + j); return Array.from({ length: Math.round((b - a) * 7) }, () => ({ x: o.x1 + rr() * (596 - o.x1), y: a + rr() * (b - a), a: .08 + rr() * .18, s: .5 + rr() * 1 })) })
+    }); return m }, [th, branch])
+  const shownAt = id => steps.findIndex(s => (s.show || []).includes(id)), hiddenAt = id => steps.findIndex(s => (s.hide || []).includes(id))
+  const op = id => { const a = shownAt(id), h = hiddenAt(id); if (a < 0 || a > step || (h >= 0 && h <= step)) return 0; return a === step ? Math.max(0, Math.min(1, prog / .35)) : 1 }
   const drawP = Math.max(0, Math.min(1, prog / .65))
   const price = segs.flatMap((d, i) => i < step ? d : i === step ? d.slice(0, Math.ceil(d.length * drawP)) : [])
   const head = price[price.length - 1]
@@ -87,82 +161,97 @@ function Scene({ th, branch, step, prog }) {
     c.width = Math.round(w * dpr); c.height = Math.round(w * H / W * dpr); ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); ctx.clearRect(0, 0, W, H)
     const put = (list, color, mul = 1, sz = 1) => { ctx.fillStyle = color; for (const p of list) { ctx.globalAlpha = Math.min(1, p.a * mul); ctx.beginPath(); ctx.arc(p.x, p.y, p.s * sz, 0, 6.2832); ctx.fill() } }
     put(statics.bg, '#fff')
-    if (op('fib')) statics.fib.forEach(({ f, d }) => put(d, '#fff', op('fib') * (f === .5 ? .9 : .4), .8))
-    if (op('level')) put(statics.level.slice(0, Math.ceil(statics.level.length * (isNew('level') ? drawP : 1))), '#f5a524', op('level') * 1.1)
-    if (op('tA')) put(statics.t2, '#fff', op('tA') * .45, .8)
+    for (const [id, o] of Object.entries(OV)) { const v = op(id); if (!v || !statics[id]) continue
+      if (o.type === 'band') put(statics[id], '#fff', v)
+      if (o.type === 'fib') statics[id].forEach(({ f, d }) => put(d, '#fff', v * (f === .5 ? .9 : .4), .8))
+      if (o.type === 'hline') { const d = statics[id]; put(o.draw && shownAt(id) === step ? d.slice(0, Math.ceil(d.length * drawP)) : d, o.color, v * (o.faint ? .45 : 1.1), o.faint ? .8 : 1) } }
     put(price, '#fff')
     if (head) { ctx.globalAlpha = .16; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(head.x, head.y, 8, 0, 6.2832); ctx.fill() }
     ctx.globalAlpha = 1
   })
 
-  const label = (k, [x, y], text, dy) => op(k) > 0 && <text x={x} y={y + dy} className="mt-pt" style={{ opacity: op(k) }}>{text}</text>
+  const T = (o, at, cls, anchor = 'middle', style) => <text x={at[0]} y={at[1]} className={'mt-' + cls} textAnchor={anchor} style={style}>{tx(o)}</text>
   return <div ref={box} className="mt-scene" role="img" aria-label={tx(th.name)}>
     <canvas ref={cv} className="mt-cv" />
     <svg viewBox={`0 0 ${W} ${H}`} className="mt-svg">
-      {op('fib') > 0 && <g style={{ opacity: op('fib') }}>{[0, .25, .5, .75, 1].map(f => <text key={f} x={604} y={fibY(f) + 4} className="mt-fib" style={{ fontWeight: f === .5 ? 700 : 400 }}>{f}</text>)}</g>}
-      {op('level') > 0 && <text x={g.h[0] - 6} y={LV - 10} className="mt-gold" style={{ opacity: op('level') }}>{tx(L('уровень расширения', 'expansion level'))}</text>}
-      {op('zone') > 0 && <g style={{ opacity: op('zone') }}><circle cx={g.p3[0]} cy={g.p3[1]} r="18" className="mt-pulse" />
-        <text x={branch === 'A' ? 630 : g.p3[0] - 22} y={g.p3[1] + (branch === 'A' ? 26 : 46)} textAnchor={branch === 'A' ? 'end' : 'middle'} className="mt-tag">{tx(L('T + M = вход', 'T + M = entry'))}</text></g>}
-      {op('hold') > 0 && <g style={{ opacity: op('hold') }}>{[0, 1, 2].map(i => <rect key={i} x={g.p3[0] + 6 + i * 9} y={LV - 13} width="4.5" height="10" rx="1" fill="#fff" opacity=".85" />)}</g>}
-      {op('rej') > 0 && !shown.has('zone') && <text x={g.up[0] + 10} y={g.up[1] + 18} className="mt-tag" style={{ opacity: op('rej') }}>{tx(L('отторжение', 'rejection'))}</text>}
-      {op('tA') > 0 && <text x={612} y={g.h2[1] + 18} textAnchor="end" className="mt-tag" style={{ opacity: op('tA') }}>{tx(L('вероятная цель: точка 2', 'likely target: point 2'))}</text>}
-      {op('tB') > 0 && <g style={{ opacity: op('tB') }}><circle cx={g.tgt[0]} cy={g.tgt[1]} r="10" fill="none" stroke="#fff" strokeDasharray="1 3" />
-        <text x={630} y={g.tgt[1] + 24} textAnchor="end" className="mt-tag">{tx(L('вероятная цель: 0.5', 'likely target: 0.5'))}</text></g>}
-      {label('p1', g.l1, '1', 26)}{label('p2', g.h2, '2', branch === 'A' ? -10 : -12)}{label('p3', g.p3, '3', branch === 'A' ? 28 : -14)}
+      {Object.entries(OV).map(([id, o]) => { const v = op(id); if (!v) return null; const s = { opacity: v }
+        if (o.type === 'hline') return o.text ? <g key={id} style={s}>{T(o.text, [o.tx, o.ty], o.color === GOLD ? 'gold' : 'tag', o.anchor || 'start')}</g> : null
+        if (o.type === 'fib') return <g key={id} style={s}>{FIBS.map(f => <text key={f} x={604} y={fibY(o, f) + 4} className="mt-fib" style={{ fontWeight: f === .5 ? 700 : 400 }}>{f}</text>)}</g>
+        if (o.type === 'band') return o.text ? <g key={id} style={s}>{T(o.text, o.tat, 'tag', 'end', { opacity: .7 })}</g> : null
+        if (o.type === 'label') return <g key={id} style={s}>{T(o.text, o.at, o.cls, o.anchor || 'middle')}</g>
+        if (o.type === 'candles') return <g key={id} style={s}>{[0, 1, 2].map(i => <rect key={i} x={o.at[0] + i * 9} y={o.at[1]} width="4.5" height="10" rx="1" fill="#fff" opacity=".85" />)}</g>
+        if (o.type === 'zone') return <g key={id} style={s}><circle cx={o.at[0]} cy={o.at[1]} r="18" className="mt-pulse" />{T(o.text, o.tat, 'tag', o.anchor || 'middle')}</g>
+        if (o.type === 'ring') return <g key={id} style={s}><circle cx={o.at[0]} cy={o.at[1]} r={o.big ? 14 : 10} fill="none" stroke={o.big ? GOLD : '#fff'} strokeWidth={o.big ? 1.4 : 1} strokeDasharray="1 3" />{T(o.text, o.tat, o.big ? 'gold' : 'tag', o.anchor || 'middle', o.big ? { fontWeight: 700, letterSpacing: '.08em' } : undefined)}</g>
+        if (o.type === 'arrow') { const [x, y] = o.at, d = o.dir === 'down' ? 1 : -1
+          return <g key={id} style={s}><path d={`M${x} ${y - 16 * d}L${x} ${y}M${x - 5} ${y - 6 * d}L${x} ${y}L${x + 5} ${y - 6 * d}`} stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" />{o.text && T(o.text, o.tat, 'tag', 'start')}</g> }
+        return null })}
     </svg>
   </div>
 }
 
+// two arrows the same way = a trade
+function Arrows({ list }) {
+  if (!list?.length) return null
+  const solid = list.filter(a => a[2] !== 'wait'), same = solid.length >= 2 && solid.every(a => a[0] === solid[0][0])
+  return <div className={'mt-arrows' + (same ? ' go ' + solid[0][0] : '')}>
+    {list.map(([d, l, st], i) => <span key={i} className={'mt-ar ' + d + (st === 'wait' ? ' wait' : '')}><i>{d === 'up' ? '↑' : '↓'}</i>{tx(l)}{st === 'wait' && <small>{tx(L(' — ждём', ' — waiting'))}</small>}</span>)}
+    <b>{same ? tx(L('Две стрелки в одну сторону → сделка', 'Two arrows the same way → a trade')) : tx(L(`${solid.length} из 2 стрелок — ещё не сделка`, `${solid.length} of 2 arrows — not a trade yet`))}</b>
+  </div>
+}
+
 export default function Methods() {
-  const [ti, setTi] = useState(0), th = THEORIES[ti]
+  const [sec, setSec] = useState('theory')
+  const list = METHODS.filter(m => m.kind === sec)
+  const [code, setCode] = useState('T1'), th = list.find(m => m.code === code) || list[0]
   const [branch, setBranch] = useState('A'), [step, setStep] = useState(0), [prog, setProg] = useState(0), [play, setPlay] = useState(true)
-  const steps = [...th.base, ...th[branch]], last = steps.length - 1
+  const steps = th ? [...th.base, ...th[branch]] : [], last = steps.length - 1
   const reduce = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, [])
-  const st = useRef({ step, prog, branch }); st.current = { step, prog, branch }
+  const st = useRef({ step, prog }); st.current = { step, prog }
+  const multi = (th?.branches.length || 0) > 1
+  const [loop, setLoop] = useState(0)
   useEffect(() => {
-    if (!play) return
-    let raf, t0 = performance.now(), from = st.current.prog
+    if (!play || !th) return
+    let raf, timer, t0 = performance.now(), from = st.current.prog
     const tick = now => {
       const p = reduce ? 1 : from + (now - t0) / 1000 / DUR
       if (p < 1) { setProg(p); raf = requestAnimationFrame(tick); return }
       const s = st.current
       if (s.step < last) { setStep(s.step + 1); setProg(0); from = 0; t0 = now + (reduce ? 1200 : 0) }
-      else { setProg(1); setTimeout(() => { setBranch(b => b === 'A' ? 'B' : 'A'); setStep(0); setProg(0) }, 2600); return }   // loop: hold, then the other branch
+      else { setProg(1); timer = setTimeout(() => { if (multi) setBranch(b => { const i = th.branches.findIndex(x => x[0] === b); return th.branches[(i + 1) % th.branches.length][0] }); setStep(0); setProg(0); setLoop(n => n + 1) }, 2600); return }
       raf = requestAnimationFrame(tick)
     }
-    raf = requestAnimationFrame(tick); return () => cancelAnimationFrame(raf)
-  }, [play, branch, last, reduce])
+    raf = requestAnimationFrame(tick); return () => { cancelAnimationFrame(raf); clearTimeout(timer) }
+  }, [play, branch, last, reduce, th, loop])
+  const pick = m => { setCode(m.code); setBranch('A'); setStep(0); setProg(0); setPlay(true) }
   const go = (b, s) => { setBranch(b); setStep(s); setProg(1); setPlay(false) }
-  const odds = steps[step].odds
   return <div className="methods">
     <div className="card mt-head">
-      <div className="mt-tabs">{THEORIES.map((x, i) => <button key={x.code} className={'pick' + (i === ti ? ' on' : '')} onClick={() => { setTi(i); setBranch('A'); setStep(0); setProg(0); setPlay(true) }}>{x.code} · {tx(x.name)}</button>)}
-        <span className="note">{tx(L('Модели M1–M3 — следующими', 'Models M1–M3 — coming next'))}</span></div>
-      <p className="mt-idea">{tx(th.idea)}</p>
-      <div className="mt-rule">{tx(L('Теория — вероятностная идея, а не вход. Позицию открываем только по связке Теория + Модель.', 'A theory is a probabilistic idea, not an entry. A position opens only on Theory + Model.'))}</div>
+      <div className="mt-sec"><div className="seg">{SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); const f = METHODS.find(m => m.kind === k); if (f) pick(f) }}>{tx(l)}</button>)}</div></div>
+      <div className="mt-rule">{tx(L('Сделка = две стрелки в одну сторону. Теория — вероятностная идея, это одна стрелка; вторую даёт модель входа (или инструмент, где это указано).', 'A trade = two arrows the same way. A theory is a probabilistic idea — one arrow; the second comes from an entry model (or a tool, where stated).'))}</div>
+      {th && <><div className="mt-tabs">{list.map(m => <button key={m.code} className={'pick' + (m.code === th.code ? ' on' : '')} onClick={() => pick(m)}>{m.code} · {tx(m.name)}</button>)}</div>
+        <p className="mt-idea">{tx(th.idea)}</p>{th.note && <p className="mt-idea mt-note">{tx(th.note)}</p>}</>}
     </div>
+    {!th ? <div className="card empty mt">{tx(sec === 'model' ? L('Модели входа M1–M3 появятся здесь — пришли первую.', 'Entry models M1–M3 will appear here — send the first one.') : L('Пока пусто.', 'Nothing here yet.'))}</div> :
     <div className="mt-grid">
       <div className="card mt-stage">
         <div className="mt-bar">
-          <div className="seg">{th.branches.map(([k, l]) => <button key={k} className={branch === k ? "on" : ""} onClick={() => { setBranch(k); setStep(0); setProg(0); setPlay(true) }}>{tx(l)}</button>)}</div>
+          {multi ? <div className="seg">{th.branches.map(([k, l]) => <button key={k} className={branch === k ? 'on' : ''} onClick={() => { setBranch(k); setStep(0); setProg(0); setPlay(true) }}>{tx(l)}</button>)}</div> : <span className="note">{tx(th.branches[0][1])}</span>}
           <div className="mt-ctl">
             <button className="btn sm" aria-label="Previous step" disabled={step === 0} onClick={() => go(branch, step - 1)}>‹</button>
             <button className="btn sm" onClick={() => { if (!play && step === last && prog >= 1) { setStep(0); setProg(0) } setPlay(p => !p) }}>{play ? tx(L('Пауза', 'Pause')) : '▶'}</button>
             <button className="btn sm" aria-label="Next step" disabled={step === last} onClick={() => go(branch, step + 1)}>›</button></div>
         </div>
-        <Scene th={th} branch={branch} step={step} prog={prog} />
-        <div className="mt-cap"><b>{step + 1}. {tx(steps[step].t)}</b><span>{tx(steps[step].d)}</span></div>
-        <div className={'mt-odds' + (odds > 0 ? ' up' : odds < 0 ? ' dn' : '')}>
-          {odds === 0 ? tx(L('Ждём реакцию на уровне расширения', 'Waiting for the reaction at the expansion level'))
-            : odds > 0 ? tx(L('Идея: продолжение вероятнее разворота', 'Idea: continuation is more likely than a reversal')) : tx(L('Идея: разворот вероятнее продолжения · цель 0.5', 'Idea: a reversal is more likely than continuation · target 0.5'))}</div>
+        <Scene key={th.code} th={th} branch={branch} step={step} prog={prog} />
+        <div className="mt-cap"><b>{step + 1}. {tx(steps[step]?.t)}</b><span>{tx(steps[step]?.d)}</span></div>
+        <Arrows list={steps[step]?.arrows} />
       </div>
       <div className="card mt-steps">
         {th.branches.map(([k, l]) => <div key={k}>
-          <div className="mt-sh">{tx(l)}</div>
-          {[...th.base, ...th[k]].map((s, i) => (k === 'A' || i >= th.base.length) && <button key={i} className={'mt-step' + (branch === k && i === step ? ' on' : branch === k && i < step ? ' done' : '')} onClick={() => go(k, i)}>
+          {multi && <div className="mt-sh">{tx(l)}</div>}
+          {[...th.base, ...th[k]].map((s, i) => (k === th.branches[0][0] || i >= th.base.length) && <button key={i} className={'mt-step' + (branch === k && i === step ? ' on' : branch === k && i < step ? ' done' : '')} onClick={() => go(k, i)}>
             <i>{i + 1}</i><span><b>{tx(s.t)}</b><small>{tx(s.d)}</small></span></button>)}
         </div>)}
       </div>
-    </div>
+    </div>}
   </div>
 }
