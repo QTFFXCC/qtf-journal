@@ -95,43 +95,60 @@ function TimeField({ value, onChange, recent = [] }) {
   </div>
 }
 
-// Screenshot input: paste (Ctrl/Cmd+V anywhere in the form), drag & drop, a clipboard button, or a file.
-function ShotDrop({ img, onImage, onRemove, readOnly }) {
-  const [over, setOver] = useState(false), [msg, setMsg] = useState('')
-  const take = async f => { if (!f || !f.type?.startsWith('image/')) return false; onImage(await resizeImage(f, 1600)); setMsg(''); return true }
+// Screenshots: the first is the cover (t.img), the rest live in t.shots. Paste (Ctrl/Cmd+V anywhere in the form), drop several, or choose files.
+export const shotsOf = t => [...(t?.img || t?.imgPath ? [{ id: 'main', img: t.img, imgPath: t.imgPath }] : []), ...(t?.shots || [])]
+function Shots({ t, setT, readOnly }) {
+  const [over, setOver] = useState(false), [msg, setMsg] = useState(''), [view, setView] = useState(-1)
+  const list = shotsOf(t)
+  const addImgs = imgs => setT(p => {
+    let n = { ...p, shots: [...(p.shots || [])] }
+    for (const img of imgs) { if (!n.img && !n.imgPath) n = { ...n, img, imgPath: '' }; else n.shots.push({ id: uid().slice(0, 8), img, imgPath: '' }) }
+    return n
+  })
+  const take = async files => { const ok = [...(files || [])].filter(f => f?.type?.startsWith('image/')); if (!ok.length) return false; addImgs(await Promise.all(ok.map(f => resizeImage(f, 1600)))); setMsg(''); return true }
+  const remove = i => setT(p => {
+    if (i > 0 || !(p.img || p.imgPath)) { const k = (p.img || p.imgPath) ? i - 1 : i; return { ...p, shots: (p.shots || []).filter((_, j) => j !== k) } }
+    const [first, ...rest] = p.shots || []
+    return first ? { ...p, img: first.img, imgPath: first.imgPath || '', shots: rest } : { ...p, img: '', imgPath: '' }
+  })
   useEffect(() => {
     if (readOnly) return
-    const h = e => {
-      const f = [...(e.clipboardData?.items || [])].find(i => i.type.startsWith('image/'))?.getAsFile()
-      if (f) { e.preventDefault(); take(f) } // text pastes pass through untouched
-    }
+    const h = e => { const fs = [...(e.clipboardData?.items || [])].filter(i => i.type.startsWith('image/')).map(i => i.getAsFile()); if (fs.length) { e.preventDefault(); take(fs) } }
     window.addEventListener('paste', h); return () => window.removeEventListener('paste', h)
   }, [readOnly])
+  useEffect(() => { if (view < 0) return; const h = e => { if (e.key === 'ArrowRight') setView(v => (v + 1) % list.length); if (e.key === 'ArrowLeft') setView(v => (v - 1 + list.length) % list.length); if (e.key === 'Escape') { e.stopPropagation(); setView(-1) } }; window.addEventListener('keydown', h, true); return () => window.removeEventListener('keydown', h, true) }, [view, list.length])
   const fromClipboard = async () => {
     try {
-      for (const item of await navigator.clipboard.read()) {
-        const type = item.types.find(x => x.startsWith('image/'))
-        if (type) { await take(new File([await item.getType(type)], 'clip', { type })); return }
-      }
-      setMsg('No image in the clipboard')
+      const got = []
+      for (const item of await navigator.clipboard.read()) { const type = item.types.find(x => x.startsWith('image/')); if (type) got.push(new File([await item.getType(type)], 'clip', { type })) }
+      if (!(await take(got))) setMsg('No image in the clipboard')
     } catch { setMsg('Browser blocked clipboard access — press Ctrl/Cmd+V instead') }
   }
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)
-  if (readOnly) return img ? <a href={img} target="_blank" rel="noreferrer"><img className="shot" src={img} style={{ width: '100%', borderRadius: 12 }} /></a> : <div className="note">No screenshot</div>
+  const cur = list[view]
   return <div>
-    {img ? <div className="shotwrap"><img className="shot" src={img} />
-      <div className="shotbar"><button type="button" className="btn sm" onClick={fromClipboard}>Replace from clipboard</button>
-        <button type="button" className="btn sm danger" onClick={onRemove}>Remove</button></div></div>
-      : <label className={'dropzone' + (over ? ' over' : '')}
-        onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
-        onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0]) }}>
-        <input type="file" accept="image/*" hidden onChange={e => take(e.target.files[0])} />
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="9" cy="9" r="2" /><path d="M21 15l-5-5L5 21" /></svg>
-        <b className="dz-title">Paste a screenshot <kbd>{isMac ? '⌘' : 'Ctrl'}</kbd><kbd>V</kbd></b>
-        <span>or drop an image here · click to choose a file</span>
-        <button type="button" className="btn sm" onClick={e => { e.preventDefault(); fromClipboard() }}>Paste from clipboard</button>
-      </label>}
+    {list.length > 0 && <div className={'shots' + (list.length === 1 ? ' one' : '')}>{list.map((x, i) => <div key={x.id} className="shot-t">
+      {x.img ? <img src={x.img} alt="" onClick={() => setView(i)} /> : <div className="shot-ph">Loading…</div>}
+      {i === 0 && list.length > 1 && <span className="shot-cov">cover</span>}
+      {!readOnly && <button type="button" className="shot-x" aria-label="Remove screenshot" onClick={() => remove(i)}>×</button>}</div>)}</div>}
+    {readOnly && !list.length && <div className="note">No screenshot</div>}
+    {!readOnly && <label className={'dropzone' + (over ? ' over' : '') + (list.length ? ' compact' : '')}
+      onDragOver={e => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
+      onDrop={e => { e.preventDefault(); setOver(false); take(e.dataTransfer.files) }}>
+      <input type="file" accept="image/*" multiple hidden onChange={e => { take(e.target.files); e.target.value = '' }} />
+      {!list.length && <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="18" height="18" rx="4" /><circle cx="9" cy="9" r="2" /><path d="M21 15l-5-5L5 21" /></svg>}
+      <b className="dz-title">{list.length ? 'Add another screenshot' : 'Paste a screenshot'} <kbd>{isMac ? '⌘' : 'Ctrl'}</kbd><kbd>V</kbd></b>
+      <span>{list.length ? 'drop images here · click to choose files' : 'or drop images here · click to choose files · several at once'}</span>
+      <button type="button" className="btn sm" onClick={e => { e.preventDefault(); fromClipboard() }}>Paste from clipboard</button>
+    </label>}
     {msg && <div className="note" style={{ marginTop: 6 }}>{msg}</div>}
+    {cur && <div className="lightbox" role="dialog" aria-label="Screenshot" onClick={e => e.target === e.currentTarget && setView(-1)}>
+      {cur.img && <img src={cur.img} alt="" />}
+      <button type="button" className="lb-x" aria-label="Close" onClick={() => setView(-1)}>×</button>
+      {list.length > 1 && <><button type="button" className="lb-nav l" aria-label="Previous screenshot" onClick={() => setView(v => (v - 1 + list.length) % list.length)}>‹</button>
+        <button type="button" className="lb-nav r" aria-label="Next screenshot" onClick={() => setView(v => (v + 1) % list.length)}>›</button>
+        <span className="lb-n">{view + 1} / {list.length}</span></>}
+    </div>}
   </div>
 }
 
@@ -196,8 +213,7 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
         <button className={'l' + (t.onPlan === 'yes' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'yes' ? '' : 'yes')}>By plan</button>
         <button className={'s' + (t.onPlan === 'no' ? ' on' : '')} onClick={() => set('onPlan', t.onPlan === 'no' ? '' : 'no')}>Off plan</button></div></div>
       <div className="full"><label>Execution quality</label><div className="stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= t.rating ? 'on' : ''} onClick={() => set('rating', n)}>★</button>)}</div></div>
-      <div className="full"><label>Screenshot</label>
-        <ShotDrop readOnly={readOnly} img={t.img} onImage={img => setT(p => ({ ...p, img, imgPath: '' }))} onRemove={() => setT(p => ({ ...p, img: '', imgPath: '' }))} /></div>
+      <div className="full"><label>Screenshots</label><Shots t={t} setT={setT} readOnly={readOnly} /></div>
       <div className="full"><label>Note</label><textarea className="inp" rows={full ? 4 : 2} placeholder="Why you took it, what you learned…" value={t.note} onChange={e => set('note', e.target.value)} /></div>
     </div>
     {!readOnly && <button type="button" className="more-btn" onClick={() => setFull(!full)}>
@@ -268,7 +284,7 @@ export default function Trades({ trades: liveTrades, btTrades = [], allTrades, s
               <td>{t.date} <span style={{ color: '#838994' }}>{t.time}</span></td><td>{t.instr}</td><td><span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></td>
               <td>{accName(accounts, t)}{(a => a?.status === 'Funded' || a?.fromId ? <span className="ph funded">Funded</span> : null)(accOf(accounts, t))}</td><td style={{ fontWeight: 500 }}>{setupCode(t)}{t.onPlan === 'no' && <span className="tag" style={{ marginLeft: 6, color: '#f87171' }}>off-plan</span>}</td><td>{t.qty}</td><td className={tone(t.pnl)}><b>{money(+t.pnl, 2)}</b></td><td className={tone(+t.r)}>{t.r !== '' ? (+t.r).toFixed(2) : ''}</td>
               <td style={{ maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis' }}>{(t.tags || []).map(g => <span key={g} className="tag" style={{ marginRight: 4 }}>{g}</span>)}</td>
-              <td style={{ color: '#d4d4d8' }}>{'★'.repeat(t.rating || 0)}</td><td style={{ whiteSpace: 'nowrap' }}>{t.img ? '🖼' : ''}{cnt[t.id] ? <span className="ccount">💬 {cnt[t.id]}</span> : ''}</td></motion.tr>)}</AnimatePresence></tbody></table>
+              <td style={{ color: '#d4d4d8' }}>{'★'.repeat(t.rating || 0)}</td><td style={{ whiteSpace: 'nowrap' }}>{t.img || t.imgPath ? '🖼' + ((t.shots || []).length ? ' ' + (1 + t.shots.length) : '') : ''}{cnt[t.id] ? <span className="ccount">💬 {cnt[t.id]}</span> : ''}</td></motion.tr>)}</AnimatePresence></tbody></table>
           : <div className="empty">No matching trades</div>}
       </div>}
 
@@ -276,6 +292,7 @@ export default function Trades({ trades: liveTrades, btTrades = [], allTrades, s
         {rows.map((t, i) => <motion.div key={t.id} className="card" style={{ padding: 0, overflow: 'hidden', cursor: 'pointer' }} onClick={() => open(t)}>
           <div style={{ height: 150, background: t.img ? `url(${t.img}) center/cover` : `linear-gradient(135deg, ${+t.pnl >= 0 ? 'rgba(63,207,142,.10)' : 'rgba(242,85,90,.10)'}, rgba(255,255,255,.015))`, display: 'grid', placeItems: 'center', position: 'relative' }}>
             {!t.img && <span style={{ fontSize: 30, fontWeight: 700, opacity: .35 }}>{t.instr}</span>}
+            {(t.shots || []).length > 0 && <span className="shot-n">🖼 {1 + t.shots.length}</span>}
             <b className={tone(+t.pnl)} style={{ position: 'absolute', right: 10, top: 10, background: 'rgba(0,0,0,.7)', padding: '3px 10px', borderRadius: 999 }}>{money(+t.pnl)}</b></div>
           <div style={{ padding: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}><b>{t.instr} <span className={'tag ' + t.side.toLowerCase()}>{t.side}</span></b><span style={{ color: '#838994', fontSize: 12 }}>{t.date}</span></div>

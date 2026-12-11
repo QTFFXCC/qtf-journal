@@ -353,8 +353,8 @@ const M2 = {
 const y22 = f => 340 - f * 280                        // big range: 0 = low (y 340), 1 = high (y 60)
 const M22 = {
   code: 'M2.2', kind: 'model', name: L('Реаккумуляция через две середины', 'Reaccumulation through two middles'),
-  idea: L('Та же модель 2, только через две середины: цена уходит выше середины большого диапазона, а затем в малом диапазоне реагирует на его середину, сносит деманд без закрепления и закрепляется выше реакции. Стоп — за точкой 2 (снесённый лой).',
-    'The same model 2, through two middles: price runs above the middle of the big range, then in the small range reacts at its middle, sweeps demand without a hold and holds above the reaction. The stop goes beyond point 2 (the swept low).'),
+  idea: L('Та же модель 2, только через две середины: цена уходит выше середины большого диапазона, а затем в малом диапазоне реагирует на его середину, сносит деманд без закрепления и закрепляется выше реакции. Стоп — за самым лоем.',
+    'The same model 2, through two middles: price runs above the middle of the big range, then in the small range reacts at its middle, sweeps demand without a hold and holds above the reaction. The stop goes beyond the lowest low.'),
   branches: [['A', L('Лонг', 'Long')]],
   geo: { A: { s: [30, 396], hi: [150, y22(1)], lo: [330, y22(0)], h2: [400, 170], d: [440, 282], b: [470, 226], p2: [496, 296], e: [532, 214], up: [612, 96] } },
   ov: g => ({
@@ -368,7 +368,7 @@ const M22 = {
     n2: { type: 'label', at: [g.p2[0] - 16, g.p2[1] + 20], text: '2', cls: 'pt' },
     hold: { type: 'candles', at: [g.e[0] + 6, g.b[1] - 13] },
     entry: { type: 'ring', at: g.e, text: L('вход', 'entry'), tat: [g.e[0] - 16, g.e[1] - 12], anchor: 'end' },
-    stop: { type: 'hline', y: g.p2[1] + 12, x1: g.p2[0] - 20, x2: 620, color: RED, text: L('стоп — за точкой 2', 'stop — beyond point 2'), tx: 612, ty: g.p2[1] + 28, anchor: 'end' },
+    stop: { type: 'hline', y: g.lo[1] + 12, x1: g.lo[0] - 20, x2: 620, color: RED, text: L('стоп — за самым лоем', 'stop — beyond the lowest low'), tx: 612, ty: g.lo[1] + 28, anchor: 'end' },
   }),
   base: [
     { t: L('Большой диапазон', 'The big range'), d: L('Импульс и коррекция формируют большой диапазон.', 'An impulse and a correction form the big range.'), to: ['s', 'hi', 'lo'], show: ['big'] },
@@ -376,7 +376,7 @@ const M22 = {
     { t: L('Малый диапазон', 'The small range'), d: L('Откат до деманда — малый диапазон.', 'A pullback to demand — the small range.'), to: ['d'], show: ['dem', 'demL'] },
     { t: L('Реакция на середину 2', 'Reaction at middle 2'), d: L('Отскок упирается в середину малого диапазона.', 'The bounce stalls at the middle of the small range.'), to: ['b'], show: ['mid2'] },
     { t: L('Снос деманда', 'Demand swept'), d: L('Цена сносит деманд без закрепления.', 'Price sweeps demand without a hold.'), to: ['p2'], show: ['sw', 'n2'] },
-    { t: L('Закрепление — вход', 'Hold — entry'), d: L('Закрепление выше середины 2. Вход; стоп за точкой 2.', 'A hold above middle 2. Entry; the stop goes beyond point 2.'), to: ['e'], show: ['hold', 'entry', 'stop'], hide: ['sw'], arrows: [['up', MDL]] },
+    { t: L('Закрепление — вход', 'Hold — entry'), d: L('Закрепление выше середины 2. Вход; стоп за самым лоем.', 'A hold above middle 2. Entry; the stop goes beyond the lowest low.'), to: ['e'], show: ['hold', 'entry', 'stop'], hide: ['sw'], arrows: [['up', MDL]] },
     { t: L('Реализация', 'The move plays out'), d: L('Модель — одна стрелка; вторую даёт теория или инструмент в ту же сторону.', 'The model is one arrow; the second comes from a theory or a tool the same way.'), to: ['up'], arrows: [['up', MDL], ['up', L('Теория / инструмент', 'Theory / tool')]] },
   ],
   A: [],

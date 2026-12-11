@@ -6,12 +6,12 @@ export const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSess
 
 const BUCKET = 'screenshots'
 // fingerprint of a record as stored in the cloud (images travel separately via Storage)
-const strip = x => { const { img, ...rest } = x; return rest }
+const strip = x => { const { img, ...rest } = x; return Array.isArray(rest.shots) ? { ...rest, shots: rest.shots.map(({ img, ...s }) => s) } : rest }
 export const hashOf = x => JSON.stringify(strip(x))
 
-async function uploadImg(uid, t) {
+async function uploadImg(uid, t, suffix = '') {
   const blob = await (await fetch(t.img)).blob()
-  const path = `${uid}/${t.id}.jpg`
+  const path = `${uid}/${t.id}${suffix}.jpg`
   const { error } = await sb.storage.from(BUCKET).upload(path, blob, { upsert: true, contentType: blob.type || 'image/jpeg' })
   if (error) throw error
   return path
@@ -26,8 +26,16 @@ export async function downloadImg(path) {
 export async function uploadPendingImages(uid, trades) {
   let changed = false
   const out = []
-  for (const t of trades) {
-    if (t.img && t.img.startsWith('data:') && !t.imgPath) { try { out.push({ ...t, imgPath: await uploadImg(uid, t) }); changed = true; continue } catch (e) { console.warn('image upload failed', e) } }
+  for (let t of trades) {
+    if (t.img && t.img.startsWith('data:') && !t.imgPath) { try { t = { ...t, imgPath: await uploadImg(uid, t) }; changed = true } catch (e) { console.warn('image upload failed', e) } }
+    if (Array.isArray(t.shots) && t.shots.some(s => s.img?.startsWith('data:') && !s.imgPath)) {
+      const shots = []
+      for (const s of t.shots) {
+        if (s.img?.startsWith('data:') && !s.imgPath) { try { shots.push({ ...s, imgPath: await uploadImg(uid, { id: t.id, img: s.img }, '_' + s.id) }); changed = true; continue } catch (e) { console.warn('image upload failed', e) } }
+        shots.push(s)
+      }
+      t = { ...t, shots }
+    }
     out.push(t)
   }
   return changed ? out : null

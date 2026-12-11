@@ -51,11 +51,19 @@ export function useJournal() {
       if (owner.current !== uid) return
       try { const img = await downloadImg(t.imgPath); set(cur => cur.map(x => x.id === t.id && !x.img ? { ...x, img } : x)) } catch {}
     }
+    for (const t of list.filter(t => (t.shots || []).some(s => s.imgPath && !s.img))) for (const sh of t.shots.filter(s => s.imgPath && !s.img)) {
+      if (owner.current !== uid) return
+      try { const img = await downloadImg(sh.imgPath); set(cur => cur.map(x => x.id === t.id ? { ...x, shots: (x.shots || []).map(y => y.id === sh.id && !y.img ? { ...y, img } : y) } : x)) } catch {}
+    }
   }
   async function upload(u, list, set) {
     const up = await uploadPendingImages(u, list); if (!up) return list
     const paths = new Map(up.filter(t => t.imgPath).map(t => [t.id, t]))
-    set(cur => cur.map(t => { const x = paths.get(t.id); return x && !t.imgPath && t.img === x.img ? { ...t, imgPath: x.imgPath } : t }))
+    const byId = new Map(up.map(t => [t.id, t]))
+    set(cur => cur.map(t => { const x = paths.get(t.id); let n = x && !t.imgPath && t.img === x.img ? { ...t, imgPath: x.imgPath } : t
+      const u = byId.get(t.id)
+      if (u?.shots && n.shots?.some(s => !s.imgPath)) n = { ...n, shots: n.shots.map(s => { const m = u.shots.find(y => y.id === s.id); return m && !s.imgPath && m.imgPath && m.img === s.img ? { ...s, imgPath: m.imgPath } : s }) }
+      return n }))
     return up
   }
   async function save() {

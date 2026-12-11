@@ -195,8 +195,12 @@ function StudentView({ p, mentor, me, L, onBack, students = [] }) {
     if (!d) return
     let alive = true
     ;(async () => { const { downloadImg } = await import('./cloud')
-      for (const k of ['certs', 'trades']) for (const t of d[k].filter(t => t.imgPath && !t.img).slice(0, 200)) {
-        try { const img = await downloadImg(t.imgPath); if (!alive) return; setD(x => ({ ...x, [k]: x[k].map(y => y.id === t.id ? { ...y, img } : y) })) } catch {}
+      const put = (id, f) => setD(x => { const m = l => (l || []).map(y => y.id === id ? f(y) : y); return { ...x, trades: m(x.trades), btTrades: m(x.btTrades), allTrades: m(x.allTrades), certs: m(x.certs) } })
+      for (const k of ['certs', 'trades', 'btTrades']) for (const t of (d[k] || []).filter(t => t.imgPath && !t.img).slice(0, 300)) {
+        try { const img = await downloadImg(t.imgPath); if (!alive) return; put(t.id, y => ({ ...y, img })) } catch {}
+      }
+      for (const k of ['trades', 'btTrades']) for (const t of (d[k] || []).filter(t => (t.shots || []).some(s => s.imgPath && !s.img)).slice(0, 200)) for (const sh of t.shots.filter(s => s.imgPath && !s.img)) {
+        try { const img = await downloadImg(sh.imgPath); if (!alive) return; put(t.id, y => ({ ...y, shots: (y.shots || []).map(z => z.id === sh.id ? { ...z, img } : z) })) } catch {}
       } })()
     return () => { alive = false }
   }, [!!d])
