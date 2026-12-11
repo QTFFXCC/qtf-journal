@@ -1128,3 +1128,5 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .qk-b.on{background:#f4f4f5;color:#0a0a0b;border-color:#f4f4f5}
 @media (hover:hover) and (pointer:fine){.qk-b:hover{color:#fff;border-color:rgba(255,255,255,.3)}}
 .edge-you td{background:rgba(255,255,255,.04)}
+.addt{margin-top:8px;padding:10px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02)}
+.addt-row{display:grid;grid-template-columns:1fr 1fr auto;gap:6px}

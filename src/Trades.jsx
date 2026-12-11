@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 const ImportTrades = lazy(() => import('./Import'))
 import { AnimatePresence, motion } from 'framer-motion'
 import Calendar from './Calendar'
-import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS } from './config'
+import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS, TICKER_PRESETS } from './config'
 import { hasSetup, parseSetupCode, setupCode } from './setup'
 import { tradeRisk, tradeWarnings } from './risk'
 import { accName, accOf, calcPnl, calcR, money, resizeImage, tone, todayStr, uid, ymd } from './utils'
@@ -13,7 +13,7 @@ const isOpenAcc = a => !['Blown', 'Failed', 'Passed'].includes(a.status)
 const lastAcc = (accounts, trades = []) => { const open = accounts.filter(isOpenAcc)
   const last = [...trades].sort((x, y) => (x.date + (x.time || '')).localeCompare(y.date + (y.time || ''))).reverse().find(t => open.some(a => a.id === t.accountId))
   return open.find(a => a.id === last?.accountId) || open[0] || accounts[0] }
-const blank = (accounts, trades) => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', ...(a => ({ accountId: a?.id || '', account: a?.name || '' }))(lastAcc(accounts, trades)), setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
+const blank = (accounts, trades, settings) => ({ id: uid(), date: todayStr(), time: new Date().toTimeString().slice(0, 5), instr: 'NQ', side: 'Long', ...(a => ({ accountId: a?.id || '', account: a?.name || '' }))(accounts.find(a => a.id === settings?.lastAccId && isOpenAcc(a)) || lastAcc(accounts, trades)), setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '',
   entry: '', exit: '', stop: '', qty: 1, fees: '', pnl: '', r: '', mae: '', mfe: '', maeR: '', mfeR: '', holdMin: '', tags: [], rating: 3, emotion: EMOTIONS[0], mistake: 'None', note: '', img: '' })
 
 function TagPicker({ value, onChange, known }) {
@@ -137,11 +137,28 @@ function ShotDrop({ img, onImage, onRemove, readOnly }) {
 
 const DETAIL_KEYS = ['entry', 'exit', 'stop', 'qty', 'fees', 'holdMin', 'emotion', 'mistake']
 const hasDetails = t => { const b = blank([], []); return DETAIL_KEYS.some(k => t[k] !== '' && t[k] != null && String(t[k]) !== String(b[k] ?? '')) || (t.tags || []).length > 0 }
+// add your own ticker: symbol + $ per 1.0 move (P&L from points needs it)
+function AddTicker({ settings, onAdd }) {
+  const [k, setK] = useState(''), [pv, setPv] = useState('')
+  const mine = settings?.instruments || {}
+  const sym = k.trim().toUpperCase().replace(/[^A-Z0-9!._-]/g, '')
+  const ok = sym && +pv > 0 && !(INSTRUMENTS[sym] && !INSTRUMENTS[sym].custom)
+  return <div className="addt">
+    <div className="addt-row"><input className="inp" placeholder="Ticker, e.g. ES" value={k} autoCapitalize="characters" autoCorrect="off" onChange={e => setK(e.target.value)} />
+      <input className="inp" inputMode="decimal" placeholder="$ per 1.0 move" value={pv} onChange={e => setPv(e.target.value.replace(',', '.'))} onKeyDown={e => e.key === 'Enter' && ok && onAdd(sym, { label: sym, pv: +pv })} />
+      <button type="button" className="btn sm primary" disabled={!ok} onClick={() => onAdd(sym, { label: sym, pv: +pv })}>Add</button></div>
+    <div className="quick-t">{TICKER_PRESETS.filter(([s]) => !INSTRUMENTS[s]).map(([s, v]) => <button key={s} type="button" className="qt" title={`$${v} per 1.0`} onClick={() => onAdd(s, { label: s, pv: v })}>{s}</button>)}</div>
+    {sym && INSTRUMENTS[sym] && !INSTRUMENTS[sym].custom && <div className="note">{sym} is already in the list.</div>}
+    {Object.keys(mine).length > 0 && <div className="note" style={{ marginTop: 4 }}>Yours: {Object.entries(mine).map(([s, o]) => `${s} ($${o.pv})`).join(' · ')} — edit or remove in Trades → Commissions.</div>}
+  </div>
+}
+
 function Form({ init, accounts, known, comm, dims, settings, setSettings, allTrades, onSave, onDelete, onClose, isNew , readOnly, comments }) {
   const [full, setFullS] = useState(() => !!settings?.tradeFormFull || hasDetails(init) || readOnly)
   const setFull = v => { setFullS(v); setSettings?.(s => ({ ...s, tradeFormFull: v })) }   // remembered for next time
   const [t, setT] = useState({ tags: [], mae: '', mfe: '', maeR: '', mfeR: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
   const set = (k, v) => setT(p => ({ ...p, [k]: v }))
+  const [addT, setAddT] = useState(false)
   const auto = () => {
     const gross = calcPnl(t); if (gross === null) return
     const fees = t.fees !== '' ? +t.fees : +((comm?.[t.instr] || 0) * (+t.qty || 1)).toFixed(2)
@@ -159,7 +176,12 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
         <div className="quick-t">{[['Today', 0], ['Yesterday', 1]].map(([l, n]) => { const d = new Date(); d.setDate(d.getDate() - n); const v = ymd(d)
           return <button key={l} type="button" className={'qt' + (t.date === v ? ' on' : '')} onClick={() => set('date', v)}>{l}</button> })}</div></div>
       <div><label>Entry time</label><TimeField value={t.time} onChange={v => set('time', v)} recent={allTrades} /></div>
-      <div><label>Instrument</label>{sel('instr', Object.entries(INSTRUMENTS).map(([v, o]) => ({ v, l: o.label })))}</div>
+      <div><label>Instrument</label>
+        <div style={{ display: 'flex', gap: 6 }}><select className="sel" style={{ flex: 1 }} value={t.instr} onChange={e => set('instr', e.target.value)}>
+          {Object.entries(INSTRUMENTS).map(([v, o]) => <option key={v} value={v}>{o.label}</option>)}
+          {t.instr && !INSTRUMENTS[t.instr] && <option value={t.instr}>{t.instr}</option>}</select>
+          {setSettings && !readOnly && <button type="button" className="btn sm" title="Add a ticker" onClick={() => setAddT(v => !v)}>{addT ? '×' : '+'}</button>}</div>
+        {addT && <AddTicker settings={settings} onAdd={(k, o) => { setSettings(s => ({ ...s, instruments: { ...(s.instruments || {}), [k]: o } })); set('instr', k); setAddT(false) }} />}</div>
       <div><label>Side</label><div className="seg"><button className={'l' + (t.side === 'Long' ? ' on' : '')} onClick={() => set('side', 'Long')}>Long</button><button className={'s' + (t.side === 'Short' ? ' on' : '')} onClick={() => set('side', 'Short')}>Short</button></div></div>
       <div><label>Account</label>{accounts.length ? <><select className="sel" value={t.accountId} onChange={e => setT(p => ({ ...p, accountId: e.target.value, account: accounts.find(a => a.id === e.target.value)?.name || '' }))}><option value="">—</option>
         {accounts.filter(isOpenAcc).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -215,7 +237,8 @@ export default function Trades({ trades: liveTrades, btTrades = [], allTrades, s
     (!f.instr || t.instr === f.instr) && (!f.account || accName(accounts, t) === f.account) && (!f.side || t.side === f.side) && (!f.tag || (t.tags || []).includes(f.tag)) &&
     (!f.res || (f.res === 'win' ? t.pnl > 0 : t.pnl < 0)) && (!q || (setupCode(t) + ' ' + JSON.stringify({ ...t, img: '' })).toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => { const x = a[sort.k], y = b[sort.k]; const n = typeof x === 'number'; return (n ? x - y : String(x).localeCompare(String(y))) * sort.d || (a.time || '').localeCompare(b.time || '') * sort.d }), [trades, q, f, sort])
-  const save = t => { setTrades(allTrades.some(x => x.id === t.id) ? allTrades.map(x => x.id === t.id ? t : x) : [...allTrades, t]); setEdit(null) }
+  const save = t => { if (t.accountId && t.accountId !== settings?.lastAccId) setSettings?.(s => ({ ...s, lastAccId: t.accountId }))
+    setTrades(allTrades.some(x => x.id === t.id) ? allTrades.map(x => x.id === t.id ? t : x) : [...allTrades, t]); setEdit(null) }
   useEffect(() => { const h = e => e.key === 'Escape' && setEdit(null); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [])
   const open = t => setEdit({ t, isNew: false })
   const th = (k, l) => <th onClick={() => setSort(s => ({ k, d: s.k === k ? -s.d : -1 }))}>{l}{sort.k === k ? (sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>
@@ -231,7 +254,7 @@ export default function Trades({ trades: liveTrades, btTrades = [], allTrades, s
         <div style={{ flex: 1 }} /><span style={{ color: '#838994' }}>{rows.length} trades</span>
         {!readOnly && <button className={'btn' + (showComm ? ' primary' : '')} onClick={() => setShowComm(!showComm)} aria-expanded={showComm}>⚙ Commissions</button>}
         {!readOnly && <button className="btn" onClick={() => setImp(true)}>Import</button>}
-        {!readOnly && <button className="btn primary" onClick={() => setEdit({ t: blank(accounts, allTrades), isNew: true })}>+ Trade</button>}</div>
+        {!readOnly && <button className="btn primary" onClick={() => setEdit({ t: blank(accounts, allTrades, settings), isNew: true })}>+ Trade</button>}</div>
       {showComm && <CommissionsEditor settings={settings} setSettings={setSettings} />}
       {imp && <div className="imp-modal" role="dialog" aria-label="Import trades" onClick={e => e.target === e.currentTarget && setImp(false)}>
         <div className="card imp-card"><div className="imp-h"><b>Import trades from your platform</b><button className="lk-x" aria-label="Close" onClick={() => setImp(false)}>×</button></div>

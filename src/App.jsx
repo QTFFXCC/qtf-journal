@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { applyInstruments } from './config'
 import Music from './Music'
 import { MotionConfig } from 'framer-motion'
 import { Logo } from './ui'
@@ -86,6 +87,7 @@ function Workspace({ j }) {
   const setTab = k => { setTabS(k); if (LIFE_TABS.includes(k)) setSpace('life'); else if (!BOTH.includes(k)) setSpace('trade'); if (!BOTH.includes(k)) last.current[LIFE_TABS.includes(k) ? 'life' : 'trade'] = k }
   const goSpace = sp => { setSpace(sp); setTabS(last.current[sp]) }
   const { trades, setTrades, accounts, setAccounts, days, setDays, certs, setCerts, settings, setSettings } = j
+  applyInstruments(settings?.instruments)
   const cloud = j
   const comments = useComments(j.user.id, j.user.id)
   const L = useLearning()

@@ -27,5 +27,12 @@ export function CommissionsEditor({ settings, setSettings }) {
   return <div className="card comm-card"><h3>Commissions (round turn, per contract)</h3>
     <p className="note">Used to turn gross into net P&L — in the trade form and when importing gross reports. Enter your broker / firm rates.</p>
     <div className="form" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(130px,1fr))' }}>{Object.entries(INSTRUMENTS).map(([k, o]) =>
-      <div key={k}><label>{o.label}</label><NumInput min={0} value={settings.comm?.[k] ?? 0} onChange={v => setSettings(s => ({ ...s, comm: { ...(s.comm || {}), [k]: v } }))} /></div>)}</div></div>
+      <div key={k}><label>{o.label}</label><NumInput min={0} value={settings.comm?.[k] ?? 0} onChange={v => setSettings(s => ({ ...s, comm: { ...(s.comm || {}), [k]: v } }))} /></div>)}</div>
+    {Object.keys(settings.instruments || {}).length > 0 && <>
+      <h3 style={{ marginTop: 18 }}>Your tickers</h3>
+      <p className="note">$ value of a 1.0 price move per contract — used to turn points into P&L. Add more from the trade form (+ next to Instrument).</p>
+      <div className="form" style={{ gridTemplateColumns: 'repeat(auto-fill,minmax(150px,1fr))' }}>{Object.entries(settings.instruments).map(([k, o]) =>
+        <div key={k}><label style={{ display: 'flex', justifyContent: 'space-between' }}>{k} · $ per 1.0<a style={{ cursor: 'pointer', color: 'var(--mut)' }} title="Remove ticker (trades keep their symbol)" onClick={() => setSettings(s => { const n = { ...(s.instruments || {}) }; delete n[k]; return { ...s, instruments: n } })}>×</a></label>
+          <NumInput min={0} value={o.pv} onChange={v => setSettings(s => ({ ...s, instruments: { ...(s.instruments || {}), [k]: { ...o, pv: v } } }))} /></div>)}</div></>}
+  </div>
 }

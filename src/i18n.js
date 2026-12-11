@@ -274,6 +274,12 @@ const RU = {
   'Drawdown after a payout': 'Просадка после выплаты',
   'Unchanged': 'Не меняется',
   'Locks at the starting balance': 'Фиксируется на стартовом балансе',
+  'Add a ticker': 'Добавить тикер',
+  'Ticker, e.g. ES': 'Тикер, напр. ES',
+  '$ per 1.0 move': '$ за движение 1.0',
+  'Your tickers': 'Твои тикеры',
+  '$ value of a 1.0 price move per contract — used to turn points into P&L. Add more from the trade form (+ next to Instrument).': 'Стоимость движения цены на 1.0 за контракт — нужна, чтобы пересчитать пункты в P&L. Новые тикеры добавляются в форме сделки (+ рядом с инструментом).',
+  'Remove ticker (trades keep their symbol)': 'Удалить тикер (сделки сохранят символ)',
   'Focus music': 'Музыка для фокуса', 'Keeps playing on every page': 'Играет на любой странице', 'Live radio': 'Живое радио', 'Sounds · work offline': 'Звуки · работают без интернета', 'Your YouTube': 'Свой YouTube',
   'Brown noise': 'Коричневый шум', 'deep, like a distant waterfall': 'глубокий, как далёкий водопад', 'Rain': 'Дождь', 'steady rain on a window': 'ровный дождь за окном', 'Pink noise': 'Розовый шум', 'softer than white noise': 'мягче белого шума',
   'chilled electronic': 'спокойная электроника', 'instrumental hip-hop': 'инструментальный хип-хоп', 'deep ambient': 'глубокий эмбиент', 'atmospheric, no beats': 'атмосферный, без битов', 'mid-tempo electronica': 'электроника, средний темп',
@@ -381,6 +387,7 @@ Object.assign(RU, {
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many }
 const PATTERNS = [
+  [/^Yours: (.+) — edit or remove in Trades → Commissions\.$/, (m, a) => `Твои: ${a} — изменить или удалить: Сделки → Комиссии.`], [/^(.+) is already in the list\.$/, (m, a) => `${a} уже есть в списке.`], [/^(.+) · \$ per 1\.0$/, (m, a) => `${a} · $ за 1.0`],
   [/^Each time profit reaches (.+), you withdraw (\d+)% of it \(× (\d+)% split\)\.$/, (m, a, b, c) => `Каждый раз, когда прибыль доходит до ${a}, выводишь ${b}% от неё (× сплит ${c}%).`],
   [/^(\d+)% at 1:1$/, (m, n) => `${n}% при 1:1`], [/^([+−-]?[\d.]+)R \/ trade$/, (m, n) => `${n}R / сделку`], [/^Win rate at 1:([\d.]+)$/, (m, n) => `Винрейт при 1:${n}`],
   [/^([⅒⅕¼⅓]) DD$/, (m, n) => `${n} DD`],

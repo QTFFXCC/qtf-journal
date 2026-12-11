@@ -7,7 +7,7 @@ import { parseCSV, uid } from './utils'
 // which are paired FIFO into round trips. Anything else → map the columns by hand.
 
 const num = v => { if (v == null) return NaN; let s = String(v).trim().replace(/[$\s]/g, ''); if (!s) return NaN; const neg = /^\(.*\)$/.test(s) || /^-/.test(s); s = s.replace(/[()$,\s]/g, '').replace(/^-/, ''); const n = parseFloat(s); return isNaN(n) ? NaN : neg ? -n : n }
-const ROOTS = Object.keys(INSTRUMENTS).filter(k => k !== 'Other').sort((a, b) => b.length - a.length)
+const roots = () => Object.keys(INSTRUMENTS).filter(k => k !== 'Other').sort((a, b) => b.length - a.length)
 const ALIAS = { ENQ: 'NQ', EP: 'ES', GCE: 'GC', SIE: 'SI' }
 export function rootOf(sym) {
   let s = String(sym || '').toUpperCase().replace(/^[/@]|^F\.US\./, '').replace(/[^A-Z0-9 .-]/g, '').trim()
@@ -15,7 +15,7 @@ export function rootOf(sym) {
   if (ALIAS[s]) return ALIAS[s]
   const m = s.match(/^([A-Z]{1,4}?)([FGHJKMNQUVXZ]\d{1,2})?$/); const base = m ? m[1] : s
   if (ALIAS[base]) return ALIAS[base]
-  return ROOTS.find(r => base === r) || ROOTS.find(r => s.startsWith(r) && /^[FGHJKMNQUVXZ]\d{1,2}$/.test(s.slice(r.length))) || null
+  const ROOTS = roots(); return ROOTS.find(r => base === r) || ROOTS.find(r => s.startsWith(r) && /^[FGHJKMNQUVXZ]\d{1,2}$/.test(s.slice(r.length))) || null
 }
 const PV = { ES: 50, MES: 5, YM: 5, MYM: .5, RTY: 50, M2K: 5, CL: 1000, MCL: 100, SIL: 1000 }
 const pvOf = r => INSTRUMENTS[r]?.pv ?? PV[r] ?? 1
