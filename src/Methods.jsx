@@ -150,8 +150,113 @@ const I1 = {
   A: [],
 }
 
+// ——— I2 · FVG ———
+const I2 = {
+  code: 'I2', kind: 'tool', name: L('FVG — опорная зона', 'FVG — a support zone'),
+  idea: L('FVG — зона между диапазонами, концентрация ликвидности: уровень, где цена для стороны была очень привлекательной. Цена прошла предложение 1 и сформировала второй свинг, не протестировав его, — значит, даже по высокой цене был интерес покупать. FVG = сильная инициатива стороны.',
+    'An FVG is the zone between ranges — a concentration of liquidity, a level where the price was very attractive to one side. Price went through supply 1 and formed a second swing without testing it, so there was interest to buy even at a high price. FVG = strong initiative from one side.'),
+  branches: [['A', L('Бычий FVG', 'Bullish FVG')]],
+  geo: { A: { s: [40, 392], p1: [160, 250], p11: [228, 348], p2: [322, 82], p12: [372, 150], up: [470, 12] } },
+  ov: g => ({
+    l1: { type: 'hline', y: g.p1[1], x1: g.p1[0], x2: 470, color: '#fff', faint: true },
+    n1: { type: 'label', at: [g.p1[0] - 22, g.p1[1] + 6], text: '1', cls: 'pt' },
+    n11: { type: 'label', at: [g.p11[0] + 6, g.p11[1] + 26], text: '1.1', cls: 'pt' },
+    n2: { type: 'label', at: [g.p2[0] - 24, g.p2[1] + 4], text: '2', cls: 'pt' },
+    s2: { type: 'label', at: [g.p2[0] - 36, g.p2[1] - 20], text: L('столкновение с предложением', 'meets supply'), cls: 'tag' },
+    l12: { type: 'hline', y: g.p12[1], x1: g.p12[0], x2: 560, color: '#fff', faint: true },
+    n12: { type: 'label', at: [g.p12[0] + 10, g.p12[1] + 26], text: '1.2', cls: 'pt' },
+    gap: { type: 'band', ys: [[g.p12[1], g.p1[1]]], x1: 150, x2: 624, strong: true, text: L('FVG — опорная зона', 'FVG — support zone'), tat: [612, g.p12[1] + 52], anchor: 'end' },
+  }),
+  base: [
+    { t: L('Предложение 1', 'Supply 1'), d: L('Импульс сталкивается с предложением — точка 1.', 'The impulse meets supply — point 1.'), to: ['s', 'p1'], show: ['l1', 'n1'] },
+    { t: L('Откат', 'Pullback'), d: L('Откат — точка 1.1.', 'A pullback — point 1.1.'), to: ['p11'], show: ['n11'] },
+    { t: L('Второй свинг', 'Second swing'), d: L('Цена проходит предложение 1 и снова сталкивается с предложением — точка 2.', 'Price goes through supply 1 and meets supply again — point 2.'), to: ['p2'], show: ['n2', 's2'] },
+    { t: L('Без теста точки 1', 'No test of point 1'), d: L('Откат 1.2 не доходит до 1: даже по такой высокой цене есть интерес покупать.', 'Pullback 1.2 never reaches 1: there is interest to buy even at this high price.'), to: ['p12'], show: ['l12', 'n12'] },
+    { t: L('FVG', 'FVG'), d: L('Зона между 1 и 1.2 — FVG: сильная инициатива покупателя, опорная зона и концентрация ликвидности.', 'The zone between 1 and 1.2 is the FVG: strong buyer initiative, a support zone and a concentration of liquidity.'), to: ['up'], show: ['gap'] },
+  ],
+  A: [],
+}
+
+// ——— I4 · consolidation ———
+const CT = 170, CB = 250, CM = (CT + CB) / 2
+const I4 = {
+  code: 'I4', kind: 'tool', name: L('Консолидация', 'Consolidation'),
+  idea: L('Границы консолидации — концентрация высокой ликвидности, а сама консолидация — справедливая цена (fair price). Поэтому высоковероятно торговать возврат в неё или продолжение после закрепления за границей.',
+    'The edges of a consolidation are concentrations of liquidity, and the consolidation itself is fair price. So it is high-probability to trade the return into it, or the continuation after price holds outside an edge.'),
+  branches: [['A', L('Возврат', 'Return')], ['B', L('Продолжение', 'Continuation')]],
+  geo: {
+    A: { s: [30, 360], a: [110, 176], b: [150, 246], c: [195, 174], d: [240, 248], e: [285, 172], f: [330, 244], x: [372, 205], br: [412, 128], back: [446, 210], tgt: [540, CB - 2] },
+    B: { s: [30, 360], a: [110, 176], b: [150, 246], c: [195, 174], d: [240, 248], e: [285, 172], f: [330, 244], x: [372, 205], br: [412, 118], rt: [448, CT - 6], tgt: [580, 30] },
+  },
+  ov: g => ({
+    top: { type: 'hline', y: CT, x1: 100, x2: 620, color: GOLD },
+    bot: { type: 'hline', y: CB, x1: 100, x2: 620, color: GOLD },
+    box: { type: 'band', ys: [[CT, CB]], x1: 100, x2: 400, text: L('fair price — справедливая цена', 'fair price'), tat: [240, CB + 22], anchor: 'middle' },
+    liq: { type: 'label', at: [612, CT - 8], text: L('ликвидность', 'liquidity'), cls: 'tag', anchor: 'end' },
+    out: { type: 'label', at: [g.br[0], g.br[1] - 14], text: L('выход за границу', 'break of the edge'), cls: 'tag' },
+    ret: { type: 'label', at: [g.back?.[0] + 14, (g.back?.[1] || 0) - 4], text: L('возврат внутрь', 'back inside'), cls: 'tag', anchor: 'start' },
+    tgtA: { type: 'ring', at: g.tgt, text: L('противоположная граница', 'the opposite edge'), tat: [g.tgt[0], g.tgt[1] + 24] },
+    hold: { type: 'candles', at: [(g.rt?.[0] || 0) + 8, CT - 13] },
+    tgtB: { type: 'label', at: [g.tgt[0] - 8, g.tgt[1] + 24], text: L('продолжение', 'continuation'), cls: 'tag', anchor: 'end' },
+  }),
+  base: [
+    { t: L('Консолидация', 'Consolidation'), d: L('Цена ходит между двумя границами. Внутри — справедливая цена, на границах — ликвидность.', 'Price moves between two edges. Inside is fair price; the edges hold liquidity.'), to: ['s', 'a', 'b', 'c', 'd', 'e', 'f', 'x'], show: ['top', 'bot', 'box', 'liq'] },
+    { t: L('Выход за границу', 'Break of an edge'), d: L('Цена выходит за верхнюю границу и забирает ликвидность.', 'Price breaks the upper edge and takes its liquidity.'), to: ['br'], show: ['out'] },
+  ],
+  A: [
+    { t: L('Возврат внутрь', 'Back inside'), d: L('Закрепления нет — цена возвращается в консолидацию, к справедливой цене.', 'No hold — price returns into the consolidation, to fair price.'), to: ['back'], show: ['ret'] },
+    { t: L('Цель — противоположная граница', 'Target — the opposite edge'), d: L('После возврата высоковероятен ход через середину к противоположной границе.', 'After the return a move through the middle to the opposite edge is high-probability.'), to: ['tgt'], show: ['tgtA'] },
+  ],
+  B: [
+    { t: L('Закрепление', 'Hold'), d: L('Ретест границы снаружи, свечи закрываются над ней — закрепление.', 'A retest of the edge from outside; candles close above it — a hold.'), to: ['rt'], show: ['hold'] },
+    { t: L('Продолжение', 'Continuation'), d: L('После закрепления высоковероятно продолжение движения.', 'After the hold a continuation is high-probability.'), to: ['tgt'], show: ['tgtB'] },
+  ],
+}
+
+// ——— I5 · round numbers ———
+const I5 = {
+  code: 'I5', kind: 'tool', name: L('Круглые значения', 'Round numbers'),
+  idea: L('Круглые значения — например, 100 000 на BTC или 4 000 на золоте — это тоже концентрация высокой ликвидности: к ним тянутся ордера, на них цена реагирует.',
+    'Round numbers — say 100,000 on BTC or 4,000 on gold — are also concentrations of liquidity: orders cluster there and price reacts to them.'),
+  branches: [['A', L('Золото · 4 000', 'Gold · 4,000')]],
+  geo: { A: { s: [30, 380], a: [120, 286], b: [168, 330], c: [262, 202], d: [304, 268], e: [360, 222], f: [420, 300] } },
+  ov: () => ({
+    r1: { type: 'hline', y: 80, x1: 20, x2: 620, color: '#fff', faint: true, text: '4 100', tx: 612, ty: 74, anchor: 'end' },
+    r2: { type: 'hline', y: 200, x1: 20, x2: 620, color: GOLD, draw: true, text: '4 000', tx: 612, ty: 194, anchor: 'end' },
+    r3: { type: 'hline', y: 320, x1: 20, x2: 620, color: '#fff', faint: true, text: '3 900', tx: 612, ty: 314, anchor: 'end' },
+    hit: { type: 'ring', at: [262, 202], text: L('реакция на круглом уровне', 'reaction at the round level'), tat: [262, 182] },
+  }),
+  base: [
+    { t: L('Круглые уровни', 'Round levels'), d: L('Отмечаем круглые значения инструмента: 3 900, 4 000, 4 100.', 'Mark the round numbers of the instrument: 3,900, 4,000, 4,100.'), show: ['r1', 'r2', 'r3'] },
+    { t: L('Подход к 4 000', 'Approach to 4,000'), d: L('Цена идёт к круглому значению — к концентрации ликвидности.', 'Price heads to the round number — to a concentration of liquidity.'), to: ['s', 'a', 'b', 'c'] },
+    { t: L('Реакция', 'Reaction'), d: L('На круглом уровне цена реагирует.', 'Price reacts at the round level.'), to: ['d', 'e', 'f'], show: ['hit'] },
+  ],
+  A: [],
+}
+
+// ——— I6 · Fibonacci of ranges ———
+const I6 = {
+  code: 'I6', kind: 'tool', name: L('Фибоначчи диапазона', 'Range Fibonacci'),
+  idea: L('Сетка диапазона 0 · 0.25 · 0.5 · 0.75 · 1. Середина 0.5 — справедливая цена диапазона, 0.25 и 0.75 — границы зон. Используется в теориях T1–T3.',
+    'The range grid 0 · 0.25 · 0.5 · 0.75 · 1. The middle 0.5 is the range’s fair price; 0.25 and 0.75 mark the edge zones. Used in theories T1–T3.'),
+  branches: [['A', L('Сетка', 'Grid')]],
+  geo: { A: { s: [30, 300], lo: [120, 330], hi: [300, 70], m: [380, 200], u: [440, 120], v: [490, 160] } },
+  ov: g => ({
+    lo: { type: 'label', at: [g.lo[0], g.lo[1] + 24], text: L('лой', 'low'), cls: 'tag' },
+    hi: { type: 'label', at: [g.hi[0], g.hi[1] - 12], text: L('хай', 'high'), cls: 'tag' },
+    fib: { type: 'fib', y0: g.hi[1], y1: g.lo[1], x1: g.lo[0] + 10 },
+    mid: { type: 'ring', at: g.m, text: L('0.5 — справедливая цена', '0.5 — fair price'), tat: [g.m[0] + 16, g.m[1] + 24], anchor: 'start' },
+  }),
+  base: [
+    { t: L('Диапазон', 'The range'), d: L('Берём диапазон от лоя до хая.', 'Take the range from the low to the high.'), to: ['s', 'lo', 'hi'], show: ['lo', 'hi'] },
+    { t: L('Сетка', 'The grid'), d: L('Делим на четверти: 0 · 0.25 · 0.5 · 0.75 · 1.', 'Split it into quarters: 0 · 0.25 · 0.5 · 0.75 · 1.'), show: ['fib'] },
+    { t: L('Реакция на уровне', 'Reaction at a level'), d: L('Уровни сетки — концентрация ликвидности; середина 0.5 чаще всего даёт реакцию.', 'Grid levels are concentrations of liquidity; the middle, 0.5, reacts most often.'), to: ['m', 'u', 'v'], show: ['mid'] },
+  ],
+  A: [],
+}
+
 const SECTIONS = [['theory', L('Теории', 'Theories')], ['model', L('Модели входа', 'Entry models')], ['tool', L('Инструменты', 'Tools')]]
-export const METHODS = [T1, T2, T3, I1]
+export const METHODS = [T1, T2, T3, I1, I2, I4, I5, I6]
 
 // ——— dust ———
 function rng(seed) { let s = Math.max(1, Math.floor(seed)); return () => (s = (s * 16807) % 2147483647) / 2147483647 }
@@ -185,7 +290,7 @@ function Scene({ th, branch, step, prog }) {
     Object.entries(OV).forEach(([id, o], i) => {
       if (o.type === 'hline') m[id] = dust([[o.x1, o.y], [o.x2 ?? 624, o.y]], o.faint ? { gap: 5, per: 2, spread: 1.2, seed: 30 + i } : { gap: 3, per: 3, spread: 1.8, seed: 30 + i })
       if (o.type === 'fib') m[id] = FIBS.map(f => ({ f, d: dust([[o.x1, fibY(o, f)], [596, fibY(o, f)]], { gap: 5, per: 2, spread: 1.2, seed: 50 + f * 8 }) }))
-      if (o.type === 'band') m[id] = o.ys.flatMap(([a, b], j) => { const rr = rng(70 + j); return Array.from({ length: Math.round((b - a) * 7) }, () => ({ x: o.x1 + rr() * (596 - o.x1), y: a + rr() * (b - a), a: .08 + rr() * .18, s: .5 + rr() * 1 })) })
+      if (o.type === 'band') m[id] = o.ys.flatMap(([a, b], j) => { const rr = rng(70 + j), x2 = o.x2 ?? 596; return Array.from({ length: Math.round((b - a) * (x2 - o.x1) / 55 * (o.strong ? 1.8 : 1)) }, () => ({ x: o.x1 + rr() * (x2 - o.x1), y: a + rr() * (b - a), a: (o.strong ? .1 : .08) + rr() * .2, s: .5 + rr() * 1.1 })) })
     }); return m }, [th, branch])
   const shownAt = id => steps.findIndex(s => (s.show || []).includes(id)), hiddenAt = id => steps.findIndex(s => (s.hide || []).includes(id))
   const op = id => { const a = shownAt(id), h = hiddenAt(id); if (a < 0 || a > step || (h >= 0 && h <= step)) return 0; return a === step ? Math.max(0, Math.min(1, prog / .35)) : 1 }
@@ -215,7 +320,7 @@ function Scene({ th, branch, step, prog }) {
       {Object.entries(OV).map(([id, o]) => { const v = op(id); if (!v) return null; const s = { opacity: v }
         if (o.type === 'hline') return o.text ? <g key={id} style={s}>{T(o.text, [o.tx, o.ty], o.color === GOLD ? 'gold' : 'tag', o.anchor || 'start')}</g> : null
         if (o.type === 'fib') return <g key={id} style={s}>{FIBS.map(f => <text key={f} x={604} y={fibY(o, f) + 4} className="mt-fib" style={{ fontWeight: f === .5 ? 700 : 400 }}>{f}</text>)}</g>
-        if (o.type === 'band') return o.text ? <g key={id} style={s}>{T(o.text, o.tat, 'tag', 'end', { opacity: .7 })}</g> : null
+        if (o.type === 'band') return o.text ? <g key={id} style={s}>{T(o.text, o.tat, 'tag', o.anchor || 'end', { opacity: .8 })}</g> : null
         if (o.type === 'label') return <g key={id} style={s}>{T(o.text, o.at, o.cls, o.anchor || 'middle')}</g>
         if (o.type === 'candles') return <g key={id} style={s}>{[0, 1, 2].map(i => <rect key={i} x={o.at[0] + i * 9} y={o.at[1]} width="4.5" height="10" rx="1" fill="#fff" opacity=".85" />)}</g>
         if (o.type === 'zone') return <g key={id} style={s}><circle cx={o.at[0]} cy={o.at[1]} r="18" className="mt-pulse" />{T(o.text, o.tat, 'tag', o.anchor || 'middle')}</g>
@@ -267,6 +372,7 @@ export default function Methods() {
       <div className="mt-sec"><div className="seg">{SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); const f = METHODS.find(m => m.kind === k); if (f) pick(f) }}>{tx(l)}</button>)}</div></div>
       <div className="mt-rule">{tx(L('Сделка = две стрелки в одну сторону. Теория — вероятностная идея, это одна стрелка; вторую даёт модель входа (или инструмент, где это указано).', 'A trade = two arrows the same way. A theory is a probabilistic idea — one arrow; the second comes from an entry model (or a tool, where stated).'))}</div>
       {th && <><div className="mt-tabs">{list.map(m => <button key={m.code} className={'pick' + (m.code === th.code ? ' on' : '')} onClick={() => pick(m)}>{m.code} · {tx(m.name)}</button>)}</div>
+        {sec === 'tool' && <p className="mt-idea mt-note">{tx(L('Все инструменты — концентрация высокой ликвидности.', 'Every tool is a concentration of high liquidity.'))}</p>}
         <p className="mt-idea">{tx(th.idea)}</p>{th.note && <p className="mt-idea mt-note">{tx(th.note)}</p>}</>}
     </div>
     {!th ? <div className="card empty mt">{tx(sec === 'model' ? L('Модели входа M1–M3 появятся здесь — пришли первую.', 'Entry models M1–M3 will appear here — send the first one.') : L('Пока пусто.', 'Nothing here yet.'))}</div> :
