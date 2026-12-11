@@ -83,6 +83,44 @@ const T2 = {
   ],
 }
 
+// ——— T3 · range in range (each expansion corrects 50% of the previous range) ———
+const f3 = f => 58 + f * 272                          // 0 = last high (y 58), 1 = base (y 330)
+const T3 = {
+  code: 'T3', kind: 'theory', name: L('Диапазон в диапазоне', 'Range in range'),
+  idea: L('Когда цена с каждым расширением корректируется на 50% предыдущего диапазона и продолжает локальное движение — это перекупленность (перепроданность), затухание текущего тренда и сигнал на коррекцию. Таргет — основание диапазона.',
+    'When every expansion is followed by a 50% correction of the previous range and the local move carries on, the market is overbought (oversold): the trend is fading and a correction is due. The target is the base of the range.'),
+  note: L('После реакции на середину диапазона ищем модель входа, чтобы реализовать позицию к основанию.', 'After a reaction at the middle of the range, look for an entry model to take the position to the base.'),
+  branches: [['A', L('Перекупленность → к основанию', 'Overbought → to the base')]],
+  geo: { A: { s: [36, 398], h1: [140, 190], l1: [178, f3(1)], h2: [222, 168], l2: [258, 249], h3: [300, 124], l3: [338, 186], h4: [384, f3(0)], m1: [424, f3(.5)], lh: [456, 128], a: [470, 166], b: [482, 150], c: [496, 178], tgt: [590, f3(1)] } },
+  ov: g => ({
+    base: { type: 'label', at: [g.l1[0], g.l1[1] + 22], text: L('основание', 'base'), cls: 'tag' },
+    e1: { type: 'hline', y: g.h1[1], x1: g.h1[0], x2: g.h2[0] + 40, color: GOLD },
+    e2: { type: 'hline', y: g.h2[1], x1: g.h2[0], x2: g.h3[0] + 40, color: GOLD },
+    e3: { type: 'hline', y: g.h3[1], x1: g.h3[0], x2: g.h4[0] + 40, color: GOLD },
+    c2: { type: 'label', at: [g.l2[0], g.l2[1] + 20], text: '50%', cls: 'tag' },
+    c3: { type: 'label', at: [g.l3[0], g.l3[1] + 20], text: '50%', cls: 'tag' },
+    trig: { type: 'hline', y: 68, x1: 20, x2: 624, color: GOLD, draw: true, text: L('триггер', 'trigger'), tx: 24, ty: 62 },
+    tArrow: { type: 'arrow', at: [g.h4[0] + 30, 50], dir: 'down', color: '#f2555a' },
+    fib: { type: 'fib', y0: f3(0), y1: f3(1), x1: 200 },
+    tgtL: { type: 'hline', y: f3(1), x1: g.l1[0], x2: 596, color: '#fff', faint: true, text: L('высоковероятная цель — основание', 'high-probability target — the base'), tx: 590, ty: f3(1) + 20, anchor: 'end' },
+    mid: { type: 'ring', at: g.m1, text: L('реакция на 0.5', 'reaction at 0.5'), tat: [g.m1[0] + 12, g.m1[1] + 28], anchor: 'middle' },
+    loc: { type: 'hline', y: g.a[1], x1: g.a[0] - 6, x2: 540, color: GOLD },
+    zone: { type: 'zone', at: [g.c[0], g.c[1]], text: L('T + M = вход', 'T + M = entry'), tat: [g.c[0] + 22, 150], anchor: 'start' },
+    done: { type: 'ring', at: g.tgt, text: '', tat: [0, 0] },
+  }),
+  base: [
+    { t: L('Первый диапазон', 'The first range'), d: L('Импульс, хай и откат. Лой отката — основание всей конструкции.', 'An impulse, a high and a pullback. The pullback low is the base of the whole structure.'), to: ['s', 'h1', 'l1'], show: ['base'] },
+    { t: L('Расширение и 50%', 'Expansion and 50%'), d: L('Цена обновляет хай и корректируется на 50% предыдущего диапазона.', 'Price makes a new high and corrects 50% of the previous range.'), to: ['h2', 'l2'], show: ['e1', 'c2'] },
+    { t: L('Снова расширение и 50%', 'Again: expansion and 50%'), d: L('То же ещё раз: новый хай и коррекция в середину предыдущего диапазона. Диапазон в диапазоне.', 'Once more: a new high and a correction into the middle of the previous range. A range in a range.'), to: ['h3', 'l3'], show: ['e2', 'c3'] },
+    { t: L('Расширение в триггер — первая стрелка', 'Expansion into the trigger — the first arrow'), d: L('Очередное расширение доходит до триггера. Перекупленность, тренд затухает — идея на коррекцию. Одна стрелка вниз.', 'The next expansion reaches the trigger. Overbought, the trend is fading — the idea is a correction. One arrow down.'), to: ['h4'], show: ['e3', 'trig', 'tArrow'], arrows: [['down', TH]] },
+    { t: L('Сетка: цель — основание', 'Grid: the target is the base'), d: L('Диапазон от основания до последнего хая. Высоковероятная цель — основание (1).', 'The range from the base to the last high. The high-probability target is the base (1).'), show: ['fib', 'tgtL'], arrows: [['down', TH]] },
+    { t: L('Реакция на середину', 'Reaction at the middle'), d: L('Цена доходит до 0.5 и реагирует. Теперь можно рассматривать модель входа.', 'Price reaches 0.5 and reacts. Now an entry model can be considered.'), to: ['m1', 'lh'], show: ['mid'], arrows: [['down', TH]] },
+    { t: L('Модель — вторая стрелка', 'Model — the second arrow'), d: L('Под триггером формируется модель вниз: пробой локального лоя. Две стрелки вниз — сделка к основанию.', 'A model down forms below the trigger: the local low breaks. Two arrows down — a trade to the base.'), to: ['a', 'b', 'c'], show: ['loc', 'zone'], arrows: [['down', TH], ['down', MD, 'wait']] },
+    { t: L('Цель — основание', 'Target — the base'), d: L('Позиция реализуется к основанию диапазона.', 'The position runs to the base of the range.'), to: ['tgt'], show: ['done'], arrows: [['down', TH], ['down', MD]] },
+  ],
+  A: [],
+}
+
 // ——— I1 · strong high / low ———
 const I1 = {
   code: 'I1', kind: 'tool', name: L('Сильный хай / лой', 'Strong high / low'),
@@ -113,7 +151,7 @@ const I1 = {
 }
 
 const SECTIONS = [['theory', L('Теории', 'Theories')], ['model', L('Модели входа', 'Entry models')], ['tool', L('Инструменты', 'Tools')]]
-export const METHODS = [T1, T2, I1]
+export const METHODS = [T1, T2, T3, I1]
 
 // ——— dust ———
 function rng(seed) { let s = Math.max(1, Math.floor(seed)); return () => (s = (s * 16807) % 2147483647) / 2147483647 }
@@ -183,7 +221,7 @@ function Scene({ th, branch, step, prog }) {
         if (o.type === 'zone') return <g key={id} style={s}><circle cx={o.at[0]} cy={o.at[1]} r="18" className="mt-pulse" />{T(o.text, o.tat, 'tag', o.anchor || 'middle')}</g>
         if (o.type === 'ring') return <g key={id} style={s}><circle cx={o.at[0]} cy={o.at[1]} r={o.big ? 14 : 10} fill="none" stroke={o.big ? GOLD : '#fff'} strokeWidth={o.big ? 1.4 : 1} strokeDasharray="1 3" />{T(o.text, o.tat, o.big ? 'gold' : 'tag', o.anchor || 'middle', o.big ? { fontWeight: 700, letterSpacing: '.08em' } : undefined)}</g>
         if (o.type === 'arrow') { const [x, y] = o.at, d = o.dir === 'down' ? 1 : -1
-          return <g key={id} style={s}><path d={`M${x} ${y - 16 * d}L${x} ${y}M${x - 5} ${y - 6 * d}L${x} ${y}L${x + 5} ${y - 6 * d}`} stroke="#fff" strokeWidth="1.6" fill="none" strokeLinecap="round" />{o.text && T(o.text, o.tat, 'tag', 'start')}</g> }
+          return <g key={id} style={s}><path d={`M${x} ${y - 16 * d}L${x} ${y}M${x - 5} ${y - 6 * d}L${x} ${y}L${x + 5} ${y - 6 * d}`} stroke={o.color || '#fff'} strokeWidth={o.color ? 2.4 : 1.6} fill="none" strokeLinecap="round" />{o.text && T(o.text, o.tat, 'tag', 'start')}</g> }
         return null })}
     </svg>
   </div>
