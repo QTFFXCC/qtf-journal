@@ -1158,3 +1158,8 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .mt-step span{display:flex;flex-direction:column;gap:2px}.mt-step small{font-size:12px;line-height:1.4;opacity:.8}
 .mt-step.done{color:rgba(255,255,255,.75)}.mt-step.on{background:rgba(255,255,255,.06);color:#fff}.mt-step.on i{background:#fff;color:#0a0a0b;border-color:#fff}
 @media (hover:hover) and (pointer:fine){.mt-step:hover{color:#fff}}
+.mt-scene{position:relative;width:100%;aspect-ratio:640/400;border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,rgba(255,255,255,.035),transparent 70%)}
+.mt-cv{position:absolute;inset:0;width:100%;height:100%}
+.mt-scene .mt-svg{position:absolute;inset:0;width:100%;height:100%;background:none}
+.mt-pt{font-size:19px}.mt-tag{font-size:12px;fill:rgba(255,255,255,.8)}.mt-gold{font-size:12px}
+.mt-rule{margin-top:10px;padding:9px 12px;border-radius:10px;border:1px dashed rgba(245,165,36,.45);color:#f5c46b;font-size:13px;max-width:820px}
