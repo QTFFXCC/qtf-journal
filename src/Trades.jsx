@@ -1,6 +1,7 @@
 import { Thread } from './Thread'
 import { CommissionsEditor } from './Rules'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 const ImportTrades = lazy(() => import('./Import'))
 import { AnimatePresence, motion } from 'framer-motion'
 import Calendar from './Calendar'
@@ -142,13 +143,13 @@ function Shots({ t, setT, readOnly }) {
       <button type="button" className="btn sm" onClick={e => { e.preventDefault(); fromClipboard() }}>Paste from clipboard</button>
     </label>}
     {msg && <div className="note" style={{ marginTop: 6 }}>{msg}</div>}
-    {cur && <div className="lightbox" role="dialog" aria-label="Screenshot" onClick={e => e.target === e.currentTarget && setView(-1)}>
+    {cur && createPortal(<div className="lightbox" role="dialog" aria-label="Screenshot" onClick={e => e.target === e.currentTarget && setView(-1)}>
       {cur.img && <img src={cur.img} alt="" />}
       <button type="button" className="lb-x" aria-label="Close" onClick={() => setView(-1)}>×</button>
       {list.length > 1 && <><button type="button" className="lb-nav l" aria-label="Previous screenshot" onClick={() => setView(v => (v - 1 + list.length) % list.length)}>‹</button>
         <button type="button" className="lb-nav r" aria-label="Next screenshot" onClick={() => setView(v => (v + 1) % list.length)}>›</button>
         <span className="lb-n">{view + 1} / {list.length}</span></>}
-    </div>}
+    </div>, document.body)}
   </div>
 }
 
