@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { MONTHS, todayStr, uid, ymd } from './utils'
 import { Info, StippleBars, StippleLines, VHead } from './Viz'
 import { ledgerOf } from './Accounts'
+import { sfx } from './sfx'
 
 // Money: everyday income and spending, monthly budgets and recurring bills. Private — mentors never see it.
 export const EXP_CATS = ['Food', 'Transport', 'Home', 'Bills', 'Health', 'Shopping', 'Fun', 'Education', 'Family', 'Trading', 'Other']
@@ -21,18 +22,28 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
   const setM = patch => setSettings(s => ({ ...s, money: { ...(s.money || {}), ...patch } }))
   // trading money flows in automatically: payouts → income, challenge purchases / resets / activation fees → expenses
   // dollar rate: your own if you typed one, otherwise today's market rate (fetched once, cached)
-  const [auto, setAuto] = useState(null)
-  useEffect(() => { if (cur === '$' || !ISO[cur]) return setAuto(null); let on = true
-    fetch('/api/fx?to=' + ISO[cur]).then(r => r.ok ? r.json() : null).then(j => on && setAuto(j?.rate ? +j.rate : 0)).catch(() => on && setAuto(0)); return () => { on = false } }, [cur])
-  const manual = +M.usdRate || 0
-  const link = M.linkTrading !== false, rate = cur === '$' ? 1 : manual || auto || 0
-  const linked = useMemo(() => !link || !rate ? [] : accounts.flatMap(ledgerOf).filter(r => r.date).map(r => ({ id: 'acc:' + r.id, date: r.date.slice(0, 10), type: r.amount > 0 ? 'income' : 'expense',
-    amount: +(Math.abs(r.amount) * rate).toFixed(2), cat: r.amount > 0 ? 'Payouts' : 'Prop fees', note: r.acc.name + (r.type === 'purchase' ? ' · purchase' : r.note ? ' · ' + r.note : r.type === 'payout' ? ' · payout' : ' · fee'), linked: true })), [accounts, link, rate])
-  const expenses = useMemo(() => [...own, ...linked], [own, linked])
+  // every entry keeps the currency it was logged in; totals are converted into the display currency
+  const [fx, setFx] = useState(null)                                   // units per 1 USD, by ISO code
+  useEffect(() => { let on = true
+    fetch('/api/fx?all=1').then(r => r.ok ? r.json() : null).then(j => on && setFx(j?.rates || {})).catch(() => on && setFx({})); return () => { on = false } }, [])
+  const auto = cur === '$' ? 1 : fx ? (fx[ISO[cur]] || 0) : null
+  const legacy = M.legacyCur || cur                                    // entries made before per-entry currency existed
+  useEffect(() => { if (!M.legacyCur) setM({ legacyCur: cur }) }, [])
+  // your own dollar rate per currency overrides the market one (old single rate belonged to the old currency)
+  const manualOf = c => +(M.rates || {})[c] || (c === legacy && c !== '$' && !(M.rates || {})[c] ? +M.usdRate || 0 : 0)
+  const manual = manualOf(cur)
+  const perUsd = c => c === '$' ? 1 : manualOf(c) || fx?.[ISO[c]] || 0
+  const conv = (a, from) => { from = from || legacy; if (from === cur) return a; const x = perUsd(from), y = perUsd(cur); return x && y ? a / x * y : null }
+  const link = M.linkTrading !== false, rate = perUsd(cur)
+  const linked = useMemo(() => !link ? [] : accounts.flatMap(ledgerOf).filter(r => r.date).map(r => ({ id: 'acc:' + r.id, date: r.date.slice(0, 10), type: r.amount > 0 ? 'income' : 'expense',
+    amount: +Math.abs(r.amount).toFixed(2), cur: '$', cat: r.amount > 0 ? 'Payouts' : 'Prop fees', note: r.acc.name + (r.type === 'purchase' ? ' · purchase' : r.note ? ' · ' + r.note : r.type === 'payout' ? ' · payout' : ' · fee'), linked: true })), [accounts, link])
+  const all = useMemo(() => [...own, ...linked].map(x => { const ocur = x.cur || legacy, v = conv(+x.amount, ocur); return { ...x, ocur, orig: +x.amount, amount: v } }), [own, linked, legacy, cur, fx, M.rates, M.usdRate])
+  const expenses = useMemo(() => all.filter(x => x.amount != null), [all])
+  const noRate = useMemo(() => [...new Set(all.filter(x => x.amount == null).map(x => x.ocur))], [all])
   const now = new Date(), [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() })
   const key = `${ym.y}-${String(ym.m + 1).padStart(2, '0')}`
   const go = d => setYm(({ y, m }) => { const n = new Date(y, m + d, 1); return { y: n.getFullYear(), m: n.getMonth() } })
-  const [f, setF] = useState({ type: 'expense', amount: '', cat: 'Food', note: '', date: todayStr() })
+  const [f, setF] = useState({ type: 'expense', amount: '', cat: 'Food', note: '', date: todayStr(), cur: M.inCur || cur })
   const amt = useRef()
   const expCats = M.expCats || EXP_CATS, incCats = M.incCats || INC_CATS
   const cats = f.type === 'expense' ? expCats : incCats
@@ -41,7 +52,8 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
   const rmCat = c => { const next = cats.filter(x => x !== c); if (!next.length) return; setM(f.type === 'expense' ? { expCats: next } : { incCats: next }); if (f.cat === c) setF(x => ({ ...x, cat: next[0] })) }
   const add = e => {
     e?.preventDefault(); const a = Math.abs(parseFloat(String(f.amount).replace(',', '.'))); if (!a) { amt.current?.focus(); return }
-    setExpenses(l => [{ id: uid(), date: f.date, type: f.type, amount: a, cat: f.cat, note: f.note.trim() }, ...l])
+    setExpenses(l => [{ id: uid(), date: f.date, type: f.type, amount: a, cur: f.cur || cur, cat: f.cat, note: f.note.trim() }, ...l])
+    sfx(f.type === 'income' ? 'income' : 'spend'); if ((f.cur || cur) !== (M.inCur || cur)) setM({ inCur: f.cur })
     setF(x => ({ ...x, amount: '', note: '' })); amt.current?.focus()
   }
   const del = id => setExpenses(l => l.filter(x => x.id !== id))
@@ -79,27 +91,31 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
     const sorted = expenses.filter(x => x.date).sort((a, b) => a.date.localeCompare(b.date))
     const flow = x => x.type === 'income' ? x.amount : -x.amount
     const cum = d => sorted.reduce((a, x) => x.date <= d ? a + flow(x) : a, 0)          // net flow of every entry up to and incl. day d
-    const anchor = base ? +base.amount - (base.flowAt ?? cum(base.date)) : 0         // total = anchor + cum(day)
+    const bcur = base?.cur || legacy
+    const anchor = base ? (conv(+base.amount - (base.flowAt ?? cum(base.date)), bcur) ?? 0) : 0   // total = anchor + cum(day); anchor kept in the currency it was typed in
+    const baseNow = base ? (conv(+base.amount, bcur) ?? 0) : 0
     const at = d => anchor + cum(d)
     const endOf = (y, m) => ymd(new Date(y, m + 1, 0)), today = todayStr()
     const sel = endOf(ym.y, ym.m), prev = endOf(ym.y, ym.m - 1)
     const first = sorted[0]?.date || today, fd = new Date(first + 'T12:00')
     const span = Math.min(12, Math.max(2, (ym.y - fd.getFullYear()) * 12 + ym.m - fd.getMonth() + 2))
     const hist = Array.from({ length: span }, (_, i) => { const d = new Date(ym.y, ym.m - span + 1 + i, 1); const e = endOf(d.getFullYear(), d.getMonth()); return { l: MONTHS[d.getMonth()].slice(0, 3), v: at(e < today ? e : today) } })
-    return { now: at(sel < today ? sel : today), prev: at(prev), hist, cumToday: cum(today), since: base ? at(today) - +base.amount : 0, has: sorted.length > 0 || !!base }
-  }, [expenses, base, ym])
+    return { now: at(sel < today ? sel : today), prev: at(prev), hist, cumToday: cum(today), since: base ? at(today) - baseNow : 0, has: sorted.length > 0 || !!base }
+  }, [expenses, base, ym, cur, fx, M.rates, M.usdRate, legacy])
   const [haveNow, setHaveNow] = useState(null)
-  const saveHave = e => { e.preventDefault(); const v = +String(haveNow).replace(/[\s,]/g, ''); if (!isFinite(v) || haveNow === '') return setHaveNow(null); setM({ base: { amount: v, date: todayStr(), flowAt: +C.cumToday.toFixed(2) } }); setHaveNow(null) }
+  const saveHave = e => { e.preventDefault(); const v = +String(haveNow).replace(/[\s,]/g, ''); if (!isFinite(v) || haveNow === '') return setHaveNow(null); setM({ base: { amount: v, cur, date: todayStr(), flowAt: +C.cumToday.toFixed(2) } }); setHaveNow(null) }
 
   // recurring bills: tick them off for this month
   const rec = M.recurring || [], [nr, setNr] = useState({ name: '', amount: '', cat: 'Bills' })
   const paidThisMonth = r => month.some(x => x.recId === r.id)
-  const payRec = r => setExpenses(l => [{ id: uid(), date: isNow ? todayStr() : `${key}-${String(Math.min(r.day || 1, dim)).padStart(2, '0')}`, type: 'expense', amount: +r.amount, cat: r.cat, note: r.name, recId: r.id }, ...l])
+  const payRec = r => setExpenses(l => [{ id: uid(), date: isNow ? todayStr() : `${key}-${String(Math.min(r.day || 1, dim)).padStart(2, '0')}`, type: 'expense', amount: +r.amount, cur: r.cur || cur, cat: r.cat, note: r.name, recId: r.id }, ...l]); sfx('spend')
 
   return <div className="money">
     <form className="card qadd" onSubmit={add}>
       <div className="seg">{[['expense', 'Expense'], ['income', 'Income']].map(([v, l]) => <button type="button" key={v} className={f.type === v ? 'on' : ''} onClick={() => setF(x => ({ ...x, type: v, cat: (v === 'expense' ? expCats : incCats)[0] }))}>{l}</button>)}</div>
-      <input ref={amt} className="inp qamt" inputMode="decimal" placeholder={`Amount, ${cur}`} value={f.amount} onChange={e => setF(x => ({ ...x, amount: e.target.value }))} aria-label="Amount" autoFocus />
+      <div className="qamtw"><input ref={amt} className="inp qamt" inputMode="decimal" placeholder={`Amount, ${f.cur || cur}`} value={f.amount} onChange={e => setF(x => ({ ...x, amount: e.target.value }))} aria-label="Amount" autoFocus />
+        <select className="sel qcur" value={f.cur || cur} onChange={e => setF(x => ({ ...x, cur: e.target.value }))} aria-label="Currency of this entry">{CURRENCIES.map(([v]) => <option key={v} value={v}>{v}</option>)}</select></div>
+      {f.amount && (f.cur || cur) !== cur && (v => v != null && <span className="note qconv">≈ {fmtCur(v, cur)}</span>)(conv(Math.abs(parseFloat(String(f.amount).replace(',', '.'))) || 0, f.cur))}
       <div className="qcats">{cats.map(c => <span key={c} className="qcat"><button type="button" className={'chipbtn' + (f.cat === c ? ' on' : '')} onClick={() => setF(x => ({ ...x, cat: c }))}>{c}</button>
         {editCats && <button type="button" className="qcat-x" aria-label={'Remove category ' + c} onClick={() => rmCat(c)}>×</button>}</span>)}
         {editCats ? <span className="qnew"><input className="inp" value={newCat} placeholder={f.type === 'expense' ? 'New expense type' : 'New income type'} aria-label="New category"
@@ -112,10 +128,10 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
 
     <div className="mhead"><button className="btn sm" aria-label="Previous month" onClick={() => go(-1)}>←</button><b>{MONTHS[ym.m]} {ym.y}</b><button className="btn sm" aria-label="Next month" onClick={() => go(1)}>→</button>
       <label className="mlink"><input type="checkbox" checked={link} onChange={e => setM({ linkTrading: e.target.checked })} /> Include trading <Info text="Payouts from your funded accounts count as income; challenge purchases, resets and activation fees as expenses. They come from Accounts automatically — edit them there." /></label>
-      {link && cur !== '$' && <label className="mrate" title={manual ? 'Your own rate — clear it to use the market rate' : 'Market rate, updated daily — type your own to override'}>1 USD =<input className="inp" inputMode="decimal" value={M.usdRate ?? ''} placeholder={auto ? String(Math.round(auto * 100) / 100) : 'rate'} onChange={e => setM({ usdRate: e.target.value.replace(',', '.') })} aria-label="Dollar exchange rate" />{cur}{!manual && auto ? <small className="note"> market</small> : null}</label>}
-      {link && cur !== '$' && !rate && auto !== null && <span className="note neg">Type the dollar rate — without it trading payouts can’t be counted in {cur}.</span>}
+      {cur !== '$' && <label className="mrate" title={manual ? 'Your own rate — clear it to use the market rate' : 'Market rate, updated daily — type your own to override'}>1 USD =<input className="inp" inputMode="decimal" value={(M.rates || {})[cur] ?? (cur === legacy ? M.usdRate ?? '' : '')} placeholder={auto ? String(Math.round(auto * 100) / 100) : 'rate'} onChange={e => setM({ rates: { ...(M.rates || {}), [cur]: e.target.value.replace(',', '.') } })} aria-label="Dollar exchange rate" />{cur}{!manual && auto ? <small className="note"> market</small> : null}</label>}
+
       <select className="sel vsel" value={cur} onChange={e => setM({ currency: e.target.value })} aria-label="Currency">{CURRENCIES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></div>
-    {link && cur !== '$' && !rate && <div className="note neg" style={{ marginBottom: 8 }}>Set the dollar rate to bring in payouts and prop fees — they’re in USD.</div>}
+    {noRate.length > 0 && <div className="note neg" style={{ marginBottom: 8 }}>No exchange rate for {noRate.join(', ')} yet{fx ? '' : ' — loading'}; those entries aren’t counted in {cur}.{cur !== '$' ? ' You can type the dollar rate above.' : ''}</div>}
 
     <div className="card cap">
       <div className="cap-l">
@@ -181,21 +197,21 @@ export default function Money({ expenses: own = [], setExpenses, accounts = [], 
           <div className="eday"><span>{new Date(d + 'T12:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</span>
             <b>{fmtCur(xs.reduce((a, x) => a + (x.type === 'income' ? x.amount : -x.amount), 0), cur, true)}</b></div>
           {xs.map(x => <div key={x.id} className="erow"><span className="ecat">{x.cat}{x.linked && <small className="elink">trading</small>}</span><span className="enote">{x.note}</span>
-            <b className={x.type === 'income' ? 'pos' : ''}>{fmtCur(x.type === 'income' ? x.amount : -x.amount, cur, true)}</b>
+            <b className={x.type === 'income' ? 'pos' : ''}>{fmtCur(x.type === 'income' ? x.orig : -x.orig, x.ocur, true)}{x.ocur !== cur && <small className="econv">≈ {fmtCur(x.amount, cur)}</small>}</b>
             {x.linked ? <button className="lk-x" title="From Accounts — edit it there" aria-label="Open in Accounts" onClick={() => goTab?.('acc')}>↗</button> : <button className="lk-x" aria-label="Delete entry" onClick={() => del(x.id)}>×</button>}</div>)}</div>)}</div>
           : <div className="note" style={{ padding: '14px 18px 18px' }}>Nothing logged this month. Add your first expense above — type an amount, tap a category, press Enter.</div>}
       </div>
       <div className="card vcard"><VHead title="Recurring bills" info="Rent, subscriptions, phone — add them once, then tick each month when paid." />
         <div className="recs">{rec.map(r => <div key={r.id} className={'rec' + (paidThisMonth(r) ? ' paid' : '')}>
           <button className="chk" aria-label={(paidThisMonth(r) ? 'Paid: ' : 'Mark paid: ') + r.name} disabled={paidThisMonth(r)} onClick={() => payRec(r)}>{paidThisMonth(r) ? '✓' : ''}</button>
-          <span>{r.name}<small>{r.cat}</small></span><b>{fmtCur(+r.amount, cur)}</b>
+          <span>{r.name}<small>{r.cat}</small></span><b>{fmtCur(+r.amount, r.cur || legacy)}</b>
           <button className="lk-x" aria-label={'Remove ' + r.name} onClick={() => setM({ recurring: rec.filter(x => x.id !== r.id) })}>×</button></div>)}
-          <form className="recadd" onSubmit={e => { e.preventDefault(); if (!nr.name || !+nr.amount) return; setM({ recurring: [...rec, { ...nr, id: uid(), amount: +nr.amount }] }); setNr({ name: '', amount: '', cat: 'Bills' }) }}>
+          <form className="recadd" onSubmit={e => { e.preventDefault(); if (!nr.name || !+nr.amount) return; setM({ recurring: [...rec, { ...nr, id: uid(), amount: +nr.amount, cur }] }); setNr({ name: '', amount: '', cat: 'Bills' }) }}>
             <input className="inp" placeholder="e.g. Rent" value={nr.name} onChange={e => setNr({ ...nr, name: e.target.value })} aria-label="Bill name" />
             <input className="inp" inputMode="decimal" placeholder="amount" value={nr.amount} onChange={e => setNr({ ...nr, amount: e.target.value })} aria-label="Bill amount" />
             <select className="sel" value={nr.cat} onChange={e => setNr({ ...nr, cat: e.target.value })} aria-label="Bill category">{expCats.map(c => <option key={c}>{c}</option>)}</select>
             <button className="btn sm" type="submit">Add</button></form>
-          {rec.length > 0 && <div className="note">Unpaid this month: {fmtCur(rec.filter(r => !paidThisMonth(r)).reduce((a, r) => a + +r.amount, 0), cur)}</div>}
+          {rec.length > 0 && <div className="note">Unpaid this month: {fmtCur(rec.filter(r => !paidThisMonth(r)).reduce((a, r) => a + (conv(+r.amount, r.cur) || 0), 0), cur)}</div>}
         </div></div>
     </div>
   </div>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { sfx } from './sfx'
 import { MONTHS, todayStr, uid, ymd } from './utils'
 import { Info, StippleBars, VHead } from './Viz'
 
@@ -49,8 +50,8 @@ export default function Planner({ plans = [], setPlans, settings, setSettings })
   const put = item => setPlans(l => l.some(x => x.id === item.id) ? l.map(x => x.id === item.id ? item : x) : [...l, item])
   const patch = (id, ch) => setPlans(l => l.map(x => x.id === id ? { ...x, ...ch } : x))
   const del = id => setPlans(l => l.filter(x => x.id !== id))
-  const addTask = (t) => put({ id: uid(), kind: 'task', title: t.title, due: t.due || '', imp: !!t.imp, urg: !!t.urg, goalId: t.goalId || '', done: false, created: todayStr() })
-  const toggle = t => patch(t.id, { done: !t.done, doneAt: !t.done ? todayStr() : '' })
+  const addTask = (t) => { sfx('add'); return put({ id: uid(), kind: 'task', title: t.title, due: t.due || '', imp: !!t.imp, urg: !!t.urg, goalId: t.goalId || '', done: false, created: todayStr() }) }
+  const toggle = t => { if (!t.done) sfx('done'); patch(t.id, { done: !t.done, doneAt: !t.done ? todayStr() : '' }) }
   const today = todayStr(), open = tasks.filter(t => !t.done)
   const C = { tasks, goals, counts, focus, put, patch, del, addTask, toggle, go, settings, setSettings }
   return <div className="planner">
@@ -157,7 +158,7 @@ function Matrix(C) {
 
 function Goals(C) {
   const { goals, tasks, put, patch, del } = C, [f, setF] = useState({ title: '', target: '', unit: '', deadline: '' })
-  const add = e => { e.preventDefault(); if (!f.title.trim()) return; put({ id: uid(), kind: 'goal', title: f.title.trim(), target: +f.target || 0, unit: f.unit.trim(), current: 0, deadline: f.deadline, done: false, created: todayStr() }); setF({ title: '', target: '', unit: '', deadline: '' }) }
+  const add = e => { e.preventDefault(); if (!f.title.trim()) return; sfx('add'); put({ id: uid(), kind: 'goal', title: f.title.trim(), target: +f.target || 0, unit: f.unit.trim(), current: 0, deadline: f.deadline, done: false, created: todayStr() }); setF({ title: '', target: '', unit: '', deadline: '' }) }
   const prog = g => { const ts = tasks.filter(t => t.goalId === g.id); if (g.target) return Math.min(1, (+g.current || 0) / g.target); return ts.length ? ts.filter(t => t.done).length / ts.length : g.done ? 1 : 0 }
   return <div>
     <form className="card gadd" onSubmit={add}>
@@ -176,8 +177,8 @@ function Goals(C) {
           <span>{dl == null ? 'no deadline' : dl > 0 ? `${dl} days left` : dl === 0 ? 'due today' : `${-dl} days over`}</span></div></div>
         {g.target > 0 && !g.done && <div className="gupd"><input className="inp" inputMode="decimal" placeholder="Now at…" aria-label={'Progress for ' + g.title}
           onKeyDown={e => { if (e.key === 'Enter' && e.target.value) { const v = parseFloat(e.target.value); if (isFinite(v)) patch(g.id, { current: v, done: v >= g.target }); e.target.value = '' } }} />
-          <button className="btn sm" onClick={() => patch(g.id, { current: (+g.current || 0) + 1, done: (+g.current || 0) + 1 >= g.target })}>+1</button></div>}
-        <button className={'btn sm' + (g.done ? '' : ' primary')} onClick={() => patch(g.id, { done: !g.done })}>{g.done ? 'Reopen' : 'Mark reached'}</button>
+          <button className="btn sm" onClick={() => { sfx((+g.current || 0) + 1 >= g.target ? 'habit' : 'add'); patch(g.id, { current: (+g.current || 0) + 1, done: (+g.current || 0) + 1 >= g.target }) }}>+1</button></div>}
+        <button className={'btn sm' + (g.done ? '' : ' primary')} onClick={() => { if (!g.done) sfx('habit'); patch(g.id, { done: !g.done }) }}>{g.done ? 'Reopen' : 'Mark reached'}</button>
       </div> })}
       {!goals.length && <div className="card note">No goals yet. Two or three for this quarter is plenty.</div>}</div>
   </div>

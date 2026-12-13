@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { sfx } from './sfx'
 import { todayStr, uid, ymd } from './utils'
 import { Info, VHead } from './Viz'
 
@@ -19,8 +20,8 @@ export function streaks(h) {
 
 export default function Habits({ habits = [], setHabits, trades = [] }) {
   const today = todayStr(), [name, setName] = useState(''), [days, setDays] = useState([0, 1, 2, 3, 4, 5, 6])
-  const add = n => { const t = (n ?? name).trim(); if (!t) return; setHabits(l => [...l, { id: uid(), name: t, days: [...days].sort(), log: {}, created: today }]); setName('') }
-  const toggle = (id, d) => setHabits(l => l.map(h => h.id !== id ? h : { ...h, log: { ...(h.log || {}), [d]: !(h.log || {})[d] } }))
+  const add = n => { const t = (n ?? name).trim(); if (!t) return; sfx('add'); setHabits(l => [...l, { id: uid(), name: t, days: [...days].sort(), log: {}, created: today }]); setName('') }
+  const toggle = (id, d) => { const h0 = habits.find(h => h.id === id); if (!(h0?.log || {})[d]) sfx('habit'); setHabits(l => l.map(h => h.id !== id ? h : { ...h, log: { ...(h.log || {}), [d]: !(h.log || {})[d] } })) }
   const del = id => setHabits(l => l.filter(h => h.id !== id))
   const week = Array.from({ length: 7 }, (_, i) => back(6 - i))
   const dueToday = habits.filter(h => due(h, today)), doneToday = dueToday.filter(h => h.log?.[today]).length
