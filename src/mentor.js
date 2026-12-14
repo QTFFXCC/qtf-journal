@@ -76,6 +76,12 @@ export async function notify(kind, ref, student) {
   } catch {}
 }
 
+export async function testEmail() {
+  const t = (await sb.auth.getSession()).data.session?.access_token; if (!t) return { error: 'sign in' }
+  const r = await fetch('/api/notify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t }, body: JSON.stringify({ kind: 'test', ref: 'test' }) })
+  return r.json().catch(() => ({ error: 'HTTP ' + r.status }))
+}
+
 // ——— lessons & homework ———
 const signedCache = {}
 // items: [{ path }] already stored, or [{ data }] pasted data URLs → returns storage paths

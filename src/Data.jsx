@@ -90,7 +90,8 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
                 <div className="seg" style={{ maxWidth: 240 }}>{[[true, 'On'], [false, 'Off']].map(([v, l]) => <button key={l} className={on === v ? 'on' : ''} onClick={() => setN('email', v)}>{l}</button>)}</div>
                 {on && <div className="ntf-l">{[['comment', 'New comments'], ['assignment', 'New homework'], ['review', 'Homework reviewed'], ['recording', 'New lesson recordings'], ['submission', 'A student submitted homework (mentors)']].map(([k, l]) =>
                   <label key={k} className="bt-check"><input type="checkbox" checked={N[k] !== false} onChange={e => setN(k, e.target.checked)} /> {l}</label>)}</div>}
-                <div className="note" style={{ marginTop: 6 }}>Sent from notify@mail.qprime.studio to the email you sign in with.</div></div> })()}</div>
+                <div className="note" style={{ marginTop: 6 }}>Sent from notify@mail.qprime.studio to the email you sign in with.</div>
+                {on && <TestMail />}</div> })()}</div>
           <div><label>Sound effects</label>
             <div className="seg">{[[true, 'On'], [false, 'Off']].map(([v, l]) => <button key={l} className={(settings.sfx !== false) === v ? 'on' : ''} onClick={() => S('sfx', v)}>{l}</button>)}</div></div>
           <div><label>Language</label>
@@ -106,4 +107,11 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
       <div className="card"><h3>Danger zone</h3><p className="note">Delete all trades, accounts and journal days.</p>
         <button className="btn danger" onClick={() => confirm('Delete EVERYTHING? A backup downloads first.') && (backup(), setTrades([]), setAccounts([]), setDays([]))}>Wipe journal</button></div>
     </div>)
+}
+
+function TestMail() {
+  const [st, setSt] = useState('')
+  const run = async () => { setSt('…'); const { testEmail } = await import('./mentor'); const r = await testEmail()
+    setSt(r.sent ? 'Sent — check your inbox (and Spam, the first time).' : r.errors ? 'Failed: ' + r.errors[0] : r.error ? 'Failed: ' + r.error : 'Wait a minute before the next test.') }
+  return <div style={{ marginTop: 8, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><button type="button" className="btn sm" onClick={run}>Send a test email</button>{st && <span className="note">{st}</span>}</div>
 }

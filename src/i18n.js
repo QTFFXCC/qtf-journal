@@ -303,6 +303,9 @@ const RU = {
   'New lesson recordings': 'Новые записи уроков',
   'A student submitted homework (mentors)': 'Ученик сдал ДЗ (для менторов)',
   'Sent from notify@mail.qprime.studio to the email you sign in with.': 'Письма приходят с notify@mail.qprime.studio на почту, с которой ты входишь.',
+  'Send a test email': 'Отправить тестовое письмо',
+  'Sent — check your inbox (and Spam, the first time).': 'Отправлено — проверь почту (в первый раз загляни и в «Спам»).',
+  'Wait a minute before the next test.': 'Подожди минуту перед следующим тестом.',
   'Focus music': 'Музыка для фокуса', 'Keeps playing on every page': 'Играет на любой странице', 'Live radio': 'Живое радио', 'Sounds · work offline': 'Звуки · работают без интернета', 'Your YouTube': 'Свой YouTube',
   'Brown noise': 'Коричневый шум', 'deep, like a distant waterfall': 'глубокий, как далёкий водопад', 'Rain': 'Дождь', 'steady rain on a window': 'ровный дождь за окном', 'Pink noise': 'Розовый шум', 'softer than white noise': 'мягче белого шума',
   'chilled electronic': 'спокойная электроника', 'instrumental hip-hop': 'инструментальный хип-хоп', 'deep ambient': 'глубокий эмбиент', 'atmospheric, no beats': 'атмосферный, без битов', 'mid-tempo electronica': 'электроника, средний темп',
@@ -410,6 +413,7 @@ Object.assign(RU, {
 
 const plural = (n, one, few, many) => { const a = Math.abs(n) % 100, b = a % 10; return a > 10 && a < 20 ? many : b > 1 && b < 5 ? few : b === 1 ? one : many }
 const PATTERNS = [
+  [/^Failed: (.+)$/, (m, a) => `Ошибка: ${a}`],
   [/^No exchange rate for (.+) yet( — loading)?; those entries aren’t counted in (.+)\.( You can type the dollar rate above\.)?$/, (m, a, l, c, t) => `Нет курса для ${a}${l ? ' — загружается' : ''}; эти записи не учтены в ${c}.${t ? ' Можно ввести курс доллара выше.' : ''}`],
   [/^Yours: (.+) — edit or remove in Trades → Commissions\.$/, (m, a) => `Твои: ${a} — изменить или удалить: Сделки → Комиссии.`], [/^(.+) is already in the list\.$/, (m, a) => `${a} уже есть в списке.`], [/^(.+) · \$ per 1\.0$/, (m, a) => `${a} · $ за 1.0`],
   [/^Each time profit reaches (.+), you withdraw (\d+)% of it \(× (\d+)% split\)\.$/, (m, a, b, c) => `Каждый раз, когда прибыль доходит до ${a}, выводишь ${b}% от неё (× сплит ${c}%).`],

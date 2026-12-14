@@ -4,19 +4,19 @@
 // POST /api/notify { kind, ref, student? }   Authorization: Bearer <supabase access token>
 const SB = 'https://nyyidbwfxzvfnxghgpdf.supabase.co', KEY = 'sb_publishable_xjeRDm_pFePNGbaGdzlh6w_y3K3YZpF'
 const APP = 'https://journal.qprime.studio', FROM = 'QTF Journal <notify@mail.qprime.studio>'
-const KINDS = new Set(['comment', 'assignment', 'submission', 'review', 'recording'])
+const KINDS = new Set(['comment', 'assignment', 'submission', 'review', 'recording', 'test'])
 
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 const T = {
   en: {
     comment: e => [`${e.actor} left you a comment`, `${e.actor} wrote:`], assignment: e => [`New homework: ${e.title}`, 'Your mentor gave you new homework.'],
     submission: e => [`${e.actor} submitted homework: ${e.title}`, `${e.actor} handed in “${e.title}”.`], review: e => [`Homework reviewed: ${e.title}`, `Your mentor reviewed “${e.title}”${e.grade != null ? ` — grade ${e.grade}` : ''}.`],
-    recording: e => [`New lesson recording: ${e.title}`, 'A new lesson recording is waiting for you.'], open: 'Open the journal', foot: 'You get this because email notifications are on. Turn them off any time in Data & settings → Email notifications.',
+    recording: e => [`New lesson recording: ${e.title}`, 'A new lesson recording is waiting for you.'], test: () => ['Test email from QTF Journal', 'Email notifications work. This is what comments, homework, reviews and lesson recordings will look like.'], open: 'Open the journal', foot: 'You get this because email notifications are on. Turn them off any time in Data & settings → Email notifications.',
   },
   ru: {
     comment: e => [`${e.actor} оставил комментарий`, `${e.actor} пишет:`], assignment: e => [`Новое домашнее задание: ${e.title}`, 'Ментор выдал тебе новое задание.'],
     submission: e => [`${e.actor} сдал ДЗ: ${e.title}`, `${e.actor} сдал «${e.title}».`], review: e => [`ДЗ проверено: ${e.title}`, `Ментор проверил «${e.title}»${e.grade != null ? ` — оценка ${e.grade}` : ''}.`],
-    recording: e => [`Новая запись урока: ${e.title}`, 'Тебя ждёт новая запись урока.'], open: 'Открыть журнал', foot: 'Письмо пришло, потому что включены уведомления на почту. Отключить: Data & settings → Уведомления на почту.',
+    recording: e => [`Новая запись урока: ${e.title}`, 'Тебя ждёт новая запись урока.'], test: () => ['Тестовое письмо из QTF Journal', 'Уведомления на почту работают. Так будут выглядеть письма о комментариях, ДЗ, проверках и записях уроков.'], open: 'Открыть журнал', foot: 'Письмо пришло, потому что включены уведомления на почту. Отключить: Data & settings → Уведомления на почту.',
   },
 }
 function render(e, lang) {
@@ -40,22 +40,28 @@ export default async function handler(req, res) {
   const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
   const { kind, ref, student } = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {})
   if (!token) return res.status(401).json({ error: 'sign in' })
-  if (!KINDS.has(kind) || !/^[0-9a-f-]{36}$/i.test(String(ref || '')) || (student && !/^[0-9a-f-]{36}$/i.test(student))) return res.status(400).json({ error: 'bad request' })
+  if (!KINDS.has(kind) || (kind !== 'test' && !/^[0-9a-f-]{36}$/i.test(String(ref || ''))) || (student && !/^[0-9a-f-]{36}$/i.test(student))) return res.status(400).json({ error: 'bad request' })
   if (!process.env.RESEND_API_KEY || !process.env.NOTIFY_SECRET) return res.status(503).json({ error: 'email is not set up' })
 
   let ev
   try {
-    const r = await fetch(`${SB}/rest/v1/rpc/notify_event`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + token, 'content-type': 'application/json' },
-      body: JSON.stringify({ p_secret: process.env.NOTIFY_SECRET, p_kind: kind, p_ref: ref, ...(student ? { p_student: student } : {}) }) })
-    ev = await r.json(); if (!r.ok) return res.status(403).json({ error: 'not allowed' })
-  } catch { return res.status(503).json({ error: 'database unavailable' }) }
+    const r = await fetch(`${SB}/rest/v1/rpc/${kind === 'test' ? 'notify_test' : 'notify_event'}`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+      body: JSON.stringify(kind === 'test' ? { p_secret: process.env.NOTIFY_SECRET } : { p_secret: process.env.NOTIFY_SECRET, p_kind: kind, p_ref: ref, ...(student ? { p_student: student } : {}) }) })
+    ev = await r.json(); if (!r.ok) { console.error('notify rpc', r.status, JSON.stringify(ev).slice(0, 300)); return res.status(403).json({ error: 'not allowed' }) }
+  } catch (e) { console.error('notify rpc failed', e?.message); return res.status(503).json({ error: 'database unavailable' }) }
   const to = Array.isArray(ev?.to) ? ev.to : []
   if (!to.length) return res.status(200).json({ sent: 0 })
 
-  const batch = to.slice(0, 50).map(x => { const m = render(ev, x.lang === 'ru' ? 'ru' : 'en'); return { from: FROM, to: [x.email], subject: m.subject, html: m.html, text: m.text, tags: [{ name: 'kind', value: kind }] } })
-  try {
-    const r = await fetch('https://api.resend.com/emails/batch', { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify(batch) })
-    if (!r.ok) return res.status(502).json({ error: 'send failed', status: r.status })
-    return res.status(200).json({ sent: batch.length })
-  } catch { return res.status(502).json({ error: 'send failed' }) }
+  // one request per recipient (plain /emails, the most forgiving endpoint); failures are logged with Resend's reason
+  let sent = 0; const errors = []
+  for (const x of to.slice(0, 50)) {
+    const m = render(ev, x.lang === 'ru' ? 'ru' : 'en')
+    try {
+      const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ from: FROM, to: [x.email], subject: m.subject, html: m.html, text: m.text }) })
+      if (r.ok) sent++; else { const t = (await r.text()).slice(0, 300); console.error('resend', r.status, t); errors.push(r.status + ' ' + t) }
+    } catch (e) { console.error('resend fetch failed', e?.message); errors.push('fetch ' + (e?.message || '')) }
+  }
+  console.log('notify', kind, 'to', to.length, 'sent', sent)
+  return res.status(errors.length && !sent ? 502 : 200).json({ sent, ...(errors.length ? { errors } : {}) })
 }
