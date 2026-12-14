@@ -14,6 +14,8 @@ import { NEWS } from './lessonNews'
 import { CONTEXT } from './lessonContext'
 import { EXEC } from './lessonExec'
 import { PATH } from './lessonPath'
+import { QUIZ } from './lessonQuiz'
+import { sfx } from './sfx'
 
 // "Basics" — lessons drawn in the same dust style as Methods. Each slide is a small scene with its own canvas,
 // an SVG overlay and (sometimes) controls. Lesson 0: how a trader actually makes money — repetition, EV, EV prop, execution.
@@ -231,7 +233,27 @@ const MONEY = { code: '0', name: L('Как зарабатывать на тор�
 const LESSONS = [MONEY, MARKET, INSTRUMENTS, OURS, PROB, PLAYBOOK, PSYCH, RISK, PROPS, BACKTEST, JOURNAL, NEWS, CONTEXT, EXEC, PATH]
 
 const DUR = 6
-export default function Lessons() {
+// end-of-lesson quiz; result saved to settings.lessons[code] = { best, last, n, at }
+function Quiz({ code, onDone, onClose }) {
+  const qs = QUIZ[code] || [], [k, setK] = useState(0), [pick, setPick] = useState(null), [score, setScore] = useState(0), [end, setEnd] = useState(false)
+  const q = qs[k]
+  if (!qs.length) return null
+  if (end) { const ok = score >= Math.ceil(qs.length * .8)
+    return <div className="ls-quiz"><div className="ls-n">{ru() ? 'Квиз' : 'Quiz'}</div><h3>{score} / {qs.length}</h3>
+      <p className="ls-lead">{ok ? (ru() ? 'Урок пройден. Отметка сохранена — ментор её видит.' : 'Lesson passed. Saved — your mentor can see it.') : (ru() ? 'Нужно 80% и больше. Перечитай шаги с ошибками и попробуй снова.' : 'You need 80% or more. Re-read the steps you missed and try again.')}</p>
+      <div className="ls-nav"><button className="btn sm" onClick={() => { setK(0); setPick(null); setScore(0); setEnd(false) }}>{ru() ? 'Ещё раз' : 'Retry'}</button><button className="btn sm primary" onClick={onClose}>{ru() ? 'К уроку' : 'Back to lesson'}</button></div></div> }
+  const answer = i => { if (pick != null) return; setPick(i); if (i === q.c) { setScore(s => s + 1); sfx('done') } else sfx('spend') }
+  const next = () => { if (k + 1 < qs.length) { setK(k + 1); setPick(null) } else { const fin = score; setEnd(true); onDone(fin, qs.length); if (fin >= Math.ceil(qs.length * .8)) sfx('pass') } }
+  return <div className="ls-quiz"><div className="ls-n">{ru() ? 'Квиз' : 'Quiz'} · {k + 1} / {qs.length}</div><h3>{tx(q.q)}</h3>
+    <div className="ls-ans">{q.a.map((a, i) => <button key={i} className={'ls-a' + (pick == null ? '' : i === q.c ? ' ok' : i === pick ? ' no' : ' dim')} onClick={() => answer(i)}>{tx(a)}</button>)}</div>
+    {pick != null && <div className={'ls-why' + (pick === q.c ? ' ok' : ' no')}><b>{pick === q.c ? (ru() ? 'Верно. ' : 'Correct. ') : (ru() ? 'Не совсем. ' : 'Not quite. ')}</b>{tx(q.why)}</div>}
+    <div className="ls-nav"><button className="btn sm" onClick={onClose}>{ru() ? 'Выйти' : 'Exit'}</button><button className="btn sm primary" disabled={pick == null} onClick={next}>{k + 1 < qs.length ? (ru() ? 'Дальше' : 'Next') : (ru() ? 'Результат' : 'Result')} ›</button></div></div>
+}
+
+export default function Lessons({ settings, setSettings } = {}) {
+  const prog = settings?.lessons || {}, [quiz, setQuiz] = useState(false)
+  const saveQuiz = (code, sc, n) => setSettings?.(s => { const prev = s.lessons?.[code] || {}; return { ...s, lessons: { ...(s.lessons || {}), [code]: { best: Math.max(prev.best || 0, sc), last: sc, n, at: new Date().toISOString() } } } })
+  const passed = code => { const r = prog[code]; return r && r.n && r.best >= Math.ceil(r.n * .8) }
   const [li, setLi] = useState(0), les = LESSONS[li]
   const [brs, setBrs] = useState({}), br = brs[les.code] || les.defaultBranch || les.branches?.[0]?.[0], setBr = k => setBrs(m => ({ ...m, [les.code]: k })), [i, setI] = useState(0), [p, setP] = useState(0), [play, setPlay] = useState(true)
   const [st, setSt] = useState({ wr: 55, rr: 1, ex: 80, dep: 10000, risk: 1, tpm: 20, fee: 150, pass: 25, pay: 1500, inst: 'NQ', ctr: 1, pts: 20, fund: .01, pos: 10000, day: 'norm', xlot: 1, xmove: 10, prr: 2, pdrift: 0, pn: 30, pnt: 200, prk: 200, ptg: 3000, pdd: 2000, ppay: 1500, pex: 95, pbN: 30, fLunch: false, fC: false, fNews: false, rev: .5, buys: 12, stop2: false, rinst: 'MNQ', rrisk: 200, rstop: 20, rdd: 2000, rbr: 200, rdll: 1000, rmax: 3, ddt: 'eod', cons: 30, cfee: 150, cpass: 25, cact: 0, btk: 1, jsl: 'hour', xslip: 2, xstop: 10, xtr: 40 })
@@ -248,11 +270,12 @@ export default function Lessons() {
     raf = requestAnimationFrame(tick); return () => { cancelAnimationFrame(raf); clearTimeout(timer) }
   }, [play, i, br, li, last, reduce])
   const go = k => { setI(k); setP(1); setPlay(false) }
-  const pickLesson = k => { setLi(k); setI(0); setP(0); setPlay(true) }
+  const pickLesson = k => { setLi(k); setI(0); setP(0); setPlay(true); setQuiz(false) }
   const C = cur.C
     return <>
     <div className="card mt-head ls-head">
-      <div className="mt-tabs">{LESSONS.map((l, k) => <button key={l.code} className={'pick' + (k === li ? ' on' : '')} onClick={() => pickLesson(k)}>{l.code} · {tx(l.name)}</button>)}</div>
+      <div className="mt-tabs">{LESSONS.map((l, k) => <button key={l.code} className={'pick' + (k === li ? ' on' : '') + (passed(l.code) ? ' done' : '')} onClick={() => pickLesson(k)}>{passed(l.code) ? '✓ ' : ''}{l.code} · {tx(l.name)}</button>)}</div>
+      <div className="ls-prog">{ru() ? 'Пройдено уроков' : 'Lessons passed'}: <b>{LESSONS.filter(l => passed(l.code)).length} / {LESSONS.length}</b>{QUIZ[les.code] && <button className="btn sm" onClick={() => setQuiz(true)}>{prog[les.code] ? (ru() ? `Квиз · лучший ${prog[les.code].best}/${prog[les.code].n}` : `Quiz · best ${prog[les.code].best}/${prog[les.code].n}`) : (ru() ? 'Пройти квиз' : 'Take the quiz')}</button>}</div>
       <p className="mt-idea"><HL text={les.idea} /></p>
       {les.formula && <div className="ls-formula">{les.formula.map(([a, b], k) => <span key={k}>{tx(a)}: <b>{tx(b)}</b></span>)}</div>}
     </div>
@@ -268,7 +291,7 @@ export default function Lessons() {
         </div>
         <C p={p} st={st} set={set} part="stage" />
       </div>
-      <div className="card ls-text">
+      <div className="card ls-text">{quiz ? <Quiz key={les.code} code={les.code} onDone={(sc, n) => saveQuiz(les.code, sc, n)} onClose={() => setQuiz(false)} /> : <>
         <div className="ls-n">{ru() ? 'Шаг' : 'Step'} {i + 1} / {slides.length}</div>
         <h3>{tx(cur.t)}</h3>
         <p className="ls-lead">{tx(cur.d)}</p>
@@ -278,7 +301,7 @@ export default function Lessons() {
         {cur.key && <div className="ls-key"><span>{ru() ? 'Главное' : 'Key point'}</span><HL text={cur.key} /></div>}
         <div className="ls-nav">
           <button className="btn sm" disabled={i === 0} onClick={() => go(i - 1)}>‹ {ru() ? 'Назад' : 'Back'}</button>
-          <button className="btn sm primary" disabled={i === last} onClick={() => { setI(i + 1); setP(0); setPlay(true) }}>{ru() ? 'Дальше' : 'Next'} ›</button></div>
+          {i === last && QUIZ[les.code] ? <button className="btn sm primary" onClick={() => setQuiz(true)}>{ru() ? 'Пройти квиз' : 'Take the quiz'} ›</button> : <button className="btn sm primary" disabled={i === last} onClick={() => { setI(i + 1); setP(0); setPlay(true) }}>{ru() ? 'Дальше' : 'Next'} ›</button>}</div></>}
       </div>
     </div>
   </>

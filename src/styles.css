@@ -1258,3 +1258,14 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .ls-chk input{width:16px;height:16px;accent-color:#f5a524}
 
 @media (max-width:700px){.ls-chip span{display:none}.ls-chip{padding:4px}.ls-chip.on span{display:inline;max-width:180px}.ls-sec{flex-basis:100%;margin:4px 2px 0}}
+
+.ls-prog{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--mut)}
+.ls-prog b{color:#fff}
+.pick.done{border-color:rgba(63,207,142,.45)}
+.ls-quiz h3{margin:6px 0 14px;font-size:18px;line-height:1.4}
+.ls-ans{display:flex;flex-direction:column;gap:8px}
+.ls-a{text-align:left;padding:11px 14px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.03);color:#fff;font:inherit;font-size:14px;cursor:pointer;touch-action:manipulation;transition:background .15s,border-color .15s}
+@media (hover:hover) and (pointer:fine){.ls-a:hover{background:rgba(255,255,255,.07)}}
+.ls-a.ok{border-color:var(--win);background:rgba(63,207,142,.12)}.ls-a.no{border-color:var(--loss);background:rgba(242,85,90,.1)}.ls-a.dim{opacity:.5}
+.ls-why{margin:12px 0 4px;padding:10px 12px;border-radius:10px;font-size:13.5px;line-height:1.5;background:rgba(255,255,255,.04)}
+.ls-why.ok b{color:var(--win)}.ls-why.no b{color:var(--loss)}

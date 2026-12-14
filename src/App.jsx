@@ -173,7 +173,7 @@ function Workspace({ j }) {
               {tab === 'trades' && <Trades {...props} allTrades={trades} />}
               {tab === 'journal' && <Journal {...props} />}
               {tab === 'play' && <Playbook {...props} uid={j.user.id} />}
-              {tab === 'methods' && <Methods />}
+              {tab === 'methods' && <Methods settings={settings} setSettings={setSettings} />}
               {tab === 'an' && <Analytics {...props} go={setTab} />}
               {tab === 'services' && <Services settings={settings} setSettings={setSettings} setPlans={j.setPlans} role={j.role} />}
               {tab === 'acc' && <Accounts {...props} trades={trades} />}

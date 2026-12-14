@@ -120,6 +120,7 @@ export default function Mentor({ me, profile }) {
             <div><small>Profit factor</small><b>{st.s30.n ? (isFinite(st.s30.pf) ? st.s30.pf.toFixed(2) : '∞') : '—'}</b></div>
             <div><small>On plan</small><b className={st.onPlan == null ? '' : st.onPlan >= 0.8 ? 'pos' : st.onPlan < 0.6 ? 'neg' : ''}>{st.onPlan == null ? '—' : Math.round(st.onPlan * 100) + '%'}</b></div>
             <div><small>Journaled</small><b>{st.journaled}/{st.tradeDays || 0}<span className="note"> d</span></b></div>
+            <div><small>Basics</small><b>{(ls => { const n = Object.values(ls).filter(r => r?.n && r.best >= Math.ceil(r.n * .8)).length; return n ? <>{n}<span className="note"> / 15</span></> : '—' })(data[p.user_id]?.settings?.lessons || {})}</b></div>
             <div><small>All-time payouts</small><b className={data[p.user_id]?.paid ? 'pos' : ''}>{data[p.user_id]?.paid ? plain(data[p.user_id].paid) : '—'}{data[p.user_id]?.payouts ? <span className="note"> · {data[p.user_id].payouts}</span> : ''}</b></div>
           </div>
           <div className="stu-f">{(h => <>{h.check > 0 && <span className="pos">{h.check} HW to check</span>}{h.open > 0 && <span>{h.open} HW open</span>}</>)(hwOf(p.user_id))}

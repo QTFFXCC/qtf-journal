@@ -306,6 +306,7 @@ const RU = {
   'Send a test email': 'Отправить тестовое письмо',
   'Sent — check your inbox (and Spam, the first time).': 'Отправлено — проверь почту (в первый раз загляни и в «Спам»).',
   'Wait a minute before the next test.': 'Подожди минуту перед следующим тестом.',
+  'Basics': 'Основы',
   'Focus music': 'Музыка для фокуса', 'Keeps playing on every page': 'Играет на любой странице', 'Live radio': 'Живое радио', 'Sounds · work offline': 'Звуки · работают без интернета', 'Your YouTube': 'Свой YouTube',
   'Brown noise': 'Коричневый шум', 'deep, like a distant waterfall': 'глубокий, как далёкий водопад', 'Rain': 'Дождь', 'steady rain on a window': 'ровный дождь за окном', 'Pink noise': 'Розовый шум', 'softer than white noise': 'мягче белого шума',
   'chilled electronic': 'спокойная электроника', 'instrumental hip-hop': 'инструментальный хип-хоп', 'deep ambient': 'глубокий эмбиент', 'atmospheric, no beats': 'атмосферный, без битов', 'mid-tempo electronica': 'электроника, средний темп',

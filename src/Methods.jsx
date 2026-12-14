@@ -470,7 +470,7 @@ function Arrows({ list }) {
   </div>
 }
 
-export default function Methods() {
+export default function Methods({ settings, setSettings } = {}) {
   const [sec, setSec] = useState('base')
   const list = METHODS.filter(m => m.kind === sec)
   const [code, setCode] = useState('T1'), th = list.find(m => m.code === code) || list[0]
@@ -496,7 +496,7 @@ export default function Methods() {
   const pick = m => { setCode(m.code); setBranch('A'); setStep(0); setProg(0); setPlay(true) }
   const go = (b, s) => { setBranch(b); setStep(s); setProg(1); setPlay(false) }
   const tabs = <div className="mt-sec"><div className="seg">{SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); const f = METHODS.find(m => m.kind === k); if (f) pick(f) }}>{tx(l)}</button>)}</div></div>
-  if (sec === 'base') return <div className="methods"><div className="card mt-head" style={{ paddingBottom: 6 }}>{tabs}</div><Lessons /></div>
+  if (sec === 'base') return <div className="methods"><div className="card mt-head" style={{ paddingBottom: 6 }}>{tabs}</div><Lessons settings={settings} setSettings={setSettings} /></div>
   return <div className="methods">
     <div className="card mt-head">
       {tabs}
