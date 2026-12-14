@@ -56,7 +56,7 @@ export function useComments(studentId, me) {
   }, [load])
   const add = async (type, targetId, body) => {
     const row = ok(await sb.from('comments').insert({ student_id: studentId, target_type: type, target_id: targetId || '', body }).select().single())
-    setList(l => [...l, row]); return row
+    setList(l => [...l, row]); notify('comment', row.id); return row
   }
   const remove = async id => { ok(await sb.from('comments').delete().eq('id', id)); setList(l => l.filter(c => c.id !== id)) }
   const markRead = async () => {
@@ -66,6 +66,14 @@ export function useComments(studentId, me) {
   const of = (type, id = '') => list.filter(c => c.target_type === type && c.target_id === (id || ''))
   const unread = list.filter(c => !c.read_at && c.author_id !== me).length
   return { list, of, add, remove, markRead, unread, reload: load, me, studentId }
+}
+
+// email notifications: fire-and-forget; the server decides who gets what (and never errors the UI)
+export async function notify(kind, ref, student) {
+  try {
+    const t = (await sb.auth.getSession()).data.session?.access_token; if (!t || !ref) return
+    fetch('/api/notify', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + t }, body: JSON.stringify({ kind, ref, ...(student ? { student } : {}) }), keepalive: true }).catch(() => {})
+  } catch {}
 }
 
 // ——— lessons & homework ———
@@ -95,12 +103,13 @@ export const api = {
     let row = ok(await sb.from('assignments').insert({ title: a.title, body: a.body || '', url: a.url || '', due: a.due || null, steps: (a.steps || []).filter(x => x.trim()), recording_id: a.recording_id || null }).select().single())
     if (a.images?.length) { const images = await uploadHw(row.id, 'm', a.images); row = ok(await sb.from('assignments').update({ images }).eq('id', row.id).select().single()) }
     if (students.length) ok(await sb.from('submissions').insert(students.map(student_id => ({ assignment_id: row.id, student_id }))))
-    return row
+    notify('assignment', row.id); return row
   },
   deleteAssignment: async id => ok(await sb.from('assignments').delete().eq('id', id)),
   submit: async (aid, answer, links, images = [], trade_ids = [], steps_done = null) => {
     const me = (await sb.auth.getUser()).data.user.id
-    return ok(await sb.rpc('submit_homework', { aid, answer, links, images: await uploadHw(aid, me, images), trade_ids, ...(steps_done ? { steps_done } : {}) }))
+    const r = ok(await sb.rpc('submit_homework', { aid, answer, links, images: await uploadHw(aid, me, images), trade_ids, ...(steps_done ? { steps_done } : {}) }))
+    notify('submission', aid); return r
   },
   saveSteps: async (aid, steps_done) => ok(await sb.rpc('homework_steps', { aid, steps_done })),
   // edit an assignment after it was given; add or remove students
@@ -110,6 +119,7 @@ export const api = {
     if (fresh.length || (a.images || []).length !== (row.images || []).length) { const images = await uploadHw(a.id, 'm', a.images || []); row = ok(await sb.from('assignments').update({ images }).eq('id', a.id).select().single()) }
     if (addTo.length) ok(await sb.from('submissions').insert(addTo.map(student_id => ({ assignment_id: a.id, student_id }))))
     if (removeFrom.length) ok(await sb.from('submissions').delete().eq('assignment_id', a.id).in('student_id', removeFrom))
+    if (addTo.length) notify('assignment', a.id)
     return row
   },
   // a few trades of one student by id (attached to a homework answer)
@@ -119,7 +129,8 @@ export const api = {
   views: async () => ok(await sb.from('recording_views').select('*')),
   saveRecording: async r => {
     const row = { title: r.title, held_on: r.held_on || null, url: r.url || '', notes: r.notes || '', chapters: r.chapters || [], student_ids: r.student_ids || [] }
-    return r.id ? ok(await sb.from('recordings').update(row).eq('id', r.id).select().single()) : ok(await sb.from('recordings').insert(row).select().single())
+    const saved = r.id ? ok(await sb.from('recordings').update(row).eq('id', r.id).select().single()) : ok(await sb.from('recordings').insert(row).select().single())
+    notify('recording', saved.id); return saved
   },
   deleteRecording: async id => ok(await sb.from('recordings').delete().eq('id', id)),
   setWatched: async (recording_id, v) => v ? ok(await sb.from('recording_views').upsert({ recording_id })) : ok(await sb.from('recording_views').delete().eq('recording_id', recording_id).eq('user_id', (await sb.auth.getUser()).data.user.id)),
@@ -130,7 +141,7 @@ export const api = {
     }
     return paths.map(p => signedCache[p]).filter(Boolean)
   },
-  review: async (aid, student, grade, review, approve) => ok(await sb.rpc('review_homework', { aid, student, grade: grade === '' || grade == null ? null : +grade, review, approve })),
+  review: async (aid, student, grade, review, approve) => { const r = ok(await sb.rpc('review_homework', { aid, student, grade: grade === '' || grade == null ? null : +grade, review, approve })); notify('review', aid, student); return r },
 }
 
 export function useLearning() {

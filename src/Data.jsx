@@ -84,6 +84,13 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
           <div className="full"><label>Time zone your entry times are in</label>
             <select className="sel" value={settings.tz} onChange={e => S('tz', e.target.value)}>{[...new Set([settings.tz, ...TZS])].map(z => <option key={z}>{z}</option>)}</select>
             <div className="note" style={{ marginTop: 6 }}>Default is New York — log times like “NQ 9:50” as exchange time. If you enter local times, pick your zone and analytics will convert to New York.</div></div>
+          <div className="full"><label>Email notifications</label>
+            {(() => { const N = settings.notify || {}, on = N.email !== false, setN = (k, v) => setSettings(s => ({ ...s, notify: { ...(s.notify || {}), [k]: v } }))
+              return <div className="ntf">
+                <div className="seg" style={{ maxWidth: 240 }}>{[[true, 'On'], [false, 'Off']].map(([v, l]) => <button key={l} className={on === v ? 'on' : ''} onClick={() => setN('email', v)}>{l}</button>)}</div>
+                {on && <div className="ntf-l">{[['comment', 'New comments'], ['assignment', 'New homework'], ['review', 'Homework reviewed'], ['recording', 'New lesson recordings'], ['submission', 'A student submitted homework (mentors)']].map(([k, l]) =>
+                  <label key={k} className="bt-check"><input type="checkbox" checked={N[k] !== false} onChange={e => setN(k, e.target.checked)} /> {l}</label>)}</div>}
+                <div className="note" style={{ marginTop: 6 }}>Sent from notify@mail.qprime.studio to the email you sign in with.</div></div> })()}</div>
           <div><label>Sound effects</label>
             <div className="seg">{[[true, 'On'], [false, 'Off']].map(([v, l]) => <button key={l} className={(settings.sfx !== false) === v ? 'on' : ''} onClick={() => S('sfx', v)}>{l}</button>)}</div></div>
           <div><label>Language</label>
