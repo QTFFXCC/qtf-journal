@@ -1245,3 +1245,6 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
   .ls-stage{top:0;z-index:5;padding:8px;border-radius:0 0 14px 14px;background:rgba(10,10,11,.97);box-shadow:0 10px 24px rgba(0,0,0,.6)}
   .ls-stage .mt-bar{margin-bottom:4px}
 }
+
+.ls-seg{grid-column:1/-1;display:flex;flex-wrap:wrap}
+.ls-seg button{flex:1 1 auto}

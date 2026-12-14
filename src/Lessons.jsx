@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Stage, T, L, tx, ru, rng, fmt, usd, ease, seg, dustLine, dustBox, Slider, HL, MindMap, GOLD, WIN, LOSS, W, X0, X1, Y0, Y1 } from './lessonKit'
 import { MARKET } from './lessonMarket'
+import { INSTRUMENTS } from './lessonInstruments'
 
 // "Basics" — lessons drawn in the same dust style as Methods. Each slide is a small scene with its own canvas,
 // an SVG overlay and (sometimes) controls. Lesson 0: how a trader actually makes money — repetition, EV, EV prop, execution.
@@ -215,13 +216,13 @@ const MONEY = { code: '0', name: L('Как зарабатывать на тор�
   idea: L('Мы зарабатываем не на отдельных сделках, а на количественном повторении. Результат пары сделок нам не интересен. Деньги складываются из EV системы и EV пропа, а Execution их умножает.', 'We earn not on single trades but on repetition. A couple of trades mean nothing. Money is system EV plus prop EV, multiplied by Execution.'),
   formula: [[L('Лайв', 'Live'), 'EV × Execution'], [L('Проп', 'Prop'), '(EV + EV prop) × Execution']],
   branches: [['live', L('Лайв трейдинг', 'Live trading')], ['prop', L('Проп трейдинг', 'Prop trading')]], shared: BOTH, branch: BRANCH }
-const LESSONS = [MONEY, MARKET]
+const LESSONS = [MONEY, MARKET, INSTRUMENTS]
 
 const DUR = 6
 export default function Lessons() {
   const [li, setLi] = useState(0), les = LESSONS[li]
   const [br, setBr] = useState('prop'), [i, setI] = useState(0), [p, setP] = useState(0), [play, setPlay] = useState(true)
-  const [st, setSt] = useState({ wr: 55, rr: 1, ex: 80, dep: 10000, risk: 1, tpm: 20, fee: 150, pass: 25, pay: 1500 })
+  const [st, setSt] = useState({ wr: 55, rr: 1, ex: 80, dep: 10000, risk: 1, tpm: 20, fee: 150, pass: 25, pay: 1500, inst: 'NQ', ctr: 1, pts: 20, fund: .01, pos: 10000 })
   const set = patch => { setSt(s => ({ ...s, ...patch })); setPlay(false); setP(1) }
   const tail = les.branches ? les.branch[br] : [], slides = [...les.shared, ...tail], last = slides.length - 1, cur = slides[Math.min(i, last)]
   const reduce = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, [])
