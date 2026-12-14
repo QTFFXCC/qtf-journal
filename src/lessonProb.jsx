@@ -7,12 +7,12 @@ const pct = v => (v * 100).toFixed(v < .1 && v > 0 ? 1 : 0) + '%'
 const HFT = 'https://hft.md/learn/'
 
 // ——— generic sims (seeded, memoised by the scenes) ———
-function trades(r, n, wr, rr) { const o = []; for (let i = 0; i < n; i++) o.push(r() < wr ? rr : -1); return o }
-function maxLoseStreak(t) { let m = 0, c = 0; for (const v of t) { c = v < 0 ? c + 1 : 0; m = Math.max(m, c) } return m }
+export function trades(r, n, wr, rr) { const o = []; for (let i = 0; i < n; i++) o.push(r() < wr ? rr : -1); return o }
+export function maxLoseStreak(t) { let m = 0, c = 0; for (const v of t) { c = v < 0 ? c + 1 : 0; m = Math.max(m, c) } return m }
 function maxDD(t) { let e = 0, pk = 0, d = 0; for (const v of t) { e += v; pk = Math.max(pk, e); d = Math.max(d, pk - e) } return d }
 // race to +tgt before −dd, risking `risk` $ per trade (1R). returns { pass, n } over runs
 // err = share of off-plan trades (moved stop −1.5R 60% / early exit +0.6R 40%), as in lesson 0
-function race(seed, runs, wr, rr, risk, tgt, dd, err = 0, maxT = 2500) {
+export function race(seed, runs, wr, rr, risk, tgt, dd, err = 0, maxT = 2500) {
   const r = rng(seed); let pass = 0, fail = 0, nsum = 0
   for (let k = 0; k < runs; k++) { let e = 0, i = 0
     for (; i < maxT; i++) { e += r() < err ? (r() < .4 ? rr * .6 * risk : -1.5 * risk) : r() < wr ? rr * risk : -risk; if (e >= tgt) { pass++; nsum += i + 1; break } if (e <= -dd) { fail++; break } } }
