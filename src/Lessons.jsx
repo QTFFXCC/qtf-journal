@@ -4,6 +4,7 @@ import { MARKET } from './lessonMarket'
 import { INSTRUMENTS } from './lessonInstruments'
 import { OURS } from './lessonOurs'
 import { PROB } from './lessonProb'
+import { PLAYBOOK } from './lessonPlaybook'
 
 // "Basics" — lessons drawn in the same dust style as Methods. Each slide is a small scene with its own canvas,
 // an SVG overlay and (sometimes) controls. Lesson 0: how a trader actually makes money — repetition, EV, EV prop, execution.
@@ -218,13 +219,13 @@ const MONEY = { code: '0', name: L('Как зарабатывать на тор�
   idea: L('Мы зарабатываем не на отдельных сделках, а на количественном повторении. Результат пары сделок нам не интересен. Деньги складываются из EV системы и EV пропа, а Execution их умножает.', 'We earn not on single trades but on repetition. A couple of trades mean nothing. Money is system EV plus prop EV, multiplied by Execution.'),
   formula: [[L('Лайв', 'Live'), 'EV × Execution'], [L('Проп', 'Prop'), '(EV + EV prop) × Execution']],
   branches: [['live', L('Лайв трейдинг', 'Live trading')], ['prop', L('Проп трейдинг', 'Prop trading')]], defaultBranch: 'prop', shared: BOTH, branch: BRANCH }
-const LESSONS = [MONEY, MARKET, INSTRUMENTS, OURS, PROB]
+const LESSONS = [MONEY, MARKET, INSTRUMENTS, OURS, PROB, PLAYBOOK]
 
 const DUR = 6
 export default function Lessons() {
   const [li, setLi] = useState(0), les = LESSONS[li]
   const [brs, setBrs] = useState({}), br = brs[les.code] || les.defaultBranch || les.branches?.[0]?.[0], setBr = k => setBrs(m => ({ ...m, [les.code]: k })), [i, setI] = useState(0), [p, setP] = useState(0), [play, setPlay] = useState(true)
-  const [st, setSt] = useState({ wr: 55, rr: 1, ex: 80, dep: 10000, risk: 1, tpm: 20, fee: 150, pass: 25, pay: 1500, inst: 'NQ', ctr: 1, pts: 20, fund: .01, pos: 10000, day: 'norm', xlot: 1, xmove: 10, prr: 2, pdrift: 0, pn: 30, pnt: 200, prk: 200, ptg: 3000, pdd: 2000, ppay: 1500, pex: 95 })
+  const [st, setSt] = useState({ wr: 55, rr: 1, ex: 80, dep: 10000, risk: 1, tpm: 20, fee: 150, pass: 25, pay: 1500, inst: 'NQ', ctr: 1, pts: 20, fund: .01, pos: 10000, day: 'norm', xlot: 1, xmove: 10, prr: 2, pdrift: 0, pn: 30, pnt: 200, prk: 200, ptg: 3000, pdd: 2000, ppay: 1500, pex: 95, pbN: 30, fLunch: false, fC: false, fNews: false })
   const set = patch => { setSt(s => ({ ...s, ...patch })); setPlay(false); setP(1) }
   const tail = les.branches ? les.branch[br] : [], slides = [...les.shared, ...tail, ...(les.tail || [])], last = slides.length - 1, cur = slides[Math.min(i, last)]
   const reduce = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, [])
