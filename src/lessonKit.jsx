@@ -61,7 +61,7 @@ export function Stage({ draw, children, label }) {
   })
   return <div ref={box} className="mt-scene" role="img" aria-label={label}><canvas ref={cv} className="mt-cv" /><svg viewBox={`0 0 ${W} ${H}`} className="mt-svg">{children}</svg></div>
 }
-export const T = ({ x, y, c = 'tag', a = 'middle', s, children }) => <text x={x} y={y} className={'mt-' + c} textAnchor={a} style={s}>{children}</text>
+export const T = ({ x, y, c = 'tag', a = 'middle', s, children }) => <text x={x} y={y} className={'mt-' + c} textAnchor={a} style={{ textAnchor: a, ...s }}>{children}</text>
 
 export function Slider({ label, value, min, max, step = 1, onChange, show }) {
   return <label className="ls-sl"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(+e.target.value)} /><b>{show ? show(value) : value}</b></label>
