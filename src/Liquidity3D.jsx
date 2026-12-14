@@ -23,7 +23,8 @@ const DATA = (() => {
 export default function Liquidity3D({ p }) {
   const box = useRef(null), st = useRef({ p: 0 })
   st.current.p = p
-  useEffect(() => {
+  useEffect(() => { try { return setup() } catch (e) { console.error('3D', e); if (box.current) box.current.textContent = '3D is unavailable in this browser.' } }, [])
+  function setup() {
     const el = box.current; if (!el) return
     let renderer; try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }) } catch { el.textContent = 'WebGL is off in this browser.'; return }
     const reduce = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -43,7 +44,7 @@ export default function Liquidity3D({ p }) {
     const move = e => { if (!drag) return; yaw = drag[2] - (e.clientX - drag[0]) * .008; pitch = Math.max(.2, Math.min(1.3, drag[3] + (e.clientY - drag[1]) * .006)) }
     const up = () => { drag = null }
     el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up)
-    const frame = () => {
+    const frame = () => { try {
       const shown = Math.max(1, Math.round(TC * Math.min(1, st.current.p * 1.05)))
       let i = 0
       for (let c = 0; c < TC; c++) for (let r = 0; r < PR; r++, i++) {
@@ -54,11 +55,11 @@ export default function Liquidity3D({ p }) {
       bars.instanceMatrix.needsUpdate = true; if (bars.instanceColor) bars.instanceColor.needsUpdate = true; dot.instanceMatrix.needsUpdate = true
       if (!drag && !reduce) yaw += .0016
       const R = 62; cam.position.set(Math.sin(yaw) * Math.cos(pitch) * R, Math.sin(pitch) * R, Math.cos(yaw) * Math.cos(pitch) * R); cam.lookAt(0, 1.5, 0)
-      renderer.render(scene, cam); raf = requestAnimationFrame(frame)
+      renderer.render(scene, cam); raf = requestAnimationFrame(frame) } catch (e) { console.error('3D', e) }
     }
     frame()
     return () => { cancelAnimationFrame(raf); ro?.disconnect(); el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up)
       geo.dispose(); mat.dispose(); dot.geometry.dispose(); dot.material.dispose(); grid.geometry.dispose(); renderer.dispose(); renderer.domElement.remove() }
-  }, [])
+  }
   return <div ref={box} className="ls-3d-box" />
 }
