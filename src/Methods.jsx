@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getLang } from './i18n'
+import Lessons from './Lessons'
 
 // QTF methods: theories, entry models and tools — each one a short scene drawn in dust, step by step.
 // Box is 640×400 (y grows down). A scene: geometry per branch (named points), base steps + branch steps.
@@ -382,7 +383,7 @@ const M22 = {
   A: [],
 }
 
-const SECTIONS = [['theory', L('Теории', 'Theories')], ['model', L('Модели входа', 'Entry models')], ['tool', L('Инструменты', 'Tools')]]
+const SECTIONS = [['base', L('Основы', 'Basics')], ['theory', L('Теории', 'Theories')], ['model', L('Модели входа', 'Entry models')], ['tool', L('Инструменты', 'Tools')]]
 export const METHODS = [T1, T2, T3, M1, M11, M2, M22, I1, I2, I4, I5, I6]
 
 // ——— dust ———
@@ -470,7 +471,7 @@ function Arrows({ list }) {
 }
 
 export default function Methods() {
-  const [sec, setSec] = useState('theory')
+  const [sec, setSec] = useState('base')
   const list = METHODS.filter(m => m.kind === sec)
   const [code, setCode] = useState('T1'), th = list.find(m => m.code === code) || list[0]
   const [branch, setBranch] = useState('A'), [step, setStep] = useState(0), [prog, setProg] = useState(0), [play, setPlay] = useState(true)
@@ -494,9 +495,11 @@ export default function Methods() {
   }, [play, branch, last, reduce, th, loop])
   const pick = m => { setCode(m.code); setBranch('A'); setStep(0); setProg(0); setPlay(true) }
   const go = (b, s) => { setBranch(b); setStep(s); setProg(1); setPlay(false) }
+  const tabs = <div className="mt-sec"><div className="seg">{SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); const f = METHODS.find(m => m.kind === k); if (f) pick(f) }}>{tx(l)}</button>)}</div></div>
+  if (sec === 'base') return <div className="methods"><div className="card mt-head" style={{ paddingBottom: 6 }}>{tabs}</div><Lessons /></div>
   return <div className="methods">
     <div className="card mt-head">
-      <div className="mt-sec"><div className="seg">{SECTIONS.map(([k, l]) => <button key={k} className={sec === k ? 'on' : ''} onClick={() => { setSec(k); const f = METHODS.find(m => m.kind === k); if (f) pick(f) }}>{tx(l)}</button>)}</div></div>
+      {tabs}
       <div className="mt-rule">{tx(L('Сделка = две стрелки в одну сторону. Теория — вероятностная идея, это одна стрелка; вторую даёт модель входа (или инструмент, где это указано).', 'A trade = two arrows the same way. A theory is a probabilistic idea — one arrow; the second comes from an entry model (or a tool, where stated).'))}</div>
       {th && <><div className="mt-tabs">{list.map(m => <button key={m.code} className={'pick' + (m.code === th.code ? ' on' : '')} onClick={() => pick(m)}>{m.code} · {tx(m.name)}</button>)}</div>
         {sec === 'model' && <p className="mt-idea mt-note">{tx(L('Модели 1–2 — это невозможность продолжить движение. Модель — одна стрелка; сделка — когда она совпадает с теорией или инструментом.', 'Models 1–2 show the market cannot continue its move. A model is one arrow; a trade is when it lines up with a theory or a tool.'))}</p>}
