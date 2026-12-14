@@ -91,3 +91,24 @@ export function MindMap({ p, center, sub, nodes, formula, note }) {
       {note && <T x={C[0]} y={52} c="fib">{tx(note)}</T>}</g>}
   </Stage>
 }
+
+// split text into lines of at most n characters
+export const wrap = (t, n = 14) => tx(t).split(' ').reduce((rows, w) => { const l = rows[rows.length - 1]; if (l && (l + ' ' + w).length <= n) rows[rows.length - 1] = l + ' ' + w; else rows.push(w); return rows }, [])
+
+// a checklist scene: items = [[title, sub?], ...]
+export function Checklist({ p, items, title, foot, color = GOLD }) {
+  const y0 = 80, rh = Math.min(46, 280 / items.length)
+  return <Stage label="checklist" draw={ctx => items.forEach((_, i) => { const t = seg(p, .08 + i * .12, .2 + i * .12); dustBox(ctx, 90, y0 + i * rh - 10, 16, 16, t >= 1 ? color : '#555', 10 + i, t >= 1 ? 1.6 : .6, 1.3) })}>
+    {items.map(([a, b], i) => <g key={i}><T x={120} y={y0 + i * rh + 3} a="start" c="tag" s={{ fill: '#fff', fontSize: 13 }}>{tx(a)}</T>{b && <T x={120} y={y0 + i * rh + 19} a="start" c="fib">{tx(b)}</T>}</g>)}
+    <T x={W / 2} y={36} c="gold" s={{ fontSize: 14 }}>{tx(title)}</T>{foot && <T x={W / 2} y={376} c="fib">{tx(foot)}</T>}
+  </Stage>
+}
+// a small table scene: cols = [header...], rows = [[cell...]...]; first column left-aligned
+export function Table({ p, cols, rows, title, foot, x = [70], colors = [] }) {
+  const n = cols.length, xs = x.length === n ? x : cols.map((_, i) => i ? 70 + 170 + (i - 1) * ((560 - 170) / Math.max(1, n - 1)) + 40 : 70), y0 = 96, rh = Math.min(36, 260 / rows.length)
+  return <Stage label="table" draw={ctx => rows.forEach((_, i) => { const t = seg(p, .05 + i * .08, .2 + i * .08); if (t) dustBox(ctx, 56, y0 + i * rh - 14, 4, 18, colors[i] || GOLD, 10 + i, t * 1.6, 1.4) })}>
+    {cols.map((c, i) => <T key={i} x={xs[i]} y={y0 - 22} a={i ? 'middle' : 'start'} c="fib">{tx(c)}</T>)}
+    {rows.map((r, i) => <g key={i} style={{ opacity: seg(p, .05 + i * .08, .2 + i * .08) }}>{r.map((c, j) => <T key={j} x={xs[j]} y={y0 + i * rh} a={j ? 'middle' : 'start'} c="tag" s={{ fill: j ? undefined : '#fff', fontWeight: j ? 400 : 600, fontSize: 12.5 }}>{tx(c)}</T>)}</g>)}
+    <T x={W / 2} y={36} c="gold" s={{ fontSize: 14 }}>{tx(title)}</T>{foot && <T x={W / 2} y={376} c="fib">{tx(foot)}</T>}
+  </Stage>
+}
