@@ -3,6 +3,7 @@ import { Stage, T, L, tx, ru, rng, fmt, usd, ease, seg, dustLine, dustBox, Slide
 import { MARKET } from './lessonMarket'
 import { INSTRUMENTS } from './lessonInstruments'
 import { OURS } from './lessonOurs'
+import { PROB } from './lessonProb'
 
 // "Basics" — lessons drawn in the same dust style as Methods. Each slide is a small scene with its own canvas,
 // an SVG overlay and (sometimes) controls. Lesson 0: how a trader actually makes money — repetition, EV, EV prop, execution.
@@ -217,13 +218,13 @@ const MONEY = { code: '0', name: L('Как зарабатывать на тор�
   idea: L('Мы зарабатываем не на отдельных сделках, а на количественном повторении. Результат пары сделок нам не интересен. Деньги складываются из EV системы и EV пропа, а Execution их умножает.', 'We earn not on single trades but on repetition. A couple of trades mean nothing. Money is system EV plus prop EV, multiplied by Execution.'),
   formula: [[L('Лайв', 'Live'), 'EV × Execution'], [L('Проп', 'Prop'), '(EV + EV prop) × Execution']],
   branches: [['live', L('Лайв трейдинг', 'Live trading')], ['prop', L('Проп трейдинг', 'Prop trading')]], defaultBranch: 'prop', shared: BOTH, branch: BRANCH }
-const LESSONS = [MONEY, MARKET, INSTRUMENTS, OURS]
+const LESSONS = [MONEY, MARKET, INSTRUMENTS, OURS, PROB]
 
 const DUR = 6
 export default function Lessons() {
   const [li, setLi] = useState(0), les = LESSONS[li]
   const [brs, setBrs] = useState({}), br = brs[les.code] || les.defaultBranch || les.branches?.[0]?.[0], setBr = k => setBrs(m => ({ ...m, [les.code]: k })), [i, setI] = useState(0), [p, setP] = useState(0), [play, setPlay] = useState(true)
-  const [st, setSt] = useState({ wr: 55, rr: 1, ex: 80, dep: 10000, risk: 1, tpm: 20, fee: 150, pass: 25, pay: 1500, inst: 'NQ', ctr: 1, pts: 20, fund: .01, pos: 10000, day: 'norm', xlot: 1, xmove: 10 })
+  const [st, setSt] = useState({ wr: 55, rr: 1, ex: 80, dep: 10000, risk: 1, tpm: 20, fee: 150, pass: 25, pay: 1500, inst: 'NQ', ctr: 1, pts: 20, fund: .01, pos: 10000, day: 'norm', xlot: 1, xmove: 10, prr: 2, pdrift: 0, pn: 30, pnt: 200, prk: 200, ptg: 3000, pdd: 2000, ppay: 1500, pex: 95 })
   const set = patch => { setSt(s => ({ ...s, ...patch })); setPlay(false); setP(1) }
   const tail = les.branches ? les.branch[br] : [], slides = [...les.shared, ...tail, ...(les.tail || [])], last = slides.length - 1, cur = slides[Math.min(i, last)]
   const reduce = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, [])
@@ -245,7 +246,7 @@ export default function Lessons() {
       <p className="mt-idea"><HL text={les.idea} /></p>
       {les.formula && <div className="ls-formula">{les.formula.map(([a, b], k) => <span key={k}>{tx(a)}: <b>{tx(b)}</b></span>)}</div>}
     </div>
-    <div className="card ls-steps">{slides.map((s, k) => <button key={k} className={'ls-chip' + (k === i ? ' on' : k < i ? ' done' : '') + (les.branches && (k === les.shared.length || k === les.shared.length + tail.length) ? ' br' : '')} onClick={() => go(k)} title={tx(s.t)}><i>{k + 1}</i><span>{tx(s.t)}</span></button>)}</div>
+    <div className="card ls-steps">{slides.map((s, k) => [s.sec && <span key={'s' + k} className="ls-sec">{tx(s.sec)}</span>, <button key={k} className={'ls-chip' + (k === i ? ' on' : k < i ? ' done' : '') + (les.branches && (k === les.shared.length || k === les.shared.length + tail.length) ? ' br' : '')} onClick={() => go(k)} title={tx(s.t)}><i>{k + 1}</i><span>{tx(s.t)}</span></button>])}</div>
     <div className="ls-grid">
       <div className="card mt-stage ls-stage">
         <div className="mt-bar">
@@ -263,6 +264,7 @@ export default function Lessons() {
         <p className="ls-lead">{tx(cur.d)}</p>
         {cur.body?.map((b, k) => <p key={k}><HL text={b} /></p>)}
         {cur.ctl && <C p={p} st={st} set={set} part="ctl" />}
+        {cur.more && <div className="ls-more">{ru() ? 'Глубже:' : 'Go deeper:'} {cur.more.map(([t, u]) => <a key={u} href={u} target="_blank" rel="noreferrer">{t}</a>)}</div>}
         {cur.key && <div className="ls-key"><span>{ru() ? 'Главное' : 'Key point'}</span><HL text={cur.key} /></div>}
         <div className="ls-nav">
           <button className="btn sm" disabled={i === 0} onClick={() => go(i - 1)}>‹ {ru() ? 'Назад' : 'Back'}</button>
