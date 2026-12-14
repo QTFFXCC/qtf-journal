@@ -1222,3 +1222,26 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .ls-3d-load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mut);font-size:13px}
 .ls-3d-cap{position:absolute;left:12px;bottom:10px;right:12px;font-size:12px;color:rgba(255,255,255,.6);pointer-events:none}
 .mt-steps .mt-step small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+.ls-steps{display:flex;gap:6px;overflow-x:auto;padding:8px;margin-top:14px;scrollbar-width:none}
+.ls-steps::-webkit-scrollbar{display:none}
+.ls-chip{flex:none;display:flex;align-items:center;gap:7px;max-width:230px;padding:6px 12px 6px 6px;border-radius:999px;border:1px solid var(--line);background:none;color:rgba(255,255,255,.55);font:inherit;font-size:12.5px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.ls-chip span{overflow:hidden;text-overflow:ellipsis}
+.ls-chip i{font-style:normal;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-size:11px;border:1px solid var(--line);flex:none}
+.ls-chip.done{color:rgba(255,255,255,.78)}.ls-chip.on{background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.35)}.ls-chip.on i{background:#fff;color:#0a0a0b;border-color:#fff}
+.ls-chip.br{margin-left:10px}
+@media (hover:hover) and (pointer:fine){.ls-chip:hover{color:#fff}}
+.ls-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(320px,1fr);gap:14px;margin-top:14px;align-items:start}
+.ls-stage{position:sticky;top:12px}
+.ls-text{padding:18px 20px}
+.ls-text h3{margin:4px 0 6px;font-size:19px;letter-spacing:-.01em}
+.ls-n{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--mut)}
+.ls-lead{color:rgba(255,255,255,.6);font-size:13.5px;margin:0 0 14px}
+.ls-text>p:not(.ls-lead){margin:0 0 13px;font-size:14.5px;line-height:1.68;color:rgba(255,255,255,.84)}
+.ls-text .ls-ctl{margin:4px 0 14px;grid-template-columns:1fr}
+.ls-nav{display:flex;justify-content:space-between;margin-top:6px}
+@media (max-width:900px){
+  .ls-grid{grid-template-columns:1fr}
+  .ls-stage{top:0;z-index:5;padding:8px;border-radius:0 0 14px 14px;background:rgba(10,10,11,.97);box-shadow:0 10px 24px rgba(0,0,0,.6)}
+  .ls-stage .mt-bar{margin-bottom:4px}
+}

@@ -64,12 +64,16 @@ function S_Fan({ p }) {
   </Stage>
 }
 
-function S_EV({ p, st, set }) {
+function S_EV({ p, st, set, part }) {
   const { wr, rr } = st, ev = wr / 100 * rr - (1 - wr / 100), sx = w => X0 + (X1 - X0) * (w - 20) / 60, lo = -1, hi = 2, sy = v => Y1 - (Y1 - Y0) * (v - lo) / (hi - lo)
   const curve = useMemo(() => { const o = []; for (let w = 20; w <= 80; w += .5) o.push([sx(w), sy(Math.max(lo, Math.min(hi, w / 100 * rr - (1 - w / 100))))]); return o }, [rr])
   const be = 100 / (1 + rr), d = ease(p)
-  return <>
-    <Stage label="EV" draw={ctx => { dustBox(ctx, sx(Math.max(20, be)), Y0, X1 - sx(Math.max(20, be)), sy(0) - Y0, WIN, 7, .18 * d)
+  if (part === 'ctl') return <div className="ls-ctl">
+      <Slider label={ru() ? 'Винрейт' : 'Win rate'} value={wr} min={25} max={75} onChange={v => set({ wr: v })} show={v => v + '%'} />
+      <Slider label="RR" value={rr} min={.5} max={4} step={.1} onChange={v => set({ rr: v })} show={v => '1:' + v.toFixed(1)} />
+      <div className="ls-out"><span>{ru() ? 'EV на сделку' : 'EV per trade'} <b className={ev > 0 ? 'pos' : 'neg'}>{fmt(ev, 2)}R</b></span><span>{ru() ? '× 100 сделок' : '× 100 trades'} <b className={ev > 0 ? 'pos' : 'neg'}>{fmt(ev * 100, 0)}R</b></span></div>
+    </div>
+  return <Stage label="EV" draw={ctx => { dustBox(ctx, sx(Math.max(20, be)), Y0, X1 - sx(Math.max(20, be)), sy(0) - Y0, WIN, 7, .18 * d)
       dustLine(ctx, curve.slice(0, Math.ceil(curve.length * d)), { seed: 4, gap: 2.4, per: 4, spread: 2.6 }) }}>
       {[-1, 0, 1, 2].map(v => <g key={v}><line x1={X0} x2={X1} y1={sy(v)} y2={sy(v)} stroke="#fff" strokeOpacity={v ? .06 : .3} strokeDasharray={v ? '2 4' : ''} /><T x={X0 - 8} y={sy(v) + 4} c="fib" a="end">{v > 0 ? '+' + v : v}R</T></g>)}
       {[20, 30, 40, 50, 60, 70, 80].map(w => <T key={w} x={sx(w)} y={Y1 + 20} c="fib">{w}%</T>)}
@@ -79,22 +83,20 @@ function S_EV({ p, st, set }) {
         <T x={sx(wr) + (wr > 62 ? -12 : 12)} y={sy(Math.max(lo, Math.min(hi, ev))) - 12} a={wr > 62 ? 'end' : 'start'} c="pt" s={{ fontSize: 15, fill: ev > 0 ? WIN : LOSS }}>EV {fmt(ev, 2)}R</T></g>}
       <T x={W / 2} y={30} c="gold" s={{ fontSize: 14 }}>EV = WR × RR − (1 − WR)</T>
     </Stage>
-    <div className="ls-ctl">
-      <Slider label={ru() ? 'Винрейт' : 'Win rate'} value={wr} min={25} max={75} onChange={v => set({ wr: v })} show={v => v + '%'} />
-      <Slider label="RR" value={rr} min={.5} max={4} step={.1} onChange={v => set({ rr: v })} show={v => '1:' + v.toFixed(1)} />
-      <div className="ls-out"><span>{ru() ? 'EV на сделку' : 'EV per trade'} <b className={ev > 0 ? 'pos' : 'neg'}>{fmt(ev, 2)}R</b></span><span>{ru() ? '× 100 сделок' : '× 100 trades'} <b className={ev > 0 ? 'pos' : 'neg'}>{fmt(ev * 100, 0)}R</b></span></div>
-    </div>
-  </>
 }
 
 const ERR_EV = .4 * .6 - .6 * 1.5        // an off-plan trade: cut winners, moved stops
-function S_Exec({ p, st, set }) {
+function S_Exec({ p, st, set, part }) {
   const { wr, rr, ex } = st, N = 300, err = 1 - ex / 100
   const a = useMemo(() => path(HERO, N, wr / 100, rr), [wr, rr]), b = useMemo(() => path(HERO, N, wr / 100, rr, err), [wr, rr, err])
   const lo = Math.min(-8, ...a, ...b) - 2, hi = Math.max(8, ...a, ...b) + 4, { sx, sy } = scale(N, lo, hi), n = Math.round(N * ease(p))
   const ev = wr / 100 * rr - (1 - wr / 100), real = ev * (1 - err) + ERR_EV * err
-  return <>
-    <Stage label="execution" draw={ctx => {
+  if (part === 'ctl') return <div className="ls-ctl">
+      <Slider label="Execution" value={ex} min={50} max={100} onChange={v => set({ ex: v })} show={v => v + '%'} />
+      <div className="ls-out"><span>{ru() ? 'EV системы' : 'System EV'} <b className={ev > 0 ? 'pos' : 'neg'}>{fmt(ev, 2)}R</b></span><span>{ru() ? 'твой EV' : 'your EV'} <b className={real > 0 ? 'pos' : 'neg'}>{fmt(real, 2)}R</b></span>
+        <small>{ru() ? `${100 - ex}% сделок вне плана: сдвинутый стоп, ранний выход, пересайз` : `${100 - ex}% of trades off-plan: moved stop, early exit, oversize`}</small></div>
+    </div>
+  return <Stage label="execution" draw={ctx => {
       dustLine(ctx, a.slice(0, n + 1).map((v, i) => [sx(i), sy(v)]), { seed: 2, gap: 3, per: 2, spread: 1.6, mul: .55 })
       dustLine(ctx, b.slice(0, n + 1).map((v, i) => [sx(i), sy(v)]), { seed: 6, gap: 2.4, per: 3, spread: 2.4, color: err ? '#ffd9a0' : '#fff' })
       for (let i = 0; i <= n; i += 3) { const y1 = sy(a[i]), y2 = sy(b[i]); if (y2 > y1 + 2) dustBox(ctx, sx(i) - 1, y1, 2, y2 - y1, LOSS, 900 + i, .35) } }}>
@@ -102,44 +104,41 @@ function S_Exec({ p, st, set }) {
       {n > 20 && <g><T x={sx(n) - 4} y={sy(a[n]) - 10} a="end">{ru() ? `система: ${fmt(a[n], 0)}R` : `system: ${fmt(a[n], 0)}R`}</T>
         {err > 0 && <T x={sx(n) - 4} y={sy(b[n]) + 20} a="end" c="gold">{ru() ? `ты забрал: ${fmt(b[n], 0)}R` : `you took: ${fmt(b[n], 0)}R`}</T>}</g>}
     </Stage>
-    <div className="ls-ctl">
-      <Slider label="Execution" value={ex} min={50} max={100} onChange={v => set({ ex: v })} show={v => v + '%'} />
-      <div className="ls-out"><span>{ru() ? 'EV системы' : 'System EV'} <b className={ev > 0 ? 'pos' : 'neg'}>{fmt(ev, 2)}R</b></span><span>{ru() ? 'твой EV' : 'your EV'} <b className={real > 0 ? 'pos' : 'neg'}>{fmt(real, 2)}R</b></span>
-        <small>{ru() ? `${100 - ex}% сделок вне плана: сдвинутый стоп, ранний выход, пересайз` : `${100 - ex}% of trades off-plan: moved stop, early exit, oversize`}</small></div>
-    </div>
-  </>
 }
 
-function S_Live({ p, st, set }) {
+function S_Live({ p, st, set, part }) {
   const { wr, rr, ex, dep, risk, tpm } = st, ev = wr / 100 * rr - (1 - wr / 100), err = 1 - ex / 100, real = ev * (1 - err) + ERR_EV * err
   const R = dep * risk / 100, month = real * tpm * R, N = tpm * 12, eq = useMemo(() => path(HERO + 3, N, wr / 100, rr, err).map(v => dep + v * R), [wr, rr, err, dep, R, N])
   const lo = Math.min(...eq), hi = Math.max(...eq), pad = (hi - lo) * .15 + R, n = Math.round(N * ease(p))
   const sx = i => X0 + (X1 - X0) * i / N, sy = v => Y1 - (Y1 - Y0) * (v - lo + pad) / (hi - lo + 2 * pad)
   let peak = eq[0], dd = 0; eq.forEach(v => { peak = Math.max(peak, v); dd = Math.max(dd, peak - v) })
-  return <>
-    <Stage label="live" draw={ctx => dustLine(ctx, eq.slice(0, n + 1).map((v, i) => [sx(i), sy(v)]), { seed: 12, gap: 2.4, per: 3, spread: 2.4 })}>
-      <line x1={X0} x2={X1} y1={sy(dep)} y2={sy(dep)} stroke="#fff" strokeOpacity=".28" /><T x={X0 - 6} y={sy(dep) + 4} c="fib" a="end">{usd(dep)}</T>
-      {[3, 6, 9, 12].map(m => <T key={m} x={sx(m * tpm)} y={Y1 + 20} c="fib">{ru() ? m + ' мес' : m + ' mo'}</T>)}
-      <T x={W / 2} y={30} c="gold" s={{ fontSize: 14 }}>{ru() ? 'Лайв: заработок = EV × сделки × $R × Execution' : 'Live: money = EV × trades × $R × Execution'}</T>
-      {p > .9 && <g><T x={X1} y={Y0 - 2} a="end" c="gold">{ru() ? `за год: ${usd(eq[N] - dep)}` : `a year: ${usd(eq[N] - dep)}`}</T><T x={X1} y={Y0 + 14} a="end" c="fib">{ru() ? `макс. просадка ${usd(dd)} — твои деньги` : `max drawdown ${usd(dd)} — your money`}</T></g>}
-    </Stage>
-    <div className="ls-ctl">
+  if (part === 'ctl') return <div className="ls-ctl">
       <Slider label={ru() ? 'Депозит' : 'Deposit'} value={dep} min={1000} max={100000} step={1000} onChange={v => set({ dep: v })} show={usd} />
       <Slider label={ru() ? 'Риск на сделку' : 'Risk per trade'} value={risk} min={.25} max={3} step={.25} onChange={v => set({ risk: v })} show={v => v + '%'} />
       <Slider label={ru() ? 'Сделок в месяц' : 'Trades a month'} value={tpm} min={5} max={60} onChange={v => set({ tpm: v })} />
       <div className="ls-out"><span>1R = <b>{usd(R)}</b></span><span>{ru() ? 'в месяц' : 'a month'} <b className={month > 0 ? 'pos' : 'neg'}>{usd(month)}</b></span><small>{ru() ? 'Лайв честный и медленный: рост ограничен твоим депозитом, а вся просадка — из твоего кармана.' : 'Live is honest and slow: growth is capped by your deposit and every drawdown is your own money.'}</small></div>
     </div>
-  </>
+  return <Stage label="live" draw={ctx => dustLine(ctx, eq.slice(0, n + 1).map((v, i) => [sx(i), sy(v)]), { seed: 12, gap: 2.4, per: 3, spread: 2.4 })}>
+      <line x1={X0} x2={X1} y1={sy(dep)} y2={sy(dep)} stroke="#fff" strokeOpacity=".28" /><T x={X0 - 6} y={sy(dep) + 4} c="fib" a="end">{usd(dep)}</T>
+      {[3, 6, 9, 12].map(m => <T key={m} x={sx(m * tpm)} y={Y1 + 20} c="fib">{ru() ? m + ' мес' : m + ' mo'}</T>)}
+      <T x={W / 2} y={30} c="gold" s={{ fontSize: 14 }}>{ru() ? 'Лайв: заработок = EV × сделки × $R × Execution' : 'Live: money = EV × trades × $R × Execution'}</T>
+      {p > .9 && <g><T x={X1} y={Y0 - 2} a="end" c="gold">{ru() ? `за год: ${usd(eq[N] - dep)}` : `a year: ${usd(eq[N] - dep)}`}</T><T x={X1} y={Y0 + 14} a="end" c="fib">{ru() ? `макс. просадка ${usd(dd)} — твои деньги` : `max drawdown ${usd(dd)} — your money`}</T></g>}
+    </Stage>
 }
 
-function S_Prop({ p, st, set }) {
+function S_Prop({ p, st, set, part }) {
   const { fee, pass, pay } = st, K = 30, r = useMemo(() => rng(77), []), outcomes = useMemo(() => { const g = rng(77); return Array.from({ length: K }, () => g() < pass / 100) }, [pass])
   const evp = pass / 100 * pay - fee, net = []; let s = 0; outcomes.forEach(o => { s += (o ? pay : 0) - fee; net.push(s) })
   const lo = Math.min(0, ...net), hi = Math.max(1, ...net) * 1.1, sy = v => 262 - (262 - Y0 - 20) * (v - lo) / (hi - lo), bw = (X1 - X0) / K, n = Math.round(K * ease(p))
   const B0 = 322, by = v => B0 - 42 * v / Math.max(pay, fee), fh = Math.max(8, by(-fee) - B0)
   void r
-  return <>
-    <Stage label="prop EV" draw={ctx => { for (let i = 0; i < n; i++) { const x = X0 + i * bw + 3
+  if (part === 'ctl') return <div className="ls-ctl">
+      <Slider label={ru() ? 'Цена челленджа' : 'Challenge fee'} value={fee} min={50} max={600} step={10} onChange={v => set({ fee: v })} show={usd} />
+      <Slider label={ru() ? 'Доходят до выплаты' : 'Reach a payout'} value={pass} min={5} max={70} onChange={v => set({ pass: v })} show={v => v + '%'} />
+      <Slider label={ru() ? 'Выплаты с аккаунта' : 'Payouts per account'} value={pay} min={200} max={8000} step={100} onChange={v => set({ pay: v })} show={usd} />
+      <div className="ls-out"><span>EV prop <b className={evp > 0 ? 'pos' : 'neg'}>{usd(evp)}</b> {ru() ? 'на попытку' : 'per attempt'}</span><small>{ru() ? 'Риск обрезан ценой челленджа, а выплаты идут с капитала фирмы. Вероятность дойти до выплаты растёт от твоего EV, сайзинга (alpha, DLL) и исполнения — это считает Симулятор.' : 'Risk is capped at the fee and payouts come from the firm\'s capital. The odds of a payout grow with your EV, sizing (alpha, DLL) and execution — the Simulator computes it.'}</small></div>
+    </div>
+  return <Stage label="prop EV" draw={ctx => { for (let i = 0; i < n; i++) { const x = X0 + i * bw + 3
         dustBox(ctx, x, B0, bw - 6, fh, LOSS, 20 + i, 1.4); dustBox(ctx, x, B0, bw - 6, fh, LOSS, 40 + i, 1.4)
         if (outcomes[i]) dustBox(ctx, x, by(pay), bw - 6, B0 - by(pay), WIN, 60 + i, 1) }
       dustLine(ctx, net.slice(0, n).map((v, i) => [X0 + (i + .5) * bw, sy(v)]), { seed: 3, gap: 2.4, per: 4, spread: 2.2, color: GOLD }) }}>
@@ -150,13 +149,6 @@ function S_Prop({ p, st, set }) {
       {p > .9 && <g><T x={X1} y={sy(net[K - 1]) - 12} a="end" c="gold">{ru() ? `итог ${K} попыток: ${usd(net[K - 1])}` : `${K} attempts net: ${usd(net[K - 1])}`}</T>
         <T x={X0 + 4} y={Y1 + 4} a="start">{ru() ? 'красное — максимум, что можно потерять: цена челленджа' : 'red is the most you can lose: the challenge fee'}</T></g>}
     </Stage>
-    <div className="ls-ctl">
-      <Slider label={ru() ? 'Цена челленджа' : 'Challenge fee'} value={fee} min={50} max={600} step={10} onChange={v => set({ fee: v })} show={usd} />
-      <Slider label={ru() ? 'Доходят до выплаты' : 'Reach a payout'} value={pass} min={5} max={70} onChange={v => set({ pass: v })} show={v => v + '%'} />
-      <Slider label={ru() ? 'Выплаты с аккаунта' : 'Payouts per account'} value={pay} min={200} max={8000} step={100} onChange={v => set({ pay: v })} show={usd} />
-      <div className="ls-out"><span>EV prop <b className={evp > 0 ? 'pos' : 'neg'}>{usd(evp)}</b> {ru() ? 'на попытку' : 'per attempt'}</span><small>{ru() ? 'Риск обрезан ценой челленджа, а выплаты идут с капитала фирмы. Вероятность дойти до выплаты растёт от твоего EV, сайзинга (alpha, DLL) и исполнения — это считает Симулятор.' : 'Risk is capped at the fee and payouts come from the firm\'s capital. The odds of a payout grow with your EV, sizing (alpha, DLL) and execution — the Simulator computes it.'}</small></div>
-    </div>
-  </>
 }
 
 const S_Map = ({ p, prop }) => <MindMap p={p} center={L('Заработок', 'Money')} sub={prop ? L('проп', 'prop') : L('лайв', 'live')}
@@ -184,12 +176,12 @@ const BOTH = [
       P('Именно в этот момент большинство бросает систему и ищет новую. И начинает с нуля, снова попадая в ту же короткую дистанцию, где результат случаен.', 'This is exactly when most quit and look for a new system — and start from zero, back in the same short run where results are random.'),
       P('Через 500 сделок в плюсе почти все. Разница между теми, кто заработал, и теми, кто нет, чаще всего ==не в системе, а в том, дошли ли они до дистанции==.', 'After 500 trades almost everyone is up. The difference between those who made money and those who didn\'t is usually ==not the system but whether they reached the distance==.')],
     key: L('Короткую дистанцию решает удача, длинную — перевес.', 'Luck decides the short run; edge decides the long run.') },
-  { t: L('EV — перевес системы', 'EV — the system edge'), d: L('Матожидание одной сделки в R. Подвигай винрейт и RR.', 'Expected value of a trade in R. Move win rate and RR.'), C: S_EV,
+  { t: L('EV — перевес системы', 'EV — the system edge'), d: L('Матожидание одной сделки в R. Подвигай винрейт и RR.', 'Expected value of a trade in R. Move win rate and RR.'), C: S_EV, ctl: true,
     body: [P('EV (матожидание) — сколько в среднем приносит одна сделка, в R. Формула: ==EV = WR × RR − (1 − WR)==. При 55% и 1:1 получается 0.55 × 1 − 0.45 = ==+0.10R на сделку==.', 'EV (expected value) is what one trade earns on average, in R: ==EV = WR × RR − (1 − WR)==. At 55% and 1:1: 0.55 × 1 − 0.45 = ==+0.10R a trade==.'),
       P('Винрейт сам по себе ничего не значит. 35% при RR 1:2.5 — это +0.23R, а 70% при 1:0.3 — минус. ==Смотри на пару WR + RR, а не на процент побед==.', 'Win rate alone means nothing. 35% at 1:2.5 is +0.23R; 70% at 1:0.3 is negative. ==Look at WR and RR together, not the win percentage==.'),
       P('Линия безубытка: при 1:1 нужно больше 50%, при 1:2 больше 33%, при 1:3 больше 25%. ==Если система ниже линии, дисциплина только ускорит слив==: сначала перевес, потом исполнение.', 'Breakeven: above 50% at 1:1, 33% at 1:2, 25% at 1:3. ==Below the line, discipline only drains you faster==: edge first, execution second.')],
     key: L('Нет положительного EV — нечего исполнять.', 'No positive EV — nothing to execute.') },
-  { t: L('Execution — сколько перевеса ты забираешь', 'Execution — how much of the edge you take'), d: L('Та же система, но часть сделок вне плана. Подвигай Execution.', 'The same system with some trades off-plan. Move Execution.'), C: S_Exec,
+  { t: L('Execution — сколько перевеса ты забираешь', 'Execution — how much of the edge you take'), d: L('Та же система, но часть сделок вне плана. Подвигай Execution.', 'The same system with some trades off-plan. Move Execution.'), C: S_Exec, ctl: true,
     body: [P('Execution — доля перевеса, которую ты реально забираешь. EV системы живёт только в сделках по плану. ==У каждой сделки вне плана свой EV, и он почти всегда отрицательный==.', 'Execution is the share of the edge you actually take. System EV lives only in on-plan trades. ==Every off-plan trade has its own EV, and it is almost always negative==.'),
       P('Типичные потери: сдвинул стоп «чтобы сделка подышала» — минус 1.5R вместо 1R. Закрыл раньше тейка «на всякий случай» — +0.6R вместо +1R. Взял сделку без сетапа от скуки. ==Каждая такая мелочь съедает перевес==.', 'Typical leaks: moved the stop "to let it breathe" — −1.5R instead of −1R. Closed before target "just in case" — +0.6R instead of +1R. Took a trade with no setup out of boredom. ==Each small thing eats the edge==.'),
       P('Подвигай ползунок: при перевесе +0.10R ==хватит 20% сделок вне плана, чтобы система ушла в минус==. У хороших систем перевес маленький, поэтому исполнение решает всё.', 'Move the slider: with a +0.10R edge ==20% off-plan trades is enough to turn the system negative==. Good systems have small edges, so execution decides everything.')],
@@ -197,7 +189,7 @@ const BOTH = [
 ]
 const BRANCH = {
   live: [
-    { t: L('Лайв: свой капитал', 'Live: your own capital'), d: L('Заработок = EV × сделки × $R × Execution.', 'Money = EV × trades × $R × Execution.'), C: S_Live,
+    { t: L('Лайв: свой капитал', 'Live: your own capital'), d: L('Заработок = EV × сделки × $R × Execution.', 'Money = EV × trades × $R × Execution.'), C: S_Live, ctl: true,
       body: [P('В лайве ты торгуешь своими деньгами, и заработок считается просто: ==EV × количество сделок × размер 1R × Execution==. 1R — сколько долларов ты теряешь на стопе (депозит × риск %).', 'Live, you trade your own money: ==EV × trades × size of 1R × Execution==. 1R is what you lose on a stop (deposit × risk %).'),
         P('Депозит $10,000 и риск 1% (1R = $100): система +0.10R при 20 сделках в месяц даёт около ==$200 в месяц== при идеальном исполнении. Честно, но медленно: ==рост ограничен размером депозита==.', '$10,000 at 1% risk (1R = $100): a +0.10R system with 20 trades a month makes about ==$200 a month== with perfect execution. Honest but slow: ==growth is capped by the deposit==.'),
         P('И главное: ==просадка идёт из твоего кармана==. Чтобы зарабатывать больше, нужно увеличить депозит или риск, а риск увеличивает просадку и давление на психику.', 'And: ==drawdown comes out of your pocket==. To earn more you raise the deposit or the risk — and risk raises drawdown and pressure.')],
@@ -208,7 +200,7 @@ const BRANCH = {
       key: L('EV × N × $R × Execution.', 'EV × N × $R × Execution.') },
   ],
   prop: [
-    { t: L('EV prop — перевес на условиях фирмы', 'EV prop — the edge in the firm\'s terms'), d: L('Убыток ограничен ценой челленджа, выплаты — с капитала фирмы.', 'Loss is capped at the fee, payouts come from the firm\'s capital.'), C: S_Prop,
+    { t: L('EV prop — перевес на условиях фирмы', 'EV prop — the edge in the firm\'s terms'), d: L('Убыток ограничен ценой челленджа, выплаты — с капитала фирмы.', 'Loss is capped at the fee, payouts come from the firm\'s capital.'), C: S_Prop, ctl: true,
       body: [P('В пропе к рыночному EV добавляется ==EV prop== — перевес на структуре фирмы. Ты платишь фиксированную цену челленджа, а выплаты получаешь ==с капитала фирмы==. Максимальный убыток — цена попытки, прибыль — выплаты с аккаунта.', 'In prop, market EV gets ==EV prop== on top — an edge from the firm\'s structure. You pay a fixed fee and get payouts ==from the firm\'s capital==. Max loss is the fee; upside is the payouts.'),
         P('Формула: ==EV prop = шанс дойти до выплаты × сумма выплат − цена челленджа==. Цена $150, шанс 25%, выплаты $1,500 — одна попытка в среднем приносит ==+$225==.', 'Formula: ==EV prop = odds of a payout × payouts − fee==. $150 fee, 25% odds, $1,500 payouts — one attempt earns ==+$225== on average.'),
         P('Шанс дойти до выплаты — не удача. Он растёт от трёх вещей: ==твой EV, правильный сайзинг под правила фирмы (alpha, DLL) и исполнение==. Это и считает Симулятор. Неправильная фирма или пересайз превращают EV prop в минус даже при хорошей системе.', 'The odds of a payout are not luck. They grow with ==your EV, sizing to the firm\'s rules (alpha, DLL) and execution== — that is what the Simulator computes. The wrong firm or oversizing turns EV prop negative even with a good system.')],
@@ -245,15 +237,15 @@ export default function Lessons() {
   const go = k => { setI(k); setP(1); setPlay(false) }
   const pickLesson = k => { setLi(k); setI(0); setP(0); setPlay(true) }
   const C = cur.C
-  const stepBtn = (s, k) => <button key={k} className={'mt-step' + (k === i ? ' on' : k < i ? ' done' : '')} onClick={() => go(k)}><i>{k + 1}</i><span><b>{tx(s.t)}</b><small>{tx(s.d)}</small></span></button>
-  return <>
+    return <>
     <div className="card mt-head ls-head">
       <div className="mt-tabs">{LESSONS.map((l, k) => <button key={l.code} className={'pick' + (k === li ? ' on' : '')} onClick={() => pickLesson(k)}>{l.code} · {tx(l.name)}</button>)}</div>
       <p className="mt-idea"><HL text={les.idea} /></p>
       {les.formula && <div className="ls-formula">{les.formula.map(([a, b], k) => <span key={k}>{tx(a)}: <b>{tx(b)}</b></span>)}</div>}
     </div>
-    <div className="mt-grid">
-      <div className="card mt-stage">
+    <div className="card ls-steps">{slides.map((s, k) => <button key={k} className={'ls-chip' + (k === i ? ' on' : k < i ? ' done' : '') + (les.branches && k === les.shared.length ? ' br' : '')} onClick={() => go(k)} title={tx(s.t)}><i>{k + 1}</i><span>{tx(s.t)}</span></button>)}</div>
+    <div className="ls-grid">
+      <div className="card mt-stage ls-stage">
         <div className="mt-bar">
           {les.branches ? <div className="seg">{les.branches.map(([k, l]) => <button key={k} className={br === k ? 'on' : ''} onClick={() => { setBr(k); if (i >= les.shared.length) { setI(les.shared.length); setP(0); setPlay(true) } }}>{tx(l)}</button>)}</div> : <span className="note">{tx(les.name)}</span>}
           <div className="mt-ctl">
@@ -261,15 +253,18 @@ export default function Lessons() {
             <button className="btn sm" onClick={() => { if (!play && i === last && p >= 1) { setI(0); setP(0) } else if (!play && p >= 1) setP(0); setPlay(v => !v) }}>{play ? (ru() ? 'Пауза' : 'Pause') : '▶'}</button>
             <button className="btn sm" aria-label="Next" disabled={i === last} onClick={() => go(i + 1)}>›</button></div>
         </div>
-        <C p={p} st={st} set={set} />
-        <div className="mt-cap"><b>{i + 1}. {tx(cur.t)}</b><span>{tx(cur.d)}</span></div>
-        {cur.body && <div className="ls-read">{cur.body.map((b, k) => <p key={k}><HL text={b} /></p>)}
-          {cur.key && <div className="ls-key"><span>{ru() ? 'Главное' : 'Key point'}</span><HL text={cur.key} /></div>}</div>}
+        <C p={p} st={st} set={set} part="stage" />
       </div>
-      <div className="card mt-steps">
-        {les.branches && <div className="mt-sh">{ru() ? 'Общее' : 'Shared'}</div>}
-        {les.shared.map(stepBtn)}
-        {les.branches && <><div className="mt-sh">{tx(les.branches.find(b => b[0] === br)[1])}</div>{tail.map((s, j) => stepBtn(s, les.shared.length + j))}</>}
+      <div className="card ls-text">
+        <div className="ls-n">{ru() ? 'Шаг' : 'Step'} {i + 1} / {slides.length}</div>
+        <h3>{tx(cur.t)}</h3>
+        <p className="ls-lead">{tx(cur.d)}</p>
+        {cur.body?.map((b, k) => <p key={k}><HL text={b} /></p>)}
+        {cur.ctl && <C p={p} st={st} set={set} part="ctl" />}
+        {cur.key && <div className="ls-key"><span>{ru() ? 'Главное' : 'Key point'}</span><HL text={cur.key} /></div>}
+        <div className="ls-nav">
+          <button className="btn sm" disabled={i === 0} onClick={() => go(i - 1)}>‹ {ru() ? 'Назад' : 'Back'}</button>
+          <button className="btn sm primary" disabled={i === last} onClick={() => { setI(i + 1); setP(0); setPlay(true) }}>{ru() ? 'Дальше' : 'Next'} ›</button></div>
       </div>
     </div>
   </>
