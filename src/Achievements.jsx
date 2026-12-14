@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { sfx } from './sfx'
 import { AnimatePresence, motion } from 'framer-motion'
 import { StippleBars } from './Viz'
 import { FIRMS } from './config'
@@ -39,7 +40,7 @@ export default function Achievements({ certs = [], setCerts, readOnly }) {
     const imgs = [...files].filter(f => f?.type?.startsWith('image/')); if (!imgs.length) return
     const made = []
     for (const f of imgs) made.push({ id: uid(), date: todayStr(), amount: '', firm: '', note: '', img: await fromFile(f), imgPath: '' })
-    setCerts(cur => [...made, ...cur])
+    if (made.length) sfx('pass'); setCerts(cur => [...made, ...cur])
     if (made.length === 1) setOpen(made[0])
     setMsg('')
   }
@@ -73,7 +74,7 @@ export default function Achievements({ certs = [], setCerts, readOnly }) {
     return Object.entries(m).sort().map(([k, v]) => ({ m: k, v }))
   }, [list])
   const B = badges(certs)
-  const save = c => { setCerts(cur => cur.some(x => x.id === c.id) ? cur.map(x => x.id === c.id ? c : x) : [c, ...cur]); setOpen(null) }
+  const save = c => { setCerts(cur => { if (!cur.some(x => x.id === c.id)) sfx('pass'); return cur }); setCerts(cur => cur.some(x => x.id === c.id) ? cur.map(x => x.id === c.id ? c : x) : [c, ...cur]); setOpen(null) }
 
   return <div>
     <div className="card hero payhero">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { sfx } from './sfx'
 import { api, useComments } from './mentor'
 import { Thread } from './Thread'
 import { Feedback } from './Mentor'
@@ -113,7 +114,7 @@ function HomeworkCard({ a, s, readOnly, onDone, trades = [], comments, rec, goRe
   const [openForm, setOpen] = useState(s.status === 'revision')
   const [answer, setAnswer] = useState(s.answer), [links, setLinks] = useState(s.links), [imgs, setImgs] = useState((s.images || []).map(path => ({ path }))), [tids, setTids] = useState(s.trade_ids || [])
   const [busy, setBusy] = useState(false), [err, setErr] = useState(''), [chat, setChat] = useState(false)
-  const send = async () => { setBusy(true); setErr(''); try { await api.submit(a.id, answer, links, imgs, tids); setOpen(false); await onDone() } catch (e) { setErr(e.message) } setBusy(false) }
+  const send = async () => { setBusy(true); setErr(''); try { await api.submit(a.id, answer, links, imgs, tids); sfx('done'); setOpen(false); await onDone() } catch (e) { setErr(e.message) } setBusy(false) }
   const msgs = comments ? comments.of('hw', a.id).length : 0
   return <div className={'card hw' + (isLate(a.due, s.status) ? ' late' : '')}>
     <div className="hw-h"><b>{a.title}</b><Status s={s.status} /></div>

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { sfx } from './sfx'
 import { removeUserImage, uploadUserImage } from './cloud'
 import { usePicUrl } from './Backdrop'
 import { DEFAULT_DIMS, DIM_LABEL } from './setup'
@@ -94,7 +95,7 @@ function Blocks({ settings, setSettings, trades }) {
 export default function Playbook({ allTrades, trades, settings, setSettings, uid }) {
   const all = allTrades || trades, plays = settings.playbook || [], dims = settings.dims || DEFAULT_DIMS
   const [edit, setEdit] = useState(null), [view, setView] = useState('plays')
-  const save = p => { setSettings(s => { const l = s.playbook || []; return { ...s, playbook: l.some(x => x.id === p.id) ? l.map(x => x.id === p.id ? p : x) : [...l, { ...p, id: newId() }] } }); setEdit(null) }
+  const save = p => { sfx('add'); setSettings(s => { const l = s.playbook || []; return { ...s, playbook: l.some(x => x.id === p.id) ? l.map(x => x.id === p.id ? p : x) : [...l, { ...p, id: newId() }] } }); setEdit(null) }
   const del = p => { if (!confirm(`Delete play “${p.name || codeOf(p)}”?`)) return; (p.images || []).forEach(x => removeUserImage(x).catch(() => {})); setSettings(s => ({ ...s, playbook: (s.playbook || []).filter(x => x.id !== p.id) })) }
   const ranked = [...plays].map(p => ({ p, s: stats(all.filter(t => matches(t, p))) })).sort((a, b) => b.s.total - a.s.total)
   return <div>

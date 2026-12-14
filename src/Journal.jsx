@@ -1,4 +1,5 @@
 import { Thread } from './Thread'
+import { sfx } from './sfx'
 import { useMemo, useState } from 'react'
 import { motion } from 'framer-motion'
 import { C } from './theme'
@@ -78,7 +79,7 @@ function JournalDays({ trades, allTrades, days, setDays, settings, readOnly, com
             <div className="full"><label>Rules kept today</label>
               <div style={{ display: 'grid', gap: 6 }}>{rules.map(r => { const on = !!cur.rules?.[r.id]
                 return <motion.label key={r.id} whileTap={{ scale: .97 }} style={{ display: 'flex', gap: 10, alignItems: 'center', cursor: 'pointer', padding: '8px 10px', borderRadius: 10, border: '1px solid var(--line)', background: on ? 'rgba(74,222,128,.08)' : 'transparent', color: 'var(--tx)', fontSize: 14, margin: 0 }}>
-                  <input type="checkbox" checked={on} onChange={() => upd({ rules: { ...cur.rules, [r.id]: !on } })} style={{ width: 16, height: 16, accentColor: '#4ade80' }} />{r.text}</motion.label> })}</div></div>
+                  <input type="checkbox" checked={on} onChange={() => { if (!on) sfx(rules.every(x => x.id === r.id || cur.rules?.[x.id]) ? 'habit' : 'rule'); upd({ rules: { ...cur.rules, [r.id]: !on } }) }} style={{ width: 16, height: 16, accentColor: '#4ade80' }} />{r.text}</motion.label> })}</div></div>
             <div className="full"><label>Post-session review — what happened, did I follow the plan</label><textarea className="inp" rows="4" value={cur.review} onChange={e => upd({ review: e.target.value })} /></div>
             <div className="full"><label>Lesson for tomorrow</label><textarea className="inp" rows="2" value={cur.lessons} onChange={e => upd({ lessons: e.target.value })} /></div>
           </div></fieldset>

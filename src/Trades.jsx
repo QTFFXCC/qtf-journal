@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import Calendar from './Calendar'
 import { ARGUMENTS, EMOTIONS, INSTRUMENTS, MISTAKES, SETUPS, TICKER_PRESETS } from './config'
 import { hasSetup, parseSetupCode, setupCode } from './setup'
+import { sfx } from './sfx'
 import { tradeRisk, tradeWarnings } from './risk'
 import { accName, accOf, calcPnl, calcR, money, resizeImage, tone, todayStr, uid, ymd } from './utils'
 
@@ -255,7 +256,9 @@ export default function Trades({ trades: liveTrades, btTrades = [], allTrades, s
     (!f.res || (f.res === 'win' ? t.pnl > 0 : t.pnl < 0)) && (!q || (setupCode(t) + ' ' + JSON.stringify({ ...t, img: '' })).toLowerCase().includes(q.toLowerCase())))
     .sort((a, b) => { const x = a[sort.k], y = b[sort.k]; const n = typeof x === 'number'; return (n ? x - y : String(x).localeCompare(String(y))) * sort.d || (a.time || '').localeCompare(b.time || '') * sort.d }), [trades, q, f, sort])
   const save = t => { if (t.accountId && t.accountId !== settings?.lastAccId) setSettings?.(s => ({ ...s, lastAccId: t.accountId }))
-    setTrades(allTrades.some(x => x.id === t.id) ? allTrades.map(x => x.id === t.id ? t : x) : [...allTrades, t]); setEdit(null) }
+    const isNew = !allTrades.some(x => x.id === t.id), full = hasSetup(t) && shotsOf(t).length && (t.note || '').trim()
+    sfx(isNew ? (full ? 'complete' : +t.pnl > 0 ? 'win' : 'trade') : full ? 'complete' : 'add')
+    setTrades(isNew ? [...allTrades, t] : allTrades.map(x => x.id === t.id ? t : x)); setEdit(null) }
   useEffect(() => { const h = e => e.key === 'Escape' && setEdit(null); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [])
   const open = t => setEdit({ t, isNew: false })
   const th = (k, l) => <th onClick={() => setSort(s => ({ k, d: s.k === k ? -s.d : -1 }))}>{l}{sort.k === k ? (sort.d > 0 ? ' ▲' : ' ▼') : ''}</th>
@@ -306,7 +309,7 @@ export default function Trades({ trades: liveTrades, btTrades = [], allTrades, s
       <AnimatePresence>{edit && <>
         <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setEdit(null)} />
         <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
-          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} settings={settings} setSettings={setSettings} allTrades={allTrades} readOnly={readOnly} comments={comments} onSave={save} onClose={() => setEdit(null)} onDelete={id => { setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
+          <Form init={edit.t} isNew={edit.isNew} accounts={accounts} known={known} comm={settings?.comm} dims={settings?.dims} settings={settings} setSettings={setSettings} allTrades={allTrades} readOnly={readOnly} comments={comments} onSave={save} onClose={() => setEdit(null)} onDelete={id => { sfx('spend'); setTrades(allTrades.filter(x => x.id !== id)); setEdit(null) }} />
         </motion.div></>}</AnimatePresence>
     </div>)
 }

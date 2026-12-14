@@ -1,4 +1,5 @@
 import { PayoutPanel } from './Payout'
+import { sfx } from './sfx'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { Info, StippleLines } from './Viz'
@@ -85,7 +86,7 @@ function AccountsMain({ accounts, setAccounts, trades, btTrades = [], readOnly, 
     if (statusOf(a) === 'Passed' && (a.events || []).some(e => e.type === 'passed') && !a.instant && !a.fromId && !accounts.some(x => x.fromId === a.id)) {
       const f = fundedFrom(a, todayStr())
       setAccounts([...accounts.filter(x => x.id !== a.id), a, f]); setEdit(null); setView('active'); return
-    } setAccounts(accounts.some(x => x.id === a.id) ? accounts.map(x => x.id === a.id ? a : x) : [...accounts, a]); setEdit(null) }
+    } if (!accounts.some(x => x.id === a.id)) sfx('add'); setAccounts(accounts.some(x => x.id === a.id) ? accounts.map(x => x.id === a.id ? a : x) : [...accounts, a]); setEdit(null) }
 
   const realAcc = useMemo(() => accounts.filter(a => !a.backtest), [accounts]), btAcc = accounts.filter(a => a.backtest)
   const firms = useMemo(() => [...new Set(realAcc.map(a => a.firm))], [realAcc])
@@ -195,7 +196,7 @@ function AccountsMain({ accounts, setAccounts, trades, btTrades = [], readOnly, 
         <motion.div className="drawer" initial={{ transform: 'translateX(105%)' }} animate={{ transform: 'translateX(0%)', transition: { duration: .4, ease: [.32, .72, 0, 1] } }} exit={{ transform: 'translateX(105%)', transition: { duration: .25, ease: [.23, 1, .32, 1] } }}>
           <QuickBuy accounts={accounts} memory={settings?.accMemory || {}} onClose={() => setBuy(false)}
             onAdvanced={() => { setBuy(false); setEdit({ id: uid(), name: '', firm: FIRMS[0], size: 50000, target: 3000, maxDD: 2000, ddType: 'eod', status: 'Eval', cost: '', bought: todayStr(), events: [] }) }}
-            onAdd={(list, mem) => { setAccounts(cur => [...cur, ...list]); setSettings?.(s => ({ ...s, accMemory: { ...(s.accMemory || {}), ...mem } })); setBuy(false); setView('active') }} />
+            onAdd={(list, mem) => { sfx('add'); setAccounts(cur => [...cur, ...list]); setSettings?.(s => ({ ...s, accMemory: { ...(s.accMemory || {}), ...mem } })); setBuy(false); setView('active') }} />
         </motion.div></>}</AnimatePresence>
       <AnimatePresence>{edit && <>
         <motion.div className="drawer-bg" initial={{ opacity: 0 }} animate={{ opacity: 1, transition: { duration: .3 } }} exit={{ opacity: 0, transition: { duration: .2 } }} onClick={() => setEditS(null)} />
@@ -335,11 +336,11 @@ function QuickActions({ a, onUpdate, onPass, memory = {}, remember }) {
   const add = (events, status) => onUpdate({ ...a, events: [...(a.events || []), ...events], ...(status ? { status } : {}) })
   const commit = () => {
     if (mode === 'pass') { pass(Math.abs(+amt || 0)); return }
-    if (+amt > 0) { add([ev(mode, Math.abs(+amt))]); setMode(null); setAmt('') }
+    if (+amt > 0) { sfx(mode === 'payout' ? 'payout' : 'spend'); add([ev(mode, Math.abs(+amt))]); setMode(null); setAmt('') }
   }
   // passed: the challenge goes to History, a new funded account with the same rules starts at a fresh balance
   const pass = fee => {
-    const f = fundedFrom(a, todayStr()); if (fee) f.events = [ev('fee', fee, 'Activation fee')]
+    sfx('pass'); const f = fundedFrom(a, todayStr()); if (fee) f.events = [ev('fee', fee, 'Activation fee')]
     onPass({ ...a, status: 'Passed', events: [...(a.events || []), ev('passed')] }, f)
     remember?.(key, { activation: fee }); setMode(null); setAmt('')
   }

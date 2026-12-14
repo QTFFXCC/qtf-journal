@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { sfx } from './sfx'
 import { INSTRUMENTS } from './config'
 import { parseCSV, uid } from './utils'
 
@@ -131,7 +132,7 @@ export default function ImportTrades({ trades, setTrades, accounts, settings, on
   const go = () => {
     const src = res.kind, add = fresh.map(({ t, a }) => { const { acct, sym, ...rest } = t
       return { id: uid(), img: '', tags: [], rating: 3, emotion: 'Calm', mistake: 'None', setup: '', sT: '', sM: '', sI: [], sTarget: '', sRR: '', r: '', stop: '', mae: '', mfe: '', note: t.instr === 'Other' ? `Imported ${sym}` : '', ...rest, accountId: a?.id || '', account: a?.name || '', src: 'import:' + src } })
-    setTrades(l => [...l, ...add]); onClose(add.length)
+    if (add.length) sfx('complete'); setTrades(l => [...l, ...add]); onClose(add.length)
   }
   return <div className="imp">
     <div className="imp-drop" onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) read(f) }}>
