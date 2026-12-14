@@ -1,19 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { getLang } from './i18n'
+import { Stage, T, L, tx, ru, rng, fmt, usd, ease, seg, dustLine, dustBox, Slider, HL, MindMap, GOLD, WIN, LOSS, W, X0, X1, Y0, Y1 } from './lessonKit'
+import { MARKET } from './lessonMarket'
 
 // "Basics" — lessons drawn in the same dust style as Methods. Each slide is a small scene with its own canvas,
 // an SVG overlay and (sometimes) controls. Lesson 0: how a trader actually makes money — repetition, EV, EV prop, execution.
-const W = 640, H = 400, GOLD = '#f5a524', WIN = '#3fcf8e', LOSS = '#f2555a'
-const L = (ru, en) => ({ ru, en })
-const tx = v => v == null ? '' : typeof v === 'string' ? v : (getLang() === 'ru' ? v.ru : v.en)
-const ru = () => getLang() === 'ru'
-const X0 = 54, X1 = 610, Y0 = 46, Y1 = 352
-
-function rng(seed) { let s = Math.max(1, Math.floor(seed)); return () => (s = (s * 16807) % 2147483647) / 2147483647 }
-const gauss = r => (r() + r() + r() - 1.5) / 1.5
-const fmt = (v, d = 1) => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(d)
-const usd = v => (v < 0 ? '−$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US')
-
 // equity path in R: win w.p. wr → +rr, else −1
 function path(seed, n, wr, rr, err = 0) {
   const r = rng(seed), e = rng(seed * 7 + 3), out = [0]
@@ -23,47 +13,6 @@ function path(seed, n, wr, rr, err = 0) {
 }
 // a seed whose first 5 trades are red but 500 trades end near the expectation — the whole point of the lesson
 const HERO = (() => { for (let s = 1; s < 4000; s++) { const p = path(s, 500, .55, 1); if (p[5] <= -1 && p[5] >= -3 && p[500] > 42 && p[500] < 58 && Math.min(...p.slice(0, 60)) < -4) return s } return 17 })()
-
-// dust along a polyline (pixel coords). Seeded so a frame redraws the same grains.
-function dustLine(ctx, pts, { color = '#fff', seed = 3, gap = 2.6, per = 3, spread = 2.6, mul = 1 } = {}) {
-  const r = rng(seed); ctx.fillStyle = color
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [x1, y1] = pts[i], [x2, y2] = pts[i + 1], n = Math.max(1, Math.round(Math.hypot(x2 - x1, y2 - y1) / gap))
-    for (let k = 0; k < n; k++) { const f = k / n
-      for (let j = 0; j < per; j++) { const core = j === 0, s = core ? 1.3 + r() : .6 + r() * 1.1
-        ctx.globalAlpha = Math.min(1, (core ? .55 + r() * .45 : .12 + r() * .4) * mul)
-        ctx.fillRect(x1 + (x2 - x1) * f + gauss(r) * (core ? .8 : spread) - s / 2, y1 + (y2 - y1) * f + gauss(r) * (core ? .8 : spread) - s / 2, s, s) } }
-  }
-  ctx.globalAlpha = 1
-}
-function dustBox(ctx, x, y, w, h, color, seed, mul = 1) {
-  const r = rng(seed), n = Math.max(2, Math.round(Math.abs(w * h) / 9)); ctx.fillStyle = color
-  for (let i = 0; i < n; i++) { const s = .6 + r() * 1.2; ctx.globalAlpha = (.25 + r() * .6) * mul; ctx.fillRect(x + r() * w, y + r() * h, s, s) }
-  ctx.globalAlpha = 1
-}
-const BG = (() => { const r = rng(5); return Array.from({ length: 700 }, () => [r() * W, r() * H, .03 + r() * .12, .5 + r()]) })()
-
-function useWidth(ref) {
-  const [w, setW] = useState(640)
-  useEffect(() => { const el = ref.current; if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width || 640)); ro.observe(el); return () => ro.disconnect() }, [])
-  return w
-}
-// canvas + svg overlay in the 640×400 box
-function Stage({ draw, children, label }) {
-  const box = useRef(null), cv = useRef(null), w = useWidth(box)
-  useEffect(() => {
-    const c = cv.current, ctx = c?.getContext?.('2d'); if (!ctx || !ctx.fillRect) return
-    const dpr = Math.min(2, window.devicePixelRatio || 1), k = w / W
-    c.width = Math.round(w * dpr); c.height = Math.round(w * H / W * dpr); ctx.setTransform(dpr * k, 0, 0, dpr * k, 0, 0); ctx.clearRect(0, 0, W, H)
-    ctx.fillStyle = '#fff'; for (const [x, y, a, s] of BG) { ctx.globalAlpha = a; ctx.fillRect(x, y, s, s) } ctx.globalAlpha = 1
-    draw(ctx)
-  })
-  return <div ref={box} className="mt-scene" role="img" aria-label={label}><canvas ref={cv} className="mt-cv" /><svg viewBox={`0 0 ${W} ${H}`} className="mt-svg">{children}</svg></div>
-}
-const T = ({ x, y, c = 'tag', a = 'middle', s, children }) => <text x={x} y={y} className={'mt-' + c} textAnchor={a} style={s}>{children}</text>
-const ease = p => 1 - Math.pow(1 - Math.max(0, Math.min(1, p)), 3)
-const seg = (p, a, b) => Math.max(0, Math.min(1, (p - a) / (b - a)))
 
 // scales for an equity chart
 function scale(n, lo, hi) { const sx = i => X0 + (X1 - X0) * i / n, sy = v => Y1 - (Y1 - Y0) * (v - lo) / (hi - lo); return { sx, sy } }
@@ -113,10 +62,6 @@ function S_Fan({ p }) {
     {p > .8 && <g style={{ opacity: seg(p, .8, 1) }}><T x={X1 - 4} y={Y0 + 4} c="gold" a="end" s={{ fontSize: 14 }}>{ru() ? `через ${N}: в плюсе ${pos} из ${K}` : `after ${N}: ${pos} of ${K} up`}</T>
       <T x={W / 2} y={Y1 + 38} a="middle">{ru() ? 'одна система, разные трейдеры — разница только в дистанции' : 'one system, different traders — the only difference is distance'}</T></g>}
   </Stage>
-}
-
-function Slider({ label, value, min, max, step = 1, onChange, show }) {
-  return <label className="ls-sl"><span>{label}</span><input type="range" min={min} max={max} step={step} value={value} onChange={e => onChange(+e.target.value)} /><b>{show ? show(value) : value}</b></label>
 }
 
 function S_EV({ p, st, set }) {
@@ -214,59 +159,79 @@ function S_Prop({ p, st, set }) {
   </>
 }
 
-// mind map: center → three branches → leaves; lines draw in with p
-function S_Map({ p, prop }) {
-  const C = [320, 200], nodes = [
-    { k: 'EV', at: [140, 96], c: '#fff', sub: [L('Винрейт', 'Win rate'), L('RR', 'RR'), L('Количество сделок', 'Number of trades'), L('Одинаковые сетапы', 'Same setups')] },
-    ...(prop ? [{ k: 'EV prop', at: [500, 96], c: GOLD, sub: [L('Цена челленджа', 'Challenge fee'), L('Шанс дойти до выплаты', 'Odds of a payout'), L('Правила выплат', 'Payout rules'), L('Сайзинг: alpha, DLL', 'Sizing: alpha, DLL')] }]
-      : [{ k: L('Капитал', 'Capital'), at: [500, 96], c: '#9ab', sub: [L('Депозит', 'Deposit'), L('Риск на сделку', 'Risk per trade'), L('Просадка — твоя', 'Drawdown is yours')] }]),
-    { k: 'Execution', at: [320, 330], c: WIN, sub: [L('По плану', 'On plan'), L('Стоп на месте', 'Stop stays'), L('Без пересайза', 'No oversize'), L('Все сетапы взяты', 'Every setup taken')], mult: true },
-  ]
-  const lp = i => seg(p, .1 + i * .15, .4 + i * .15), leaf = (n, j) => { const side = n.at[0] < 320 ? -1 : n.at[0] > 320 ? 1 : 0
-    return side ? [n.at[0] + side * 8, n.at[1] + 34 + j * 20] : [n.at[0] - 210 + j * 140, n.at[1] + 0] }
-  return <Stage label="mind map" draw={ctx => { nodes.forEach((n, i) => { const t = lp(i); if (!t) return
-      dustLine(ctx, [C, [C[0] + (n.at[0] - C[0]) * t, C[1] + (n.at[1] - C[1]) * t]], { seed: 70 + i, gap: 3, per: 2, spread: 1.6, color: n.c, mul: .8 }) }) }}>
-    <g><circle cx={C[0]} cy={C[1]} r="52" fill="#0b0b0c" stroke="#fff" strokeOpacity=".5" /><T x={C[0]} y={C[1] - 2} c="pt" s={{ fontSize: 14 }}>{ru() ? 'Заработок' : 'Money'}</T>
-      <T x={C[0]} y={C[1] + 16} c="fib">{prop ? (ru() ? 'проп' : 'prop') : (ru() ? 'лайв' : 'live')}</T></g>
-    {nodes.map((n, i) => { const t = lp(i); if (!t) return null; const side = n.at[0] < 320 ? 'end' : n.at[0] > 320 ? 'start' : 'middle'
-      return <g key={i} style={{ opacity: t }}>
-        <rect x={n.at[0] - 52} y={n.at[1] - 16} width="104" height="30" rx="15" fill="#0b0b0c" stroke={n.c} strokeOpacity=".8" />
-        <T x={n.at[0]} y={n.at[1] + 4} c="pt" s={{ fontSize: 14, fill: n.c }}>{tx(n.k)}{n.mult ? ' ×' : ''}</T>
-        {n.sub.map((s, j) => { const [x, y] = n.mult ? [n.at[0] - 225 + j * 150, n.at[1] + 42] : [n.at[0] + (side === 'end' ? 50 : -50), n.at[1] + 40 + j * 19]
-          return <T key={j} x={x} y={y} a={n.mult ? 'middle' : side === 'end' ? 'end' : 'start'} s={{ opacity: seg(t, .5, 1) }}>· {tx(s)}</T> })}
-      </g> })}
-    {p > .85 && <g style={{ opacity: seg(p, .85, 1) }}><T x={C[0]} y={34} c="gold" s={{ fontSize: 15 }}>{prop ? '(EV + EV prop) × Execution' : 'EV × N × $R × Execution'}</T>
-      <T x={C[0]} y={52} c="fib">{ru() ? 'Execution — множитель: исполнение 0 → заработок 0' : 'Execution is a multiplier: zero execution → zero money'}</T></g>}
-  </Stage>
-}
+const S_Map = ({ p, prop }) => <MindMap p={p} center={L('Заработок', 'Money')} sub={prop ? L('проп', 'prop') : L('лайв', 'live')}
+  formula={prop ? '(EV + EV prop) × Execution' : 'EV × N × $R × Execution'} note={L('Execution — множитель: исполнение 0 → заработок 0', 'Execution is a multiplier: zero execution → zero money')}
+  nodes={[{ k: 'EV', at: [140, 96], c: '#fff', sub: [L('Винрейт', 'Win rate'), L('RR', 'RR'), L('Количество сделок', 'Number of trades'), L('Одинаковые сетапы', 'Same setups')] },
+    prop ? { k: 'EV prop', at: [500, 96], c: GOLD, sub: [L('Цена челленджа', 'Challenge fee'), L('Шанс дойти до выплаты', 'Odds of a payout'), L('Правила выплат', 'Payout rules'), L('Сайзинг: alpha, DLL', 'Sizing: alpha, DLL')] }
+      : { k: L('Капитал', 'Capital'), at: [500, 96], c: '#9ab', sub: [L('Депозит', 'Deposit'), L('Риск на сделку', 'Risk per trade'), L('Просадка — твоя', 'Drawdown is yours')] },
+    { k: 'Execution', at: [320, 322], c: WIN, mult: true, sub: [L('По плану', 'On plan'), L('Стоп на месте', 'Stop stays'), L('Без пересайза', 'No oversize'), L('Все сетапы взяты', 'Every setup taken')] }]} />
 
 // lesson 0
+const P = L
 const BOTH = [
-  { t: L('Пять сделок — это шум', 'Five trades are noise'), d: L('Результат пары сделок нам не интересен. Пять сделок могут уйти в минус даже у системы с перевесом — по ним нельзя судить ни о системе, ни о себе.', 'A handful of trades tells you nothing. Five trades can be red even for a system with an edge — you can judge neither the system nor yourself by them.'), C: S_Five },
-  { t: L('Деньги — это повторение', 'Money is repetition'), d: L('Та же система на 500 сделках. Шум никуда не делся, но сквозь него проступает наклон: +0.1R на сделку × количество. Мы зарабатываем количеством одинаково исполненных сделок.', 'The same system over 500 trades. The noise is still there, but the slope shows through: +0.1R a trade × count. We earn by the number of identically executed trades.'), C: S_Many },
-  { t: L('Одна система — разные судьбы на короткой дистанции', 'One system — different fates over a short run'), d: L('48 трейдеров торгуют одно и то же. Через 20 сделок часть в минусе и «бросает систему». Через 500 почти все в плюсе. Разница — только дистанция.', '48 traders trade the same thing. After 20 trades some are red and "quit the system". After 500 almost all are up. The only difference is distance.'), C: S_Fan },
-  { t: L('EV — перевес системы', 'EV — the system edge'), d: L('Матожидание одной сделки в R. Подвигай винрейт и RR: ниже линии безубытка любая дисциплина только ускоряет слив, выше — каждая сделка в среднем приносит EV.', 'Expected value of one trade in R. Move win rate and RR: below breakeven discipline only drains you faster; above it every trade earns EV on average.'), C: S_EV },
-  { t: L('Execution — сколько перевеса ты забираешь', 'Execution — how much of the edge you take'), d: L('Та же система, но часть сделок вне плана. Сдвинутый стоп, ранний выход, пересайз — каждая такая сделка имеет отрицательный EV и съедает перевес. Это множитель, а не бонус.', 'The same system with some trades off-plan. A moved stop, an early exit, oversizing — each has negative EV and eats the edge. It is a multiplier, not a bonus.'), C: S_Exec },
+  { t: L('Пять сделок — это шум', 'Five trades are noise'), d: L('Даже у системы с перевесом пять сделок могут уйти в минус.', 'Even a system with an edge can lose five trades in a row.'), C: S_Five,
+    body: [P('Пять сделок — слишком маленькая выборка. Даже у системы с честным перевесом ==серии из 3–5 минусов случаются регулярно==: при винрейте 55% три стопа подряд выпадают примерно в 9% случаев, а на дистанции в 200 сделок такая серия будет почти наверняка.', 'Five trades is far too small a sample. Even a real edge has ==regular streaks of 3–5 losses==: at 55% three stops in a row happen about 9% of the time, and over 200 trades such a streak is almost certain.'),
+      P('Новичок после трёх стопов меняет систему, а после трёх тейков удваивает риск. Оба решения приняты по шуму. ==Результат отдельной сделки — не оценка твоей работы==.', 'A beginner changes system after three stops and doubles risk after three wins. Both decisions are made on noise. ==A single trade\'s result is not a grade of your work==.'),
+      P('Правильный вопрос после сделки не «заработал ли я?», а ==«исполнил ли я систему?»==. Если да, сделка хорошая, даже если это стоп.', 'The right question after a trade is not "did I make money?" but ==“did I execute the system?”==. If yes, it was a good trade even if it was a stop.')],
+    key: L('Оценивай сделку по исполнению, а не по результату.', 'Judge a trade by execution, not by result.') },
+  { t: L('Деньги — это повторение', 'Money is repetition'), d: L('Та же система на 500 сделках: сквозь шум проступает наклон.', 'The same system over 500 trades: the slope shows through the noise.'), C: S_Many,
+    body: [P('Каждая сделка — бросок монеты с небольшим перевесом. Отдельный бросок непредсказуем, но ==сумма сотен бросков предсказуема==: она стремится к EV × количество сделок. Это закон больших чисел, и это единственный источник денег в трейдинге.', 'Each trade is a coin toss with a small edge. One toss is unpredictable, but ==the sum of hundreds is predictable==: it tends to EV × number of trades. That is the law of large numbers, and the only source of money in trading.'),
+      P('Поэтому наша работа — ==дать перевесу проявиться==: торговать одну систему, одним риском, достаточно долго. Каждый раз, когда ты меняешь правила посреди серии, отсчёт начинается заново.', 'So our job is to ==let the edge show==: one system, one risk, long enough. Every time you change the rules mid-series, the count starts again.'),
+      P('Посмотри на график: те самые 5 минусовых сделок в начале — едва заметная ямка. ==Через 500 сделок важен только наклон==.', 'Look at the chart: those five losing trades at the start are a barely visible dip. ==After 500 trades only the slope matters==.')],
+    key: L('Деньги = EV × количество одинаково исполненных сделок.', 'Money = EV × number of identically executed trades.') },
+  { t: L('Одна система — разные судьбы на короткой дистанции', 'One system — different fates over a short run'), d: L('48 трейдеров торгуют одно и то же: через 20 сделок разброс огромный, через 500 почти все в плюсе.', '48 traders trade the same thing: huge spread after 20 trades, almost all up after 500.'), C: S_Fan,
+    body: [P('48 трейдеров получили одну и ту же систему: 55% при 1:1. Через 20 сделок треть из них в минусе — ==не потому что торговали хуже, а потому что так легла дисперсия==.', '48 traders got the same system: 55% at 1:1. After 20 trades a third are red — ==not because they traded worse, but because of variance==.'),
+      P('Именно в этот момент большинство бросает систему и ищет новую. И начинает с нуля, снова попадая в ту же короткую дистанцию, где результат случаен.', 'This is exactly when most quit and look for a new system — and start from zero, back in the same short run where results are random.'),
+      P('Через 500 сделок в плюсе почти все. Разница между теми, кто заработал, и теми, кто нет, чаще всего ==не в системе, а в том, дошли ли они до дистанции==.', 'After 500 trades almost everyone is up. The difference between those who made money and those who didn\'t is usually ==not the system but whether they reached the distance==.')],
+    key: L('Короткую дистанцию решает удача, длинную — перевес.', 'Luck decides the short run; edge decides the long run.') },
+  { t: L('EV — перевес системы', 'EV — the system edge'), d: L('Матожидание одной сделки в R. Подвигай винрейт и RR.', 'Expected value of a trade in R. Move win rate and RR.'), C: S_EV,
+    body: [P('EV (матожидание) — сколько в среднем приносит одна сделка, в R. Формула: ==EV = WR × RR − (1 − WR)==. При 55% и 1:1 получается 0.55 × 1 − 0.45 = ==+0.10R на сделку==.', 'EV (expected value) is what one trade earns on average, in R: ==EV = WR × RR − (1 − WR)==. At 55% and 1:1: 0.55 × 1 − 0.45 = ==+0.10R a trade==.'),
+      P('Винрейт сам по себе ничего не значит. 35% при RR 1:2.5 — это +0.23R, а 70% при 1:0.3 — минус. ==Смотри на пару WR + RR, а не на процент побед==.', 'Win rate alone means nothing. 35% at 1:2.5 is +0.23R; 70% at 1:0.3 is negative. ==Look at WR and RR together, not the win percentage==.'),
+      P('Линия безубытка: при 1:1 нужно больше 50%, при 1:2 больше 33%, при 1:3 больше 25%. ==Если система ниже линии, дисциплина только ускорит слив==: сначала перевес, потом исполнение.', 'Breakeven: above 50% at 1:1, 33% at 1:2, 25% at 1:3. ==Below the line, discipline only drains you faster==: edge first, execution second.')],
+    key: L('Нет положительного EV — нечего исполнять.', 'No positive EV — nothing to execute.') },
+  { t: L('Execution — сколько перевеса ты забираешь', 'Execution — how much of the edge you take'), d: L('Та же система, но часть сделок вне плана. Подвигай Execution.', 'The same system with some trades off-plan. Move Execution.'), C: S_Exec,
+    body: [P('Execution — доля перевеса, которую ты реально забираешь. EV системы живёт только в сделках по плану. ==У каждой сделки вне плана свой EV, и он почти всегда отрицательный==.', 'Execution is the share of the edge you actually take. System EV lives only in on-plan trades. ==Every off-plan trade has its own EV, and it is almost always negative==.'),
+      P('Типичные потери: сдвинул стоп «чтобы сделка подышала» — минус 1.5R вместо 1R. Закрыл раньше тейка «на всякий случай» — +0.6R вместо +1R. Взял сделку без сетапа от скуки. ==Каждая такая мелочь съедает перевес==.', 'Typical leaks: moved the stop "to let it breathe" — −1.5R instead of −1R. Closed before target "just in case" — +0.6R instead of +1R. Took a trade with no setup out of boredom. ==Each small thing eats the edge==.'),
+      P('Подвигай ползунок: при перевесе +0.10R ==хватит 20% сделок вне плана, чтобы система ушла в минус==. У хороших систем перевес маленький, поэтому исполнение решает всё.', 'Move the slider: with a +0.10R edge ==20% off-plan trades is enough to turn the system negative==. Good systems have small edges, so execution decides everything.')],
+    key: L('Execution — множитель. Нарушил план = отказался от перевеса.', 'Execution is a multiplier. Breaking the plan = giving up the edge.') },
 ]
 const BRANCH = {
   live: [
-    { t: L('Лайв: свой капитал', 'Live: your own capital'), d: L('В лайве заработок = EV × количество сделок × размер 1R × Execution. Рост ограничен депозитом, просадка — твои деньги. Поэтому депозит и риск на сделку решают, сколько ты реально заработаешь.', 'Live: money = EV × trades × size of 1R × Execution. Growth is capped by the deposit and drawdowns are your money, so deposit and risk per trade decide what you actually make.'), C: S_Live },
-    { t: L('Майндкарта: лайв', 'Mind map: live'), d: L('Три ветки. EV — что даёт система. Капитал — во сколько долларов превращается 1R. Execution — множитель, который решает, дойдёт ли это до счёта.', 'Three branches. EV is what the system gives. Capital is how many dollars 1R becomes. Execution is the multiplier that decides whether it reaches the account.'), C: p => <S_Map {...p} prop={false} /> },
+    { t: L('Лайв: свой капитал', 'Live: your own capital'), d: L('Заработок = EV × сделки × $R × Execution.', 'Money = EV × trades × $R × Execution.'), C: S_Live,
+      body: [P('В лайве ты торгуешь своими деньгами, и заработок считается просто: ==EV × количество сделок × размер 1R × Execution==. 1R — сколько долларов ты теряешь на стопе (депозит × риск %).', 'Live, you trade your own money: ==EV × trades × size of 1R × Execution==. 1R is what you lose on a stop (deposit × risk %).'),
+        P('Депозит $10,000 и риск 1% (1R = $100): система +0.10R при 20 сделках в месяц даёт около ==$200 в месяц== при идеальном исполнении. Честно, но медленно: ==рост ограничен размером депозита==.', '$10,000 at 1% risk (1R = $100): a +0.10R system with 20 trades a month makes about ==$200 a month== with perfect execution. Honest but slow: ==growth is capped by the deposit==.'),
+        P('И главное: ==просадка идёт из твоего кармана==. Чтобы зарабатывать больше, нужно увеличить депозит или риск, а риск увеличивает просадку и давление на психику.', 'And: ==drawdown comes out of your pocket==. To earn more you raise the deposit or the risk — and risk raises drawdown and pressure.')],
+      key: L('Лайв: масштаб упирается в депозит, просадка — твои деньги.', 'Live: scale is capped by the deposit, drawdown is your money.') },
+    { t: L('Майндкарта: лайв', 'Mind map: live'), d: L('Три рычага: EV, капитал, Execution.', 'Three levers: EV, capital, Execution.'), C: p => <S_Map {...p} prop={false} />,
+      body: [P('Три рычага лайва. ==EV== даёт система, его подтверждают бэктест и статистика журнала. ==Капитал== превращает R в доллары. ==Execution== решает, дойдёт ли EV до счёта.', 'Three live levers. ==EV== comes from the system, proven by backtest and journal stats. ==Capital== turns R into dollars. ==Execution== decides whether EV reaches the account.'),
+        P('Если хоть один рычаг равен нулю, заработка нет: ==нет перевеса, нет депозита или нет исполнения== — результат одинаковый.', 'If any lever is zero there is no money: ==no edge, no deposit or no execution== — same result.')],
+      key: L('EV × N × $R × Execution.', 'EV × N × $R × Execution.') },
   ],
   prop: [
-    { t: L('EV prop — перевес на условиях фирмы', 'EV prop — the edge in the firm\'s terms'), d: L('Мы зарабатываем не только на рынке, но и на структуре пропа: убыток ограничен ценой челленджа, выплаты — с капитала фирмы. Даже небольшой EV на рынке превращается в большой EV на выплатах.', 'We earn not only on the market but on the prop structure: loss is capped at the fee, payouts come from the firm\'s capital. Even a small market EV becomes a large EV in payouts.'), C: S_Prop },
-    { t: L('Майндкарта: проп', 'Mind map: prop'), d: L('Заработок = (EV + EV prop) × Execution. EV даёт система, EV prop — правильный выбор фирмы и сайзинг, Execution — множитель: без исполнения обе стрелки обнуляются.', 'Money = (EV + EV prop) × Execution. EV comes from the system, EV prop from choosing the firm and sizing, and Execution multiplies both: without it both go to zero.'), C: p => <S_Map {...p} prop /> },
+    { t: L('EV prop — перевес на условиях фирмы', 'EV prop — the edge in the firm\'s terms'), d: L('Убыток ограничен ценой челленджа, выплаты — с капитала фирмы.', 'Loss is capped at the fee, payouts come from the firm\'s capital.'), C: S_Prop,
+      body: [P('В пропе к рыночному EV добавляется ==EV prop== — перевес на структуре фирмы. Ты платишь фиксированную цену челленджа, а выплаты получаешь ==с капитала фирмы==. Максимальный убыток — цена попытки, прибыль — выплаты с аккаунта.', 'In prop, market EV gets ==EV prop== on top — an edge from the firm\'s structure. You pay a fixed fee and get payouts ==from the firm\'s capital==. Max loss is the fee; upside is the payouts.'),
+        P('Формула: ==EV prop = шанс дойти до выплаты × сумма выплат − цена челленджа==. Цена $150, шанс 25%, выплаты $1,500 — одна попытка в среднем приносит ==+$225==.', 'Formula: ==EV prop = odds of a payout × payouts − fee==. $150 fee, 25% odds, $1,500 payouts — one attempt earns ==+$225== on average.'),
+        P('Шанс дойти до выплаты — не удача. Он растёт от трёх вещей: ==твой EV, правильный сайзинг под правила фирмы (alpha, DLL) и исполнение==. Это и считает Симулятор. Неправильная фирма или пересайз превращают EV prop в минус даже при хорошей системе.', 'The odds of a payout are not luck. They grow with ==your EV, sizing to the firm\'s rules (alpha, DLL) and execution== — that is what the Simulator computes. The wrong firm or oversizing turns EV prop negative even with a good system.')],
+      key: L('Проп: риск обрезан ценой попытки, апсайд — капиталом фирмы.', 'Prop: risk is capped at the fee, upside is the firm\'s capital.') },
+    { t: L('Майндкарта: проп', 'Mind map: prop'), d: L('(EV + EV prop) × Execution.', '(EV + EV prop) × Execution.'), C: p => <S_Map {...p} prop />,
+      body: [P('Заработок в пропе = ==(EV + EV prop) × Execution==. EV даёт рынок и система. EV prop — выбор фирмы, понимание правил выплат и сайзинг. Execution умножает обе части.', 'Prop money = ==(EV + EV prop) × Execution==. EV comes from the market and the system; EV prop from choosing the firm, knowing payout rules and sizing. Execution multiplies both.'),
+        P('Поэтому сначала мы считаем фирму в Симуляторе и подбираем риск, и только потом торгуем. ==Плохая фирма с хорошей системой — минус. Хорошая фирма без исполнения — тоже минус.==', 'So first we run the firm through the Simulator and set the risk, then we trade. ==A bad firm with a good system loses. A good firm without execution loses too.==')],
+      key: L('(EV + EV prop) × Execution.', '(EV + EV prop) × Execution.') },
   ],
 }
-const LESSONS = [{ code: '0', name: L('Как зарабатывать на торговле', 'How trading makes money'),
-  idea: L('Мы зарабатываем не на отдельных сделках, а на количественном повторении. Результат пары сделок нам не интересен. Деньги складываются из трёх частей: EV системы, EV пропа и Execution — и Execution их умножает.', 'We earn not on single trades but on repetition. A couple of trades mean nothing. Money is made of three parts — system EV, prop EV and Execution — and Execution multiplies them.') }]
+const MONEY = { code: '0', name: L('Как зарабатывать на торговле', 'How trading makes money'),
+  idea: L('Мы зарабатываем не на отдельных сделках, а на количественном повторении. Результат пары сделок нам не интересен. Деньги складываются из EV системы и EV пропа, а Execution их умножает.', 'We earn not on single trades but on repetition. A couple of trades mean nothing. Money is system EV plus prop EV, multiplied by Execution.'),
+  formula: [[L('Лайв', 'Live'), 'EV × Execution'], [L('Проп', 'Prop'), '(EV + EV prop) × Execution']],
+  branches: [['live', L('Лайв трейдинг', 'Live trading')], ['prop', L('Проп трейдинг', 'Prop trading')]], shared: BOTH, branch: BRANCH }
+const LESSONS = [MONEY, MARKET]
 
-const DUR = 5.5
+const DUR = 6
 export default function Lessons() {
+  const [li, setLi] = useState(0), les = LESSONS[li]
   const [br, setBr] = useState('prop'), [i, setI] = useState(0), [p, setP] = useState(0), [play, setPlay] = useState(true)
   const [st, setSt] = useState({ wr: 55, rr: 1, ex: 80, dep: 10000, risk: 1, tpm: 20, fee: 150, pass: 25, pay: 1500 })
   const set = patch => { setSt(s => ({ ...s, ...patch })); setPlay(false); setP(1) }
-  const slides = [...BOTH, ...BRANCH[br]], last = slides.length - 1, cur = slides[Math.min(i, last)]
+  const tail = les.branches ? les.branch[br] : [], slides = [...les.shared, ...tail], last = slides.length - 1, cur = slides[Math.min(i, last)]
   const reduce = useMemo(() => typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches, [])
   const ref = useRef({ i, p }); ref.current = { i, p }
   useEffect(() => {
@@ -274,21 +239,23 @@ export default function Lessons() {
     let raf, timer, t0 = performance.now(), from = ref.current.p
     const tick = now => { const q = reduce ? 1 : from + (now - t0) / 1000 / DUR
       if (q < 1) { setP(q); raf = requestAnimationFrame(tick); return }
-      setP(1); timer = setTimeout(() => { if (ref.current.i < last) { setI(ref.current.i + 1); setP(0) } else setPlay(false) }, 2200) }
+      setP(1); timer = setTimeout(() => { if (ref.current.i < last) { setI(ref.current.i + 1); setP(0) } else setPlay(false) }, 9000) }
     raf = requestAnimationFrame(tick); return () => { cancelAnimationFrame(raf); clearTimeout(timer) }
-  }, [play, i, br, last, reduce])
+  }, [play, i, br, li, last, reduce])
   const go = k => { setI(k); setP(1); setPlay(false) }
-  const lesson = LESSONS[0], C = cur.C
+  const pickLesson = k => { setLi(k); setI(0); setP(0); setPlay(true) }
+  const C = cur.C
+  const stepBtn = (s, k) => <button key={k} className={'mt-step' + (k === i ? ' on' : k < i ? ' done' : '')} onClick={() => go(k)}><i>{k + 1}</i><span><b>{tx(s.t)}</b><small>{tx(s.d)}</small></span></button>
   return <>
     <div className="card mt-head ls-head">
-      <div className="mt-tabs">{LESSONS.map(l => <button key={l.code} className="pick on">{l.code} · {tx(l.name)}</button>)}</div>
-      <p className="mt-idea">{tx(lesson.idea)}</p>
-      <div className="ls-formula"><span>{ru() ? 'Лайв' : 'Live'}: <b>EV × Execution</b></span><span>{ru() ? 'Проп' : 'Prop'}: <b>(EV + EV prop) × Execution</b></span></div>
+      <div className="mt-tabs">{LESSONS.map((l, k) => <button key={l.code} className={'pick' + (k === li ? ' on' : '')} onClick={() => pickLesson(k)}>{l.code} · {tx(l.name)}</button>)}</div>
+      <p className="mt-idea"><HL text={les.idea} /></p>
+      {les.formula && <div className="ls-formula">{les.formula.map(([a, b], k) => <span key={k}>{tx(a)}: <b>{tx(b)}</b></span>)}</div>}
     </div>
     <div className="mt-grid">
       <div className="card mt-stage">
         <div className="mt-bar">
-          <div className="seg">{[['live', L('Лайв трейдинг', 'Live trading')], ['prop', L('Проп трейдинг', 'Prop trading')]].map(([k, l]) => <button key={k} className={br === k ? 'on' : ''} onClick={() => { setBr(k); if (i >= BOTH.length) { setI(BOTH.length); setP(0); setPlay(true) } }}>{tx(l)}</button>)}</div>
+          {les.branches ? <div className="seg">{les.branches.map(([k, l]) => <button key={k} className={br === k ? 'on' : ''} onClick={() => { setBr(k); if (i >= les.shared.length) { setI(les.shared.length); setP(0); setPlay(true) } }}>{tx(l)}</button>)}</div> : <span className="note">{tx(les.name)}</span>}
           <div className="mt-ctl">
             <button className="btn sm" aria-label="Previous" disabled={i === 0} onClick={() => go(i - 1)}>‹</button>
             <button className="btn sm" onClick={() => { if (!play && i === last && p >= 1) { setI(0); setP(0) } else if (!play && p >= 1) setP(0); setPlay(v => !v) }}>{play ? (ru() ? 'Пауза' : 'Pause') : '▶'}</button>
@@ -296,12 +263,13 @@ export default function Lessons() {
         </div>
         <C p={p} st={st} set={set} />
         <div className="mt-cap"><b>{i + 1}. {tx(cur.t)}</b><span>{tx(cur.d)}</span></div>
+        {cur.body && <div className="ls-read">{cur.body.map((b, k) => <p key={k}><HL text={b} /></p>)}
+          {cur.key && <div className="ls-key"><span>{ru() ? 'Главное' : 'Key point'}</span><HL text={cur.key} /></div>}</div>}
       </div>
       <div className="card mt-steps">
-        <div className="mt-sh">{ru() ? 'Общее' : 'Shared'}</div>
-        {BOTH.map((s, k) => <button key={k} className={'mt-step' + (k === i ? ' on' : k < i ? ' done' : '')} onClick={() => go(k)}><i>{k + 1}</i><span><b>{tx(s.t)}</b><small>{tx(s.d).split('. ')[0]}.</small></span></button>)}
-        <div className="mt-sh">{br === 'prop' ? (ru() ? 'Проп трейдинг' : 'Prop trading') : (ru() ? 'Лайв трейдинг' : 'Live trading')}</div>
-        {BRANCH[br].map((s, j) => { const k = BOTH.length + j; return <button key={k} className={'mt-step' + (k === i ? ' on' : k < i ? ' done' : '')} onClick={() => go(k)}><i>{k + 1}</i><span><b>{tx(s.t)}</b><small>{tx(s.d).split('. ')[0]}.</small></span></button> })}
+        {les.branches && <div className="mt-sh">{ru() ? 'Общее' : 'Shared'}</div>}
+        {les.shared.map(stepBtn)}
+        {les.branches && <><div className="mt-sh">{tx(les.branches.find(b => b[0] === br)[1])}</div>{tail.map((s, j) => stepBtn(s, les.shared.length + j))}</>}
       </div>
     </div>
   </>
