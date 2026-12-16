@@ -1,7 +1,7 @@
 // Precomputed market statistics for the strategy lab (owner only), stored in strat_stats so the page opens instantly.
 //   GET  /api/stats?cron=1&sym=USA100   — Vercel Cron (Authorization: Bearer $CRON_SECRET), nightly after the bar feed
 //   POST /api/stats {sym}               — recompute now (Authorization: Bearer <owner's Supabase access token>)
-import { buildSnapshots, seriesFromRows } from '../src/stratEngine.js'
+import { buildSnapshots, halfYears, pool, seriesFromRows } from '../src/stratEngine.js'
 import { SB, KEY } from './_ai.js'
 
 export const config = { maxDuration: 60 }
@@ -18,8 +18,7 @@ async function isOwner(req) {
 }
 export async function recompute(sym) {
   const t0 = Date.now(), rg = await rpc('range', { sym, tf: 1 }); if (!rg?.from) throw new Error('no bars for ' + sym)
-  const years = []; for (let y = +rg.from.slice(0, 4); y <= +rg.to.slice(0, 4); y++) years.push(y)
-  const parts = await Promise.all(years.map(y => rpc('bars', { sym, tf: 1, from: `${y}-01-01`, to: `${y}-12-31` })))
+  const parts = await pool(halfYears(rg.from, rg.to), ([f, t]) => rpc('bars', { sym, tf: 1, from: f, to: t }))
   const S = seriesFromRows(parts.flat(), sym), t1 = Date.now(), snaps = buildSnapshots(S), t2 = Date.now()
   for (let i = 0; i < snaps.length; i += 4) await rpc('stats_put', { sym, rows: snaps.slice(i, i + 4) })
   return { sym, snapshots: snaps.length, loadMs: t1 - t0, computeMs: t2 - t1, saveMs: Date.now() - t2 }

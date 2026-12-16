@@ -1,6 +1,6 @@
 // Strategy-lab tools for the MCP connector — only for the lab owner's AI link (checked in the database by strat_api).
 import { SB, KEY } from './_ai.js'
-import { DEFAULT_CFG, TEMPLATE, compile, dailyPnl, marketStats, report, series, sweep, unpackDays } from '../src/stratEngine.js'
+import { DEFAULT_CFG, TEMPLATE, compile, dailyPnl, halfYears, marketStats, pool, report, seriesFromRows, sweep } from '../src/stratEngine.js'
 
 async function api(token, action, p = {}) {
   const r = await fetch(`${SB}/rest/v1/rpc/strat_api`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' },
@@ -31,13 +31,9 @@ export const LAB_NAMES = LAB_TOOLS.map(t => t.name)
 async function loadSeries(token, s, cfg) {
   const cov = (await api(token, 'coverage')).find(c => c.sym === s.sym && +c.tf === +s.tf)
   if (!cov) throw Object.assign(new Error(`no ${s.sym} ${s.tf}m bars loaded — upload them in Strategies → Data`), { code: -32602 })
-  const lo = cfg.from && cfg.from > cov.from ? cfg.from : cov.from, hi = cfg.to && cfg.to < cov.to ? cfg.to : cov.to, years = []
-  for (let y = +lo.slice(0, 4); y <= +hi.slice(0, 4); y++) years.push(y)
-  // one request per year (≈6 MB each) in parallel: a single multi-year request would hit the database statement timeout
-  const parts = await Promise.all(years.map(y => api(token, 'bars', { sym: s.sym, tf: s.tf, from: y === +lo.slice(0, 4) ? lo : `${y}-01-01`, to: y === +hi.slice(0, 4) ? hi : `${y}-12-31` })))
-  const rows = parts.flat()
-  if (!rows.length) throw Object.assign(new Error(`no ${s.sym} ${s.tf}m bars loaded for that range — upload them in Strategies → Data`), { code: -32602 })
-  return series(unpackDays(rows, s.sym))
+  const lo = cfg.from && cfg.from > cov.from ? cfg.from : cov.from, hi = cfg.to && cfg.to < cov.to ? cfg.to : cov.to
+  const parts = await pool(halfYears(lo, hi), ([f, t]) => api(token, 'bars', { sym: s.sym, tf: s.tf, from: f, to: t }))
+  return seriesFromRows(parts.flat(), s.sym)
 }
 const strip = x => x && Object.fromEntries(Object.entries(x).filter(([k]) => !['curve', 'byMonth'].includes(k)))
 const r3 = o => JSON.parse(JSON.stringify(o, (k, v) => typeof v === 'number' ? +v.toFixed(3) : v))
