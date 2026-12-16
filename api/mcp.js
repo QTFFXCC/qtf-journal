@@ -1,6 +1,7 @@
 // A minimal remote MCP server (Streamable HTTP, JSON responses) so Claude / ChatGPT can read the journal as a connector.
 // URL: https://journal.qprime.studio/api/mcp?k=<token>   — read-only, revocable from Data → "Share with your AI".
 import { load, rows, filter, stats, breakdown, BY, accounts, playbook, days, GUIDE } from './_ai.js'
+import { LAB_TOOLS, LAB_NAMES, labEnabled, runLab } from './_strat.js'
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05']
 const DATE = { type: 'string', description: 'YYYY-MM-DD' }, MODE = { type: 'string', enum: ['live', 'backtest', 'all'], default: 'all', description: 'live trades, backtest trades or both' }
@@ -30,6 +31,8 @@ function run(name, a, data) {
 const ok = (id, result) => ({ jsonrpc: '2.0', id, result })
 const fail = (id, code, message) => ({ jsonrpc: '2.0', id, error: { code, message } })
 
+export const config = { maxDuration: 60 }
+
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'no-store'); res.setHeader('access-control-allow-origin', '*'); res.setHeader('access-control-allow-headers', 'content-type, mcp-session-id, mcp-protocol-version, authorization')
   if (req.method === 'OPTIONS') return res.status(204).end()
@@ -50,11 +53,16 @@ export default async function handler(req, res) {
         const want = m.params?.protocolVersion
         out.push(ok(id, { protocolVersion: VERSIONS.includes(want) ? want : VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: 'qtf-journal', title: 'QTF Journal', version: '1.0.0' }, instructions: GUIDE }))
       } else if (m.method === 'ping') out.push(ok(id, {}))
-      else if (m.method === 'tools/list') out.push(ok(id, { tools: TOOLS.map(t => ({ ...t, annotations: RO })) }))
+      else if (m.method === 'tools/list') {
+        const lab = await labEnabled(token)
+        out.push(ok(id, { tools: [...TOOLS.map(t => ({ ...t, annotations: RO })), ...(lab ? LAB_TOOLS.map(({ ro, ...t }) => ({ ...t, annotations: ro ? RO : { readOnlyHint: false, destructiveHint: false, openWorldHint: false } })) : [])] }))
+      }
       else if (m.method === 'tools/call') {
         const d = await get(); if (!d) { out.push(fail(id, -32001, 'link not found or revoked')); continue }
-        const name = m.params?.name; if (!TOOLS.some(t => t.name === name)) { out.push(fail(id, -32602, 'unknown tool: ' + name)); continue }
-        const result = run(name, m.params?.arguments || {}, d)
+        const name = m.params?.name; if (!TOOLS.some(t => t.name === name) && !LAB_NAMES.includes(name)) { out.push(fail(id, -32602, 'unknown tool: ' + name)); continue }
+        let result
+        if (LAB_NAMES.includes(name)) { try { result = await runLab(token, name, m.params?.arguments || {}) } catch (e) { out.push(ok(id, { content: [{ type: 'text', text: 'Error: ' + e.message }], isError: true })); continue } }
+        else result = run(name, m.params?.arguments || {}, d)
         out.push(ok(id, { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: Array.isArray(result) ? { items: result } : result, isError: false }))
       } else if (m.method === 'resources/list') out.push(ok(id, { resources: [] }))
       else if (m.method === 'prompts/list') out.push(ok(id, { prompts: [] }))

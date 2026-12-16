@@ -29,6 +29,8 @@ const Money = lazy(() => import('./Money'))
 const Habits = lazy(() => import('./Habits'))
 const Guide = lazy(() => import('./Guide'))
 const Planner = lazy(() => import('./Planner'))
+const Strategies = lazy(() => import('./Strategies'))
+const LAB_OWNER = 'qtf52219@gmail.com'
 const LIFE_TABS = ['plan', 'money', 'habits'], BOTH = ['data', 'guide']
 const StudentLearn = lazy(() => import('./Learn').then(m => ({ default: m.StudentLearn })))
 
@@ -46,6 +48,7 @@ const I = {
   trades: 'M4 6h16M4 12h16M4 18h10',
   journal: 'M6 3h11a2 2 0 0 1 2 2v16l-4-3-4 3-4-3V5a2 2 0 0 1 2-2zM9 8h6M9 12h4',
   an: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  strat: 'M3 17l5-5 4 4 8-9M14 7h6v6M3 21h18',
   setups: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 17h6M17 14v6',
   sim: 'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2M6 18l2-2m8-8 2-2',
   acc: 'M3 7h18v12H3zM3 11h18M7 15h4',
@@ -54,9 +57,9 @@ const I = {
   ach: 'M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4',
   data: 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
 }
-const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['trades', 'Trades', 'Log, review and browse every trade', true], ['journal', 'Journal', 'Daily plan, rules checklist and review', true], ['play', 'Playbook', 'Your setups: rules, examples and how each one actually performs', true], ['methods', 'Methods', 'QTF theories and entry models — animated step by step', false], ['an', 'Analytics', 'Risk-adjusted metrics, MAE/MFE, arguments and which setups work', true],
+const TABS = [['dash', 'Dashboard', 'Overview of your performance', true], ['trades', 'Trades', 'Log, review and browse every trade', true], ['journal', 'Journal', 'Daily plan, rules checklist and review', true], ['play', 'Playbook', 'Your setups: rules, examples and how each one actually performs', true], ['methods', 'Methods', 'QTF theories and entry models — animated step by step', false], ['an', 'Analytics', 'Risk-adjusted metrics, MAE/MFE, arguments and which setups work', true], ['strat', 'Strategies', 'Backtests on your bars, honesty checks, prop simulation and a portfolio — private', false],
   ['acc', 'Accounts', 'Prop accounts, payouts, history — and the challenge simulator', false], ['services', 'Services', 'Economic calendar and trading tools', false], ['ach', 'Achievements', 'All-time payouts and certificate gallery', false], ['share', 'Share', 'P&L, stats and payout cards for your socials', false], ['fb', 'Mentoring', 'Homework, lessons and chat with your mentor', false], ['mentor', 'Mentor', 'Your students — journals, stats and feedback', false], ['plan', 'Planner', 'Tasks, calendar, priorities, goals, focus timer and countdowns', false], ['money', 'Money', 'Income, spending, budgets and analysis — private to you', false], ['habits', 'Habits', 'Daily habits, streaks and how they line up with your trading', false], ['data', 'Data & settings', 'Backup, import, commissions, time zone', false], ['guide', 'Guide', 'How everything works, step by step', false]]
-const SHORT = { dash: 'Dash', trades: 'Trades', journal: 'Journal', play: 'Playbook', methods: 'Methods', services: 'Services', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', share: 'Share', fb: 'Learn', mentor: 'Mentor', plan: 'Plan', money: 'Money', habits: 'Habits', data: 'Settings', guide: 'Guide' }
+const SHORT = { strat: 'Lab', dash: 'Dash', trades: 'Trades', journal: 'Journal', play: 'Playbook', methods: 'Methods', services: 'Services', an: 'Stats', sim: 'Sim', acc: 'Accounts', ach: 'Wins', share: 'Share', fb: 'Learn', mentor: 'Mentor', plan: 'Plan', money: 'Money', habits: 'Habits', data: 'Settings', guide: 'Guide' }
 const RANGES = [['all', 'All time'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['month', 'This month'], ['ytd', 'Year to date'], ['custom', 'Custom…']]
 
 const Icon = ({ d }) => <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
@@ -96,7 +99,7 @@ function Workspace({ j }) {
   const L = useLearning()
   const hwOpen = L.submissions.filter(x => x.student_id === j.user.id && (x.status === 'assigned' || x.status === 'revision')).length
   const toCheck = L.submissions.filter(x => x.status === 'submitted' && x.student_id !== j.user.id).length
-  const tabs = TABS.filter(t => t[0] !== 'mentor' || j.role === 'mentor' || j.role === 'admin')
+  const tabs = TABS.filter(t => (t[0] !== 'mentor' || j.role === 'mentor' || j.role === 'admin') && (t[0] !== 'strat' || (j.role === 'admin' && (j.user.email || '').toLowerCase() === LAB_OWNER)))
   const [range, setRange] = useState({ k: 'all', from: '', to: todayStr() })
   useEffect(() => { document.body.classList.toggle('noblur', !!settings.noBlur || settings.cards === 'solid') }, [settings.noBlur, settings.cards])
   useEffect(() => { document.body.dataset.cards = settings.cards || 'clear' }, [settings.cards])
@@ -175,6 +178,7 @@ function Workspace({ j }) {
               {tab === 'play' && <Playbook {...props} uid={j.user.id} />}
               {tab === 'methods' && <Methods settings={settings} setSettings={setSettings} />}
               {tab === 'an' && <Analytics {...props} go={setTab} />}
+              {tab === 'strat' && tabs.some(t => t[0] === 'strat') && <Strategies settings={settings} trades={liveTrades} />}
               {tab === 'services' && <Services settings={settings} setSettings={setSettings} setPlans={j.setPlans} role={j.role} />}
               {tab === 'acc' && <Accounts {...props} trades={trades} />}
               {tab === 'ach' && <Achievements certs={certs} setCerts={setCerts} />}

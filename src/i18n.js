@@ -5,7 +5,7 @@ import { MONTHS } from './utils'
 
 const RU = {
   // navigation & page heads
-  'Dashboard': 'Дашборд', 'Trades': 'Сделки', 'Journal': 'Журнал', 'Playbook': 'Плейбук', 'Analytics': 'Аналитика', 'Accounts': 'Аккаунты', 'Services': 'Сервисы',
+  'Dashboard': 'Дашборд', 'Trades': 'Сделки', 'Journal': 'Журнал', 'Playbook': 'Плейбук', 'Analytics': 'Аналитика', 'Strategies': 'Стратегии', 'Lab': 'Лаб', 'Backtests on your bars, honesty checks, prop simulation and a portfolio — private': 'Бэктесты на твоих барах, проверка честности, симуляция пропа и портфель — только для тебя', 'Accounts': 'Аккаунты', 'Services': 'Сервисы',
   'Achievements': 'Достижения', 'Share': 'Поделиться', 'Mentoring': 'Менторство', 'Mentor': 'Ментор', 'Data & settings': 'Данные и настройки', 'Guide': 'Гид',
   'Planner': 'Планер', 'Money': 'Деньги', 'Habits': 'Привычки', 'Trading': 'Трейдинг', 'Life': 'Жизнь', 'Home': 'Дом', 'Stats': 'Стат.', 'Wins': 'Победы',
   'Learn': 'Учёба', 'Settings': 'Настройки', 'Plan': 'План', 'Sim': 'Сим', 'Workspace': 'Пространство',
