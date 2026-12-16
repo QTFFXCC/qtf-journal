@@ -242,7 +242,7 @@ const verdictText = l => ({ trust: L('можно доверять', 'trust'), 'p
 const checkText = (k, r, fallback) => { if (!ru()) return fallback; const a = r.all, f = (x, d = 2) => x == null ? '—' : (+x).toFixed(d)
   return ({ trades: `${a.n} сделок (нужно 100+)`, edge: `вероятность, что EV > 0: ${a.pEdge == null ? '—' : f(a.pEdge * 100, 1) + '%'} (нужно 95%+)`, oos: `на новых данных EV ${f(r.oos.evR)}R на ${r.oos.n} сделках`,
     costs: `при ×2 издержках EV ${f(r.x2.evR)}R`, random: r.rnd ? `реальный EV ${f(a.evR)}R против ${f(r.rnd.evR)}R на перемешанных (нужен отрыв 0.05R+)` : 'тест пропущен',
-    dsr: `Sharpe ${f(a.sharpe)} против планки удачи ${f(a.srBar)} после ${a.attempts} вариантов` })[k] || fallback }
+    dsr: `Sharpe ${f(a.sharpe)} против планки удачи ${f(a.srBar)} после ${a.attempts} вариантов; уверенность, что он выше планки: ${a.dsr == null ? '—' : f(a.dsr * 100, 1) + '%'} (нужно 95%+)` })[k] || fallback }
 const checkName = k => ({ trades: L('Выборка', 'Sample'), edge: L('Перевес', 'Edge'), oos: L('Новые данные', 'Unseen data'), costs: L('Издержки', 'Costs'), random: L('Тест на случайность', 'Random test'), dsr: L('Поправка на подгонку', 'Overfit bar') }[k] || k)
 
 // ——— data: ready-made sets (fetched straight from public GitHub repos at click time) ———
