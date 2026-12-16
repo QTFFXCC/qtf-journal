@@ -31,14 +31,17 @@ export default function MarketStats({ owner = false }) {
     sb.from('strat_stats').select('data,period,d_from,d_to,computed_at').eq('sym', sym).eq('session', session).eq('period', period).maybeSingle()
       .then(({ data, error }) => { if (!alive) return; if (error) setErr(error.message); setSnap(data || false); if (data && !data.data[group]) setGroup(Object.keys(data.data)[0]) })
     return () => { alive = false } }, [sym, session, period])
-  const recompute = async () => { setBusy(L('Пересчитываю на сервере… (до минуты)', 'Recomputing on the server… (up to a minute)'))
-    try { const { data } = await sb.auth.getSession(); const r = await fetch('/api/stats', { method: 'POST', headers: { authorization: 'Bearer ' + (data.session?.access_token || ''), 'content-type': 'application/json' }, body: JSON.stringify({ sym }) })
-      const j = await r.json(); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); await loadList(); setPeriod(p => p); setSnap(null); setTimeout(() => setPeriod(period), 0) } catch (e) { setErr(e.message) } finally { setBusy('') } }
+  const recompute = async (only) => { setErr('')
+    try { const { data } = await sb.auth.getSession(), list0 = only ? [only] : ['USA100', 'XAUUSD', 'XAGUSD']
+      for (const x of list0) { setBusy(L(`Пересчитываю ${x} на сервере… (до минуты)`, `Recomputing ${x} on the server… (up to a minute)`))
+        const r = await fetch('/api/stats', { method: 'POST', headers: { authorization: 'Bearer ' + (data.session?.access_token || ''), 'content-type': 'application/json' }, body: JSON.stringify({ sym: x }) })
+        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`${x}: ${j.error || 'HTTP ' + r.status}`) }
+      await loadList(); const p = period; setPeriod('__'); setTimeout(() => setPeriod(p), 0) } catch (e) { setErr(e.message) } finally { setBusy('') } }
 
   const syms = useMemo(() => [...new Set((list || []).map(x => x.sym))], [list])
   const rows = useMemo(() => (list || []).filter(x => x.sym === sym && x.session === session).sort((a, b) => order(a.period) - order(b.period)), [list, sym, session])
   if (!list) return <div className="card empty">{L('Загрузка…', 'Loading…')}</div>
-  if (!list.length) return <div className="card empty">{L('Статистика ещё не посчитана.', 'Statistics are not computed yet.')}{owner && <> <button className="btn primary" onClick={() => setSym('USA100') || recompute()}>{L('Посчитать', 'Compute')}</button></>}{err && <p className="neg">{err}</p>}</div>
+  if (!list.length) return <div className="card empty">{L('Статистика ещё не посчитана.', 'Statistics are not computed yet.')}{owner && <> <button className="btn primary" disabled={!!busy} onClick={() => recompute()}>{L('Посчитать', 'Compute')}</button> <span className="note">{busy}</span></>}{err && <p className="neg">{err}</p>}</div>
   const r = snap?.data?.[group], s = rows.find(x => x.period === period)?.summary
   const gl = g => group === 'season' ? SEASON()[g] || g : group === 'month' ? MONTHS()[g - 1] : group === 'dow' ? DOW()[g] : g
   const XM = [['both', L('сняли обе стороны', 'both sides taken')], ['none', L('не сняли ни одну', 'neither taken')], ['takeHigh', L('хай часа сняли позже', 'hour high taken later')], ['takeLow', L('лой часа сняли позже', 'hour low taken later')], ['dayHigh', L('хай часа = хай дня', 'hour high = day high')], ['dayLow', L('лой часа = лой дня', 'hour low = day low')], ['onlyHighCloseBack', L('сняли только хай → закрылись ниже него', 'only high taken → closed back below')], ['onlyLowCloseBack', L('сняли только лой → закрылись выше него', 'only low taken → closed back above')]]
@@ -49,7 +52,7 @@ export default function MarketStats({ owner = false }) {
         <div className="seg">{[['full', L('Сессия 18–17', 'Session 18–17')], ['rth', 'RTH 09:30–16']].map(([k, l]) => <button key={k} className={session === k ? 'on' : ''} onClick={() => setSession(k)}>{l}</button>)}</div></div>
       <div className="ms-periods">{rows.map(x => <button key={x.period} className={'ms-chip' + (period === x.period ? ' on' : '')} onClick={() => setPeriod(x.period)}><b>{periodLabel(x.period)}</b><small>{x.summary.days} {L('дн.', 'd')}</small></button>)}</div>
       <p className="note">{snap?.d_from} → {snap?.d_to} · {L('время Нью-Йорка, день начинается в 18:00 накануне, неполные дни исключены', 'New York time, the day starts 18:00 the evening before, short days excluded')}{rows[0] && ' · ' + L('обновлено', 'updated') + ' ' + new Date(rows[0].computed_at).toLocaleString()}
-        {owner && <> · <button className="btn sm" onClick={recompute} disabled={!!busy}>{L('Пересчитать', 'Recompute')}</button> {busy && <span>{busy}</span>}</>}{err && <span className="neg"> {err}</span>}</p>
+        {owner && <> · <button className="btn sm" onClick={() => recompute(sym)} disabled={!!busy}>{L('Пересчитать', 'Recompute')}</button> {busy && <span>{busy}</span>}</>}{err && <span className="neg"> {err}</span>}</p>
     </div>
 
     {s && <div className="ms-insights">
