@@ -5,6 +5,7 @@ import { demoData } from './demo'
 import { DEFAULT_DIMS, DIM_LABEL } from './setup'
 import { DEFAULT_RISK, DEFAULT_RULES } from './risk'
 import { NumInput } from './ui'
+import ShareAI from './ShareAI'
 import { accName, downloadFile, parseCSV, todayStr, uid } from './utils'
 
 const COLS = ['date', 'time', 'instr', 'side', 'account', 'onPlan', 'sT', 'sM', 'sI', 'sTarget', 'sRR', 'entry', 'exit', 'stop', 'qty', 'fees', 'pnl', 'r', 'maeR', 'mfeR', 'mae', 'mfe', 'holdMin', 'tags', 'rating', 'emotion', 'mistake', 'note']
@@ -63,6 +64,7 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
   return (
     <div className="grid g2">
       {cloud && <CloudCard cloud={cloud} />}
+      {cloud?.user && <ShareAI trades={trades} accounts={accounts} days={days} settings={settings} />}
       <div className="card"><h3>Backup & export</h3><p className="note">Download a copy of everything — trades, accounts, journal days and certificates — to keep on your computer.</p>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn primary" onClick={backup}>Backup JSON (with images)</button><button className="btn" onClick={exportCSV}>Export CSV</button></div></div>
 
