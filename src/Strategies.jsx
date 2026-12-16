@@ -225,22 +225,43 @@ function Lab({ s, cov, settings, trades, onSaved, onDeleted }) {
 const verdictText = l => ({ trust: L('можно доверять', 'trust'), 'promising — needs more proof': L('перспективно, нужно больше доказательств', 'promising — needs more proof'), 'do not trust yet': L('пока не доверять', 'do not trust yet') }[l] || l)
 const checkName = k => ({ trades: L('Выборка', 'Sample'), edge: L('Перевес', 'Edge'), oos: L('Новые данные', 'Unseen data'), costs: L('Издержки', 'Costs'), random: L('Тест на случайность', 'Random test'), dsr: L('Поправка на подгонку', 'Overfit bar') }[k] || k)
 
+// ——— data: ready-made sets (fetched straight from public GitHub repos at click time) ———
+const GH = 'https://raw.githubusercontent.com/tiumbj/M1_XAUUSD/f72f8fe278f88258123347b0c4ca893573ec67a9/'
+const PRESETS = [{ id: 'xau', sym: 'XAUUSD', zone: 'NY', stamp: 'open', label: 'XAUUSD M1 (spot gold, HistData via GitHub tiumbj/M1_XAUUSD)', years: [2009, 2010, 2012, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025], pick: [2022, 2023, 2024, 2025], url: y => `${GH}DAT_MT_XAUUSD_M1_${y}.csv` }]
+
 // ——— data: CSV upload and coverage ———
 function Data({ cov, onDone }) {
   const [sym, setSym] = useState('NQ'), [zone, setZone] = useState('NY'), [stamp, setStamp] = useState('open'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
   const upload = async files => {
     setBusy(true); setMsg('')
-    try { const { data: u } = await sb.auth.getUser(); let total = 0
+    try {
       for (const file of files) { setMsg(L(`Читаю ${file.name}…`, `Reading ${file.name}…`))
-        const r = await call('csv', { text: await file.text(), opts: { zone, stamp }, sym })
-        for (let i = 0; i < r.rows.length; i += 60) { const chunk = r.rows.slice(i, i + 60).map(x => ({ user_id: u.user.id, sym, tf: r.tf, d: x.d, n: x.n, data: x.data }))
-          const { error } = await sb.from('strat_bars').upsert(chunk); if (error) throw error; setMsg(L(`${file.name}: сохранено ${Math.min(i + 60, r.rows.length)} / ${r.rows.length} дней`, `${file.name}: saved ${Math.min(i + 60, r.rows.length)} / ${r.rows.length} days`)) }
-        total += r.n; setMsg(L(`Готово: ${file.name} — ${r.n.toLocaleString()} баров ${r.tf}m, ${r.from} → ${r.to}`, `Done: ${file.name} — ${r.n.toLocaleString()} ${r.tf}m bars, ${r.from} → ${r.to}`)) }
+        const r = await call('csv', { text: await file.text(), opts: { zone, stamp }, sym }); await save(r, sym, file.name); setMsg(L(`Готово: ${file.name} — ${r.n.toLocaleString()} баров ${r.tf}m, ${r.from} → ${r.to}`, `Done: ${file.name} — ${r.n.toLocaleString()} ${r.tf}m bars, ${r.from} → ${r.to}`)) }
       onDone()
     } catch (e) { setMsg('✗ ' + e.message) } finally { setBusy(false) }
   }
+  const [years, setYears] = useState(() => Object.fromEntries(PRESETS.map(p => [p.id, p.pick])))
+  const save = async (r, sym, name) => { const { data: u } = await sb.auth.getUser()
+    for (let i = 0; i < r.rows.length; i += 60) { const chunk = r.rows.slice(i, i + 60).map(x => ({ user_id: u.user.id, sym, tf: r.tf, d: x.d, n: x.n, data: x.data }))
+      const { error } = await sb.from('strat_bars').upsert(chunk); if (error) throw error; setMsg(L(`${name}: сохранено ${Math.min(i + 60, r.rows.length)} / ${r.rows.length} дней`, `${name}: saved ${Math.min(i + 60, r.rows.length)} / ${r.rows.length} days`)) } }
+  const preset = async p => {
+    setBusy(true); setMsg('')
+    try { for (const y of [...years[p.id]].sort()) { setMsg(L(`${p.sym} ${y}: скачиваю…`, `${p.sym} ${y}: downloading…`))
+        const res = await fetch(p.url(y)); if (!res.ok) throw new Error(`${y}: HTTP ${res.status}`)
+        setMsg(L(`${p.sym} ${y}: разбираю…`, `${p.sym} ${y}: parsing…`))
+        const r = await call('csv', { text: await res.text(), opts: { zone: p.zone, stamp: p.stamp }, sym: p.sym }); await save(r, p.sym, `${p.sym} ${y}`) }
+      setMsg(L(`Готово: ${p.sym}, годы ${years[p.id].join(', ')}`, `Done: ${p.sym}, years ${years[p.id].join(', ')}`)); onDone()
+    } catch (e) { setMsg('✗ ' + e.message) } finally { setBusy(false) } }
   const drop = async c => { if (!confirm(L(`Удалить все бары ${c.sym} ${c.tf}m?`, `Delete all ${c.sym} ${c.tf}m bars?`))) return; await sb.from('strat_bars').delete().eq('sym', c.sym).eq('tf', c.tf); onDone() }
   return <>
+    <div className="card"><h3>{L('Готовые данные', 'Ready-made data')}</h3>
+      {PRESETS.map(p => <div key={p.id}><p className="note">{p.label}. {L('Нажми годы и «Загрузить» — файлы скачаются прямо с GitHub (~24 МБ за год) и сохранятся в твою лабораторию. Минутки 24/5, время Нью-Йорка, без объёма.', 'Pick years and press Load — files come straight from GitHub (~24 MB a year) into your lab. 1-minute bars 24/5, New York time, no volume.')}</p>
+        <div className="strat-row">{p.years.map(y => { const on = years[p.id].includes(y), have = cov.some(c => c.sym === p.sym && c.from <= `${y}-12-31` && c.to >= `${y}-01-01`)
+          return <button key={y} className={'btn sm' + (on ? ' primary' : '')} title={have ? L('уже есть в базе (перезапишется)', 'already loaded (will overwrite)') : ''} onClick={() => setYears(v => ({ ...v, [p.id]: on ? v[p.id].filter(x => x !== y) : [...v[p.id], y] }))}>{y}{have ? ' ✓' : ''}</button> })}
+          <button className="btn primary" disabled={busy || !years[p.id].length} onClick={() => preset(p)}>{L('Загрузить', 'Load')} {p.sym}</button></div></div>)}
+      {msg && <p className="note">{msg}</p>}
+      <p className="note">{L('NQ: готовых минуток фьючерса в открытом доступе нет — выгрузи из NinjaTrader и загрузи ниже.', 'NQ: no free 1-minute futures data is public — export from NinjaTrader and upload below.')}</p>
+    </div>
     <div className="card"><h3>{L('Загрузить бары (CSV)', 'Upload bars (CSV)')}</h3>
       <div className="strat-row"><label>{L('Инструмент', 'Instrument')} <select className="sel" value={sym} onChange={e => setSym(e.target.value)}>{Object.keys(SYMS).map(x => <option key={x}>{x}</option>)}</select></label>
         <label>{L('Время в файле', 'Time in the file')} <select className="sel" value={zone} onChange={e => setZone(e.target.value)}><option value="NY">New York</option><option value="CHI">Chicago</option><option value="UTC">UTC</option><option value="EST">EST без перехода (HistData)</option><option value="TAS">Tashkent</option><option value="LON">London</option></select></label>
