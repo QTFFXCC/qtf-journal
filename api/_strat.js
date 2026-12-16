@@ -1,6 +1,6 @@
 // Strategy-lab tools for the MCP connector — only for the lab owner's AI link (checked in the database by strat_api).
 import { SB, KEY } from './_ai.js'
-import { DEFAULT_CFG, TEMPLATE, compile, dailyPnl, report, series, sweep, unpackDays } from '../src/stratEngine.js'
+import { DEFAULT_CFG, TEMPLATE, compile, dailyPnl, marketStats, report, series, sweep, unpackDays } from '../src/stratEngine.js'
 
 async function api(token, action, p = {}) {
   const r = await fetch(`${SB}/rest/v1/rpc/strat_api`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' },
@@ -24,6 +24,8 @@ export const LAB_TOOLS = [
   { name: 'run_sweep', description: 'Try every combination of array-valued params (e.g. {"rr":[1,2,3],"orEnd":["09:45","10:00"]}, max 300). Returns in-sample vs out-of-sample EV/Sharpe per combination and their correlation. A correlation near zero or negative means the best in-sample setting is luck. Every combination is added to the variations-tried count.',
     inputSchema: { type: 'object', properties: { id: ID, grid: { type: 'object' }, cfg: CFG, from: DATE, to: DATE }, required: ['id', 'grid'] } },
 ]
+LAB_TOOLS.push({ name: 'market_stats', description: 'Market statistics from the loaded 1-minute bars (New York time): which hour makes the day high/low (probabilities), which weekday makes the week high/low, both split by season/month/year/weekday; seasonality (average range, range %, daily ATR 14, average day return, % green days) by month and year; and for chosen NY hours (default 8, 9, 10) what happens to that hour\'s high/low later in the session (taken out, both, neither, equals the day extreme, closes back after a one-sided sweep). session: "full" (18:00–17:00) or "rth" (09:30–16:00). Frequencies, not forecasts.',
+  inputSchema: { type: 'object', properties: { sym: { type: 'string', description: 'XAUUSD, XAGUSD, USA100…' }, session: { type: 'string', enum: ['full', 'rth'] }, group: { type: 'string', enum: ['season', 'month', 'year', 'dow'] }, hours: { type: 'array', items: { type: 'integer' } }, from: DATE, to: DATE }, required: ['sym'] }, ro: true })
 export const LAB_NAMES = LAB_TOOLS.map(t => t.name)
 
 async function loadSeries(token, s, cfg) {
@@ -54,6 +56,10 @@ export async function runLab(token, name, a) {
       if (!a.params) await api(token, 'result', { id: s.id, last: { at: new Date().toISOString(), range: r.range, cut: r.cut, all: { ...sum.all, byHour: undefined, byDow: undefined, byExit: undefined, bySide: undefined }, oos: r.oos, x2: r.x2, rnd: r.rnd, verdict: { label: r.verdict.label, passed: r.verdict.passed }, daily: dailyPnl(r.trades), cfg, by: 'claude' } })
       return r3({ strategy: s.name, sym: s.sym, tf: s.tf, range: r.range, outOfSampleFrom: r.cut, variationsTried: s.attempts, verdict: r.verdict, ...sum,
         lastTrades: r.trades.slice(-25).map(t => ({ day: t.day, nyMin: t.min, side: t.side, entry: t.entry, stop: t.stop, target: t.target, exit: t.exit, qty: t.qty, r: t.r, pnl: t.pnl, why: t.why })), saved: !a.params })
+    }
+    case 'market_stats': {
+      const S = await loadSeries(token, { sym: a.sym, tf: 1 }, { from: a.from, to: a.to })
+      return r3(marketStats(S, { session: a.session || 'full', group: a.group || 'season', hours: a.hours || [8, 9, 10], from: a.from, to: a.to }))
     }
     case 'run_sweep': {
       const s = await api(token, 'get', { id: a.id }); if (!s) throw Object.assign(new Error('strategy not found'), { code: -32602 })
