@@ -346,6 +346,35 @@ export function marketStats(S, { session = 'full', from = '', to = '', hours = [
     const p = x => n ? x / n : 0
     return { h: Hh, n, dayHigh: p(isHi), dayLow: p(isLo), takeHigh: p(brH), takeLow: p(brL), both: p(both), none: p(none), highFirst: brH + brL - both ? hiFirst / (n - none || 1) : 0,
       onlyHighCloseBack: onlyH ? revH / onlyH : null, onlyLowCloseBack: onlyL ? revL / onlyL : null, closeAboveHigh: p(closeAbove) } }
+  // sessions (NY time, full trading day): Asia 18:00–02:00, London 02:00–08:00, NY AM 08:00–12:00, NY PM 12:00–17:00
+  const SESS = [['Asia', 1080, 120], ['London', 120, 480], ['NY AM', 480, 720], ['NY PM', 720, 1020]]
+  const inWin = (m, a, b) => a <= b ? m >= a && m < b : m >= a || m < b
+  const sessOf = list => list.map(d => { const out = SESS.map(() => ({ h: -Infinity, l: Infinity, first: -1, last: -1 }))
+    for (let i = d.i0; i <= d.i1; i++) { const m = S.min[i]; SESS.forEach(([, a, b], k) => { if (inWin(m, a, b)) { const x = out[k]; if (S.h[i] > x.h) x.h = S.h[i]; if (S.l[i] < x.l) x.l = S.l[i]; if (x.first < 0) x.first = i; x.last = i } }) }
+    return { d, s: out } })
+  const sessStats = list => { const rows = sessOf(list).filter(x => x.s.every(y => y.first >= 0)), n = rows.length || 1
+    const dayHi = SESS.map((_, k) => rows.filter(x => x.s[k].h >= x.d.h).length / n), dayLo = SESS.map((_, k) => rows.filter(x => x.s[k].l <= x.d.l).length / n)
+    const pairs = []
+    for (let a = 0; a < SESS.length; a++) for (let b = a + 1; b < SESS.length; b++) { let hi = 0, lo = 0, both = 0, none = 0, hiFirst = 0, any = 0
+      for (const x of rows) { const A = x.s[a], B = x.s[b]; let th = -1, tl = -1
+        for (let i = B.first; i <= B.last; i++) { if (th < 0 && S.h[i] > A.h) th = i; if (tl < 0 && S.l[i] < A.l) tl = i }
+        if (th >= 0) hi++; if (tl >= 0) lo++; if (th >= 0 && tl >= 0) both++; if (th < 0 && tl < 0) none++; if (th >= 0 || tl >= 0) { any++; if (th >= 0 && (tl < 0 || th < tl)) hiFirst++ } }
+      pairs.push({ a: SESS[a][0], b: SESS[b][0], takeHigh: hi / n, takeLow: lo / n, both: both / n, none: none / n, highFirst: any ? hiFirst / any : null }) }
+    return { n: rows.length, names: SESS.map(x => x[0]), dayHigh: dayHi, dayLow: dayLo, pairs } }
+  // opening levels: price at 18:00 (session), 00:00 (midnight), 08:30, 09:30 (RTH)
+  const OPENS = [['18:00', 1080], ['00:00', 0], ['08:30', 510], ['09:30', 570]]
+  const openStats = list => OPENS.map(([name, m0]) => { let n = 0, closeAbove = 0, touchAfter10 = 0, ab = 0, abBack = 0, abClose = 0, be = 0, beBack = 0, beClose = 0, hiAbove = 0
+    for (const d of list) { let lvl = null, px930 = null, i930 = -1
+      for (let i = d.i0; i <= d.i1; i++) { if (lvl == null && S.min[i] === m0) lvl = S.o[i]; if (i930 < 0 && S.min[i] >= 570 && S.min[i] < 960) { i930 = i; px930 = S.o[i] } }
+      if (lvl == null || i930 < 0) continue; n++
+      if (d.c > lvl) closeAbove++
+      let touched = false; for (let i = d.i0; i <= d.i1; i++) if (S.min[i] >= 600 && S.min[i] < 1020 && S.l[i] <= lvl && S.h[i] >= lvl) { touched = true; break }
+      if (touched) touchAfter10++
+      let back = false; for (let i = i930; i <= d.i1; i++) if (S.l[i] <= lvl && S.h[i] >= lvl) { back = true; break }
+      if (m0 < 570 || m0 >= 1080) { if (px930 > lvl) { ab++; if (back) abBack++; if (d.c > lvl) abClose++ } else if (px930 < lvl) { be++; if (back) beBack++; if (d.c < lvl) beClose++ } }
+      if (d.h > lvl && d.l < lvl) hiAbove++ }
+    const p = (x, y) => y ? x / y : null
+    return { level: name, n, closeAbove: p(closeAbove, n), touchAfter10: p(touchAfter10, n), crossed: p(hiAbove, n), above930: p(ab, n), above930Revisit: p(abBack, ab), above930CloseAbove: p(abClose, ab), below930Revisit: p(beBack, be), below930CloseBelow: p(beClose, be) } })
   const sym = group === 'season' ? SEASONS : null
   return {
     session, days: full.length, weeks: wdone.length, from: full[0]?.d, to: full[full.length - 1]?.d, hoursAxis: H,
@@ -355,5 +384,7 @@ export function marketStats(S, { session = 'full', from = '', to = '', hours = [
     months: Array.from({ length: 12 }, (_, k) => ({ g: k + 1, ...season(full.filter(d => +d.d.slice(5, 7) === k + 1)) })),
     years: [...new Set(full.map(d => +d.d.slice(0, 4)))].map(y => ({ g: y, ...season(full.filter(d => +d.d.slice(0, 4) === y)) })),
     extremes: hours.map(h => ({ ...hourExt(h, full), by: groups.map(g => ({ g: sym ? sym[g] : g, ...hourExt(h, full.filter(d => keyOf(d) === g)) })) })),
+    sessions: session === 'full' ? { ...sessStats(full), by: groups.map(g => ({ g: sym ? sym[g] : g, ...sessStats(full.filter(d => keyOf(d) === g)) })) } : null,
+    opens: session === 'full' ? openStats(full) : null, opensBy: session === 'full' ? groups.map(g => ({ g: sym ? sym[g] : g, rows: openStats(full.filter(d => keyOf(d) === g)) })) : null,
   }
 }
