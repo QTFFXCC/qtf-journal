@@ -27,7 +27,13 @@ export const LAB_TOOLS = [
 export const LAB_NAMES = LAB_TOOLS.map(t => t.name)
 
 async function loadSeries(token, s, cfg) {
-  const rows = await api(token, 'bars', { sym: s.sym, tf: s.tf, from: cfg.from || null, to: cfg.to || null })
+  const cov = (await api(token, 'coverage')).find(c => c.sym === s.sym && +c.tf === +s.tf)
+  if (!cov) throw Object.assign(new Error(`no ${s.sym} ${s.tf}m bars loaded — upload them in Strategies → Data`), { code: -32602 })
+  const lo = cfg.from && cfg.from > cov.from ? cfg.from : cov.from, hi = cfg.to && cfg.to < cov.to ? cfg.to : cov.to, years = []
+  for (let y = +lo.slice(0, 4); y <= +hi.slice(0, 4); y++) years.push(y)
+  // one request per year (≈6 MB each) in parallel: a single multi-year request would hit the database statement timeout
+  const parts = await Promise.all(years.map(y => api(token, 'bars', { sym: s.sym, tf: s.tf, from: y === +lo.slice(0, 4) ? lo : `${y}-01-01`, to: y === +hi.slice(0, 4) ? hi : `${y}-12-31` })))
+  const rows = parts.flat()
   if (!rows.length) throw Object.assign(new Error(`no ${s.sym} ${s.tf}m bars loaded for that range — upload them in Strategies → Data`), { code: -32602 })
   return series(unpackDays(rows, s.sym))
 }
