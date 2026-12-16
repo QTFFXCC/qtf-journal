@@ -10,7 +10,7 @@ export const SYMS = {
   XAUUSD: { pv: 100, tick: 0.01, fee: 0 }, XAGUSD: { pv: 5000, tick: 0.001, fee: 0 },
 }
 export const specOf = s => SYMS[s] || { pv: 1, tick: 0.01, fee: 0 }
-export const DEFAULT_CFG = { risk: 500, sizing: 'risk', qty: 1, fee: null, slip: 1, flat: '16:55', maxPerDay: 3, isSplit: 0.7, from: '', to: '' }
+export const DEFAULT_CFG = { contract: '', risk: 500, sizing: 'risk', qty: 1, fee: null, slip: 1, flat: '16:55', maxPerDay: 3, isSplit: 0.7, from: '', to: '' }
 
 // ——— time: New York clock without a timezone library ———
 const fmtNY = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' })
@@ -142,7 +142,7 @@ export function compile(code) {
 
 // ——— the backtest ———
 export function backtest(S, strat, params = {}, cfg = {}, sym = 'NQ') {
-  cfg = { ...DEFAULT_CFG, ...cfg }; const sp = specOf(sym), pv = sp.pv, tk = sp.tick, fee = (cfg.fee ?? sp.fee) * (cfg.costMult || 1), slip = (cfg.slip || 0) * tk * (cfg.costMult || 1)
+  cfg = { ...DEFAULT_CFG, ...cfg }; const sp = specOf(cfg.contract || sym), pv = sp.pv, tk = specOf(sym).tick, fee = (cfg.fee ?? sp.fee) * (cfg.costMult || 1), slip = (cfg.slip || 0) * tk * (cfg.costMult || 1)
   const p = { ...(strat.params || {}), ...params }, st = strat.init ? strat.init(S, p, H) || {} : {}
   const flat = cfg.flat ? toMin(cfg.flat) : -1, fromI = cfg.from ? S.days.findIndex(d => d >= cfg.from) : 0, toD = cfg.to || '9999'
   const trades = []; let pos = null, order = null, dayN = 0, curDay = -1, skipped = 0
