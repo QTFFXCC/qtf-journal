@@ -243,7 +243,7 @@ function Data({ cov, onDone }) {
   return <>
     <div className="card"><h3>{L('Загрузить бары (CSV)', 'Upload bars (CSV)')}</h3>
       <div className="strat-row"><label>{L('Инструмент', 'Instrument')} <select className="sel" value={sym} onChange={e => setSym(e.target.value)}>{Object.keys(SYMS).map(x => <option key={x}>{x}</option>)}</select></label>
-        <label>{L('Время в файле', 'Time in the file')} <select className="sel" value={zone} onChange={e => setZone(e.target.value)}><option value="NY">New York</option><option value="CHI">Chicago</option><option value="UTC">UTC</option><option value="TAS">Tashkent</option><option value="LON">London</option></select></label>
+        <label>{L('Время в файле', 'Time in the file')} <select className="sel" value={zone} onChange={e => setZone(e.target.value)}><option value="NY">New York</option><option value="CHI">Chicago</option><option value="UTC">UTC</option><option value="EST">EST без перехода (HistData)</option><option value="TAS">Tashkent</option><option value="LON">London</option></select></label>
         <label>{L('Метка бара', 'Bar stamp')} <select className="sel" value={stamp} onChange={e => setStamp(e.target.value)}><option value="open">{L('время открытия (TradingView)', 'open time (TradingView)')}</option><option value="close">{L('время закрытия (NinjaTrader)', 'close time (NinjaTrader)')}</option></select></label>
         <label className="btn primary" style={{ cursor: busy ? 'wait' : 'pointer' }}>{L('Выбрать файлы', 'Choose files')}<input type="file" accept=".csv,.txt" multiple hidden disabled={busy} onChange={e => upload([...e.target.files])} /></label></div>
       {msg && <p className="note">{msg}</p>}

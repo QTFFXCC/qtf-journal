@@ -7,7 +7,7 @@
 export const SYMS = {
   NQ: { pv: 20, tick: 0.25, fee: 4.2 }, MNQ: { pv: 2, tick: 0.25, fee: 1.4 }, ES: { pv: 50, tick: 0.25, fee: 4.2 }, MES: { pv: 5, tick: 0.25, fee: 1.4 },
   GC: { pv: 100, tick: 0.1, fee: 4.6 }, MGC: { pv: 10, tick: 0.1, fee: 1.6 }, SI: { pv: 5000, tick: 0.005, fee: 4.6 }, SIL: { pv: 1000, tick: 0.005, fee: 1.6 },
-  XAUUSD: { pv: 100, tick: 0.01, fee: 0 }, XAGUSD: { pv: 5000, tick: 0.001, fee: 0 },
+  XAUUSD: { pv: 100, tick: 0.01, fee: 0, step: 0.01 }, XAGUSD: { pv: 5000, tick: 0.001, fee: 0, step: 0.01 },
 }
 export const specOf = s => SYMS[s] || { pv: 1, tick: 0.01, fee: 0 }
 export const DEFAULT_CFG = { contract: '', risk: 500, sizing: 'risk', qty: 1, fee: null, slip: 1, flat: '16:55', maxPerDay: 3, isSplit: 0.7, from: '', to: '' }
@@ -20,11 +20,12 @@ export function nyOffset(ms) {                       // minutes to add to UTC to
   const p = Object.fromEntries(fmtNY.formatToParts(new Date(k * 3600000)).map(x => [x.type, x.value]))
   v = Math.round((Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute) - k * 3600000) / 60000); offCache.set(k, v); return v
 }
-const ZONES = { NY: 'America/New_York', CHI: 'America/Chicago', UTC: 'UTC', TAS: 'Asia/Tashkent', LON: 'Europe/London' }
+const ZONES = { EST: 'Etc/GMT+5', NY: 'America/New_York', CHI: 'America/Chicago', UTC: 'UTC', TAS: 'Asia/Tashkent', LON: 'Europe/London' }
+const fmtCache = new Map(), zoneOff = new Map()
 function zoneToUtc(y, mo, d, h, mi, s, zone) {         // naive wall time in a zone → UTC ms
   const guess = Date.UTC(y, mo - 1, d, h, mi, s || 0); if (zone === 'UTC') return guess
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: ZONES[zone] || zone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })
-  const off = t => { const p = Object.fromEntries(f.formatToParts(new Date(t)).map(x => [x.type, x.value])); return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - t }
+  const tz = ZONES[zone] || zone, f = fmtCache.get(tz) || fmtCache.set(tz, new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })).get(tz)
+  const off = t => { const k = tz + Math.floor(t / 3600000); let v = zoneOff.get(k); if (v == null) { const p = Object.fromEntries(f.formatToParts(new Date(Math.floor(t / 3600000) * 3600000)).map(x => [x.type, x.value])); v = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute, +p.second) - Math.floor(t / 3600000) * 3600000; zoneOff.set(k, v) } return v }
   let t = guess - off(guess); t = guess - off(t); return t
 }
 const pad = n => String(n).padStart(2, '0')
@@ -148,7 +149,8 @@ export function backtest(S, strat, params = {}, cfg = {}, sym = 'NQ') {
   const trades = []; let pos = null, order = null, dayN = 0, curDay = -1, skipped = 0
   const lo = Math.max(0, fromI < 0 ? S.n : S.t.findIndex((_, i) => S.day[i] >= fromI))
   const close = (i, px, why) => { const g = (px - pos.entry) * pos.side, pnl = g * pv * pos.qty - fee * pos.qty, risk = Math.abs(pos.entry - pos.stop) * pv * pos.qty
-    trades.push({ day: S.days[S.day[pos.i]], t: S.t[pos.i], min: S.min[pos.i], dow: S.dow[pos.i], side: pos.side, entry: pos.entry, stop: pos.stop, target: pos.target, exit: px, qty: pos.qty, bars: i - pos.i + 1, why, pnl, r: risk ? pnl / risk : 0, risk, tag: pos.tag || '' }); pos = null }
+    const rt = x => x == null ? x : +(Math.round(x / tk) * tk).toFixed(6)
+    trades.push({ day: S.days[S.day[pos.i]], t: S.t[pos.i], min: S.min[pos.i], dow: S.dow[pos.i], side: pos.side, entry: rt(pos.entry), stop: rt(pos.stop), target: rt(pos.target), exit: rt(px), qty: pos.qty, bars: i - pos.i + 1, why, pnl, r: risk ? pnl / risk : 0, risk, tag: pos.tag || '' }); pos = null }
   for (let i = lo; i < S.n; i++) {
     if (S.days[S.day[i]] > toD) break
     if (S.day[i] !== curDay) { curDay = S.day[i]; dayN = 0 }
@@ -159,7 +161,7 @@ export function backtest(S, strat, params = {}, cfg = {}, sym = 'NQ') {
       else if (o.type === 'limit') { if (o.side > 0 ? S.l[i] <= o.price : S.h[i] >= o.price) px = o.side > 0 ? Math.min(S.o[i], o.price) : Math.max(S.o[i], o.price); else if (--o.left > 0) order = o }
       else if (o.type === 'stop') { if (o.side > 0 ? S.h[i] >= o.price : S.l[i] <= o.price) px = (o.side > 0 ? Math.max(S.o[i], o.price) : Math.min(S.o[i], o.price)) + o.side * slip; else if (--o.left > 0) order = o }
       if (px != null) { const dist = Math.abs(px - o.stop)
-        const qty = cfg.sizing === 'risk' ? Math.floor(cfg.risk / (dist * pv) + 1e-9) : cfg.qty
+        const st = sp.step || 1, qty = cfg.sizing === 'risk' ? +(Math.floor(cfg.risk / (dist * pv) / st + 1e-9) * st).toFixed(2) : cfg.qty
         if (dist > 0 && qty <= 0) skipped++
         if (dist > 0 && qty > 0 && (o.side > 0 ? o.stop < px : o.stop > px)) { pos = { side: o.side, entry: px, stop: o.stop, target: o.target, qty, i, tag: o.tag, max: o.maxBars }; dayN++ } } }
     // 2) exits inside this bar: stop first (conservative), then target
