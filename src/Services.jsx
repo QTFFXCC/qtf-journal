@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
+const MarketStats = lazy(() => import('./MarketStats'))
 import { useNews } from './news'
 import { uid, ymd } from './utils'
 import { Info, VHead } from './Viz'
@@ -77,9 +78,14 @@ function Handbook() {
 }
 
 export default function Services(props) {
+  const [tab, setTab] = useState(() => { try { return localStorage.getItem('qtf-svc-tab') || 'cal' } catch { return 'cal' } })
+  const go = k => { setTab(k); try { localStorage.setItem('qtf-svc-tab', k) } catch { /* private mode */ } }
   return <div>
-    <Calendar {...props} />
-    <EdgeStats role={props.role} />
-    <Handbook />
+    <div className="seg" style={{ marginBottom: 14, maxWidth: 320 }}>{[['cal', 'Calendar'], ['stats', 'Stats']].map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
+    {tab === 'cal' ? <>
+      <Calendar {...props} />
+      <EdgeStats role={props.role} />
+      <Handbook />
+    </> : <Suspense fallback={<div className="card empty">Loading…</div>}><MarketStats /></Suspense>}
   </div>
 }

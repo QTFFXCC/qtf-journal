@@ -388,3 +388,49 @@ export function marketStats(S, { session = 'full', from = '', to = '', hours = [
     opens: session === 'full' ? openStats(full) : null, opensBy: session === 'full' ? groups.map(g => ({ g: sym ? sym[g] : g, rows: openStats(full.filter(d => keyOf(d) === g)) })) : null,
   }
 }
+
+// ——— stored snapshots: every year, all history, last 3 months, last month × full / RTH session ———
+const argmax = a => a.reduce((b, v, i) => v > a[b] ? i : b, 0)
+export function statsSummary(r) {
+  const hHi = argmax(r.hour.hi), hLo = argmax(r.hour.lo), wHi = argmax(r.week.hi), wLo = argmax(r.week.lo)
+  const ext = Object.fromEntries((r.extremes || []).map(e => [e.h, { both: e.both, none: e.none, takeHigh: e.takeHigh, takeLow: e.takeLow, dayHigh: e.dayHigh, dayLow: e.dayLow, sweepBackH: e.onlyHighCloseBack, sweepBackL: e.onlyLowCloseBack }]))
+  const o830 = (r.opens || []).find(x => x.level === '08:30')
+  return { days: r.days, from: r.from, to: r.to, range: r.season.range, rangePct: r.season.rangePct, atr: r.season.atr, up: r.season.up, ret: r.season.ret,
+    dayHighHour: r.hoursAxis[hHi], dayHighP: r.hour.hi[hHi], dayLowHour: r.hoursAxis[hLo], dayLowP: r.hour.lo[hLo], weekHighDow: wHi + 1, weekHighP: r.week.hi[wHi], weekLowDow: wLo + 1, weekLowP: r.week.lo[wLo],
+    ext, sessHigh: r.sessions?.dayHigh, sessLow: r.sessions?.dayLow, sessNames: r.sessions?.names, open830: o830 && { aboveBack: o830.above930Revisit, belowBack: o830.below930Revisit, closeAbove: o830.closeAbove } }
+}
+const round4 = o => JSON.parse(JSON.stringify(o, (k, v) => typeof v === 'number' ? (Number.isFinite(v) ? +v.toFixed(4) : null) : v))
+export function buildSnapshots(S) {
+  const first = S.days[0], last = S.days[S.days.length - 1], out = []
+  const minus = (d, days) => new Date(Date.parse(d + 'T12:00:00Z') - days * 86400000).toISOString().slice(0, 10)
+  const periods = [['all', 'all', first, last, ['season', 'month', 'year', 'dow']], ['3m', '3m', minus(last, 91), last, ['dow', 'month']], ['1m', '1m', minus(last, 30), last, ['dow']]]
+  for (let y = +first.slice(0, 4); y <= +last.slice(0, 4); y++) periods.push([String(y), String(y), `${y}-01-01`, `${y}-12-31`, ['season', 'month', 'dow']])
+  for (const session of ['full', 'rth']) for (const [period, label, from, to, groups] of periods) {
+    const data = {}
+    for (const g of groups) data[g] = marketStats(S, { session, group: g, from, to, hours: [8, 9, 10] })
+    if (!data[groups[0]].days) continue
+    out.push(round4({ session, period, label, from: data[groups[0]].from, to: data[groups[0]].to, summary: statsSummary(data[groups[0]]), data }))
+  }
+  return out
+}
+
+// packed day rows → series directly into typed arrays (no per-bar JS arrays; ~10× less memory for millions of bars)
+export function seriesFromRows(rows, sym) {
+  const tk = specOf(sym).tick; let n = 0
+  for (const r of rows) { const data = Array.isArray(r) ? r[1] : r.data, body = data.slice(data.indexOf('|') + 1); let c = 1; for (let i = 0; i < body.length; i++) if (body.charCodeAt(i) === 32) c++; n += c }
+  const S = { n, t: new Float64Array(n), o: new Float64Array(n), h: new Float64Array(n), l: new Float64Array(n), c: new Float64Array(n), v: new Float64Array(n), min: new Int16Array(n), dow: new Int8Array(n), day: new Int32Array(n), days: [], first: new Uint8Array(n), last: new Uint8Array(n) }
+  let k = 0, pd = null
+  for (const r of rows) {
+    const data = Array.isArray(r) ? r[1] : r.data, bar = data.indexOf('|'), [t0, p0] = data.slice(0, bar).split(',').map(Number)
+    let t = t0, pc = p0, firstBar = true
+    for (const s of data.slice(bar + 1).split(' ')) {
+      const [dt, dO, dH, dL, dC, v] = s.split(',').map(x => parseInt(x, 36)); t = firstBar ? t0 : t + dt; firstBar = false
+      const o = pc + dO, c = o + dC, ms = t * 60000, ny = ms + nyOffset(ms) * 60000, dtm = new Date(ny)
+      S.t[k] = ms; S.o[k] = o * tk; S.h[k] = (o + dH) * tk; S.l[k] = (o - dL) * tk; S.c[k] = c * tk; S.v[k] = v; pc = c
+      S.min[k] = dtm.getUTCHours() * 60 + dtm.getUTCMinutes(); const tdms = ny + 6 * 3600000; S.dow[k] = new Date(tdms).getUTCDay()
+      const d = ymd(tdms); if (d !== pd) { S.days.push(d); S.first[k] = 1; if (k) S.last[k - 1] = 1; pd = d } S.day[k] = S.days.length - 1; k++
+    }
+  }
+  if (n) S.last[n - 1] = 1
+  return S
+}

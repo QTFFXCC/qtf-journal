@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { StippleLines } from './Viz'
+import MarketStats from './MarketStats'
 import { sb } from './cloud'
 import { getLang } from './i18n'
 import { DEFAULT_CFG, SYMS, TEMPLATE } from './stratEngine'
@@ -77,7 +78,7 @@ export default function Strategies({ settings, trades }) {
     {view === 'port' && <Portfolio list={list} cov={cov} onOpen={open} onCreate={create} settings={settings} />}
     {view === 'lab' && (sel ? <Lab key={sel.id} s={sel} cov={cov} settings={settings} trades={trades} onSaved={s => { setSel(s); setList(l => (l || []).map(x => x.id === s.id ? s : x)) }} onDeleted={() => { setSel(null); load(); setView('port') }} />
       : <div className="card empty">{L('Выбери стратегию в портфеле или создай новую.', 'Pick a strategy in the portfolio or create one.')} <button className="btn primary" onClick={create}>{L('+ Новая', '+ New')}</button></div>)}
-    {view === 'stats' && <MarketStats cov={cov} />}
+    {view === 'stats' && <MarketStats owner />}
     {view === 'data' && <Data cov={cov} onDone={load} />}
     {view === 'ai' && <WithClaude />}
   </div>
@@ -249,92 +250,6 @@ const checkName = k => ({ trades: L('Выборка', 'Sample'), edge: L('Пер
 // ——— data: ready-made sets (fetched straight from public GitHub repos at click time) ———
 const GH = 'https://raw.githubusercontent.com/tiumbj/M1_XAUUSD/f72f8fe278f88258123347b0c4ca893573ec67a9/'
 const PRESETS = [{ id: 'xau', sym: 'XAUUSD', zone: 'NY', stamp: 'open', label: 'XAUUSD M1 (spot gold, HistData via GitHub tiumbj/M1_XAUUSD)', years: [2009, 2010, 2012, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025], pick: [2022, 2023, 2024, 2025], url: y => `${GH}DAT_MT_XAUUSD_M1_${y}.csv` }]
-
-// ——— market statistics page ———
-const SEASON_RU = { Winter: L('Зима', 'Winter'), Spring: L('Весна', 'Spring'), Summer: L('Лето', 'Summer'), Autumn: L('Осень', 'Autumn') }
-const MONTHS = () => ru() ? ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'] : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const DOW = () => ru() ? ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const P0 = x => x == null ? '—' : Math.round(x * 100) + '%'
-const heat = (v, max) => ({ background: `rgba(232,194,106,${max ? Math.min(1, v / max) * .55 : 0})` })
-function MarketStats({ cov }) {
-  const syms = [...new Set(cov.map(c => c.sym))]
-  const [o, setO] = useState({ sym: syms.includes('USA100') ? 'USA100' : syms[0] || 'USA100', session: 'full', group: 'season', from: '', to: '', hours: '8,9,10' })
-  const [r, setR] = useState(null), [busy, setBusy] = useState(''), [err, setErr] = useState(''), [side, setSide] = useState('hi'), [xm, setXm] = useState('takeHigh')
-  const loaded = useRef(null), set = (k, v) => setO(x => ({ ...x, [k]: v }))
-  const gl = g => o.group === 'season' ? SEASON_RU[g] || g : o.group === 'month' ? MONTHS()[g - 1] : o.group === 'dow' ? DOW()[g] : g
-  const run = async () => { setErr('')
-    try { const key = `${o.sym}|1|${o.from}|${o.to}`
-      if (loaded.current !== key) { setBusy(L('Загружаю бары…', 'Loading bars…')); const rows = await fetchBars(o.sym, 1, o.from, o.to, (n, c) => setBusy(c ? L(`Бары из кэша: ${n} дней`, `Bars from cache: ${n} days`) : L(`Загружаю бары… ${n} дней`, `Loading bars… ${n} days`)))
-        if (!rows.length) throw new Error(L('Нет баров для этого инструмента', 'No bars for this instrument')); if (loaded.current) call('drop', { key: loaded.current }); await call('load', { key, rows, sym: o.sym }); loaded.current = key }
-      setBusy(L('Считаю…', 'Computing…'))
-      setR(await call('mstats', { key, opts: { session: o.session, group: o.group, from: o.from, to: o.to, hours: o.hours.split(/[ ,;]+/).map(Number).filter(h => h >= 0 && h < 24) } }))
-    } catch (e) { setErr(e.message) } finally { setBusy('') } }
-  useEffect(() => { if (syms.length) run() }, [o.sym, o.session, o.group])
-  const hl = h => String(h).padStart(2, '0')
-  const XM = [['takeHigh', L('хай часа снят позже', 'hour high taken later')], ['takeLow', L('лой часа снят позже', 'hour low taken later')], ['both', L('сняты обе стороны', 'both sides taken')], ['none', L('не снята ни одна', 'neither taken')], ['dayHigh', L('хай часа = хай дня', 'hour high = day high')], ['dayLow', L('лой часа = лой дня', 'hour low = day low')], ['onlyHighCloseBack', L('сняли только хай → закрытие ниже него', 'only high taken → close back below')], ['onlyLowCloseBack', L('сняли только лой → закрытие выше него', 'only low taken → close back above')]]
-  return <>
-    <div className="card"><div className="strat-row">
-      <select className="sel" value={o.sym} onChange={e => set('sym', e.target.value)}>{syms.map(x => <option key={x}>{x}</option>)}</select>
-      <div className="seg">{[['full', L('Вся сессия 18:00–17:00', 'Full session 18:00–17:00')], ['rth', 'RTH 09:30–16:00']].map(([k, l]) => <button key={k} className={o.session === k ? 'on' : ''} onClick={() => set('session', k)}>{l}</button>)}</div>
-      <div className="seg">{[['season', L('Сезоны', 'Seasons')], ['month', L('Месяцы', 'Months')], ['year', L('Годы', 'Years')], ['dow', L('Дни недели', 'Weekdays')]].map(([k, l]) => <button key={k} className={o.group === k ? 'on' : ''} onClick={() => set('group', k)}>{l}</button>)}</div></div>
-      <div className="strat-row"><label className="note">{L('с', 'from')} <input className="inp" type="date" value={o.from} onChange={e => set('from', e.target.value)} /></label><label className="note">{L('по', 'to')} <input className="inp" type="date" value={o.to} onChange={e => set('to', e.target.value)} /></label>
-        <label className="note">{L('часы NY для экстремумов', 'NY hours for extremes')} <input className="inp" style={{ width: 90 }} value={o.hours} onChange={e => set('hours', e.target.value)} /></label>
-        <button className="btn primary" onClick={run} disabled={!!busy}>{L('Пересчитать', 'Recompute')}</button>{busy && <span className="note">{busy}</span>}{err && <span className="neg">{err}</span>}</div>
-      {r && <p className="note">{r.from} → {r.to} · {r.days} {L('дней', 'days')} · {r.weeks} {L('недель', 'weeks')} · {L('время — Нью-Йорк; день торговый: начинается в 18:00 накануне. Неполные дни (праздники) исключены.', 'time is New York; the trading day starts 18:00 the evening before. Short days (holidays) excluded.')}</p>}
-    </div>
-    {r && <>
-      <div className="card"><div className="strat-row"><h3>{L('В какой час формируется хай и лой дня', 'Which hour makes the day’s high and low')}</h3>
-        <div className="seg">{[['hi', L('Хай', 'High')], ['lo', L('Лой', 'Low')]].map(([k, l]) => <button key={k} className={side === k ? 'on' : ''} onClick={() => setSide(k)}>{l}</button>)}</div></div>
-        <div className="ms-hours">{(mxh => r.hoursAxis.map((h, i) => <div key={h} className="ms-col" title={`${hl(h)}:00 — ${L('хай', 'high')} ${P0(r.hour.hi[i])}, ${L('лой', 'low')} ${P0(r.hour.lo[i])}`}>
-          <div className="ms-bar hi" style={{ height: r.hour.hi[i] / mxh * 140 + 'px' }} /><div className="ms-bar lo" style={{ height: r.hour.lo[i] / mxh * 140 + 'px' }} /><small>{hl(h)}</small><em>{P0(r.hour[side][i])}</em></div>))(Math.max(...r.hour.hi, ...r.hour.lo) || 1)}</div>
-        <p className="note">{L('Белый столбик — хай дня, золотой — лой дня. По каждому сумма по всем часам = 100%.', 'Light bar — day high, dark — day low. Each sums to 100% across hours.')}</p>
-        <div className="tbl-wrap"><table className="ms-heat"><thead><tr><th></th><th>n</th>{r.hoursAxis.map(h => <th key={h}>{hl(h)}</th>)}</tr></thead>
-          <tbody>{r.hourBy.map(row => { const mx = Math.max(...row[side]); return <tr key={row.g}><td>{gl(row.g)}</td><td className="note">{row.n}</td>{row[side].map((v, i) => <td key={i} style={heat(v, mx)}>{Math.round(v * 100)}</td>)}</tr> })}</tbody></table></div>
-      </div>
-      <div className="card"><h3>{L('В какой день формируется хай и лой недели', 'Which day makes the week’s high and low')}</h3>
-        <div className="tbl-wrap"><table className="ms-heat"><thead><tr><th></th><th>n</th>{[1, 2, 3, 4, 5].map(d => <th key={d} colSpan={2}>{DOW()[d]}</th>)}</tr>
-          <tr><th></th><th></th>{[1, 2, 3, 4, 5].flatMap(d => [<th key={d + 'h'} className="note">{L('хай', 'hi')}</th>, <th key={d + 'l'} className="note">{L('лой', 'lo')}</th>])}</tr></thead>
-          <tbody>{[{ g: L('Все', 'All'), ...r.week, all: true }, ...r.weekBy].map(row => <tr key={row.g} className={row.all ? 'ms-all' : ''}><td>{row.all ? row.g : gl(row.g)}</td><td className="note">{row.n}</td>
-            {[0, 1, 2, 3, 4].flatMap(k => [<td key={k + 'h'} style={heat(row.hi[k], .5)}>{P0(row.hi[k])}</td>, <td key={k + 'l'} style={heat(row.lo[k], .5)}>{P0(row.lo[k])}</td>])}</tr>)}</tbody></table></div>
-        {o.group === 'dow' && <p className="note">{L('Для разбивки недели по группам выбери сезоны, месяцы или годы.', 'Pick seasons, months or years to split weeks into groups.')}</p>}
-      </div>
-      <div className="card"><h3>{L('Сезонность и ATR', 'Seasonality and ATR')}</h3>
-        <div className="strat-tiles">{[[L('Средний диапазон дня', 'Average day range'), f2(r.season.range, 1)], [L('В % от цены', 'As % of price'), f2(r.season.rangePct) + '%'], ['ATR 14 (' + L('дневной', 'daily') + ')', f2(r.season.atr, 1)], [L('Зелёных дней', 'Green days'), P0(r.season.up)]].map(([k, v]) => <div key={k} className="strat-tile"><small>{k}</small><b>{v}</b></div>)}</div>
-        <div className="strat-two">{[[L('По месяцам', 'By month'), r.months, x => MONTHS()[x - 1]], [o.group === 'year' ? L('По годам', 'By year') : L('По годам — как меняется ATR', 'By year — how ATR changes'), r.years, x => x]].map(([t, rows, lab]) => { const mx = Math.max(...rows.map(x => x.rangePct))
-          return <div key={t}><b>{t}</b><table className="ms-heat"><thead><tr><th></th><th>n</th><th>{L('Диапазон', 'Range')}</th><th>%</th><th>ATR</th><th>{L('Ср. день', 'Avg day')}</th><th>{L('Зелёных', 'Green')}</th></tr></thead>
-            <tbody>{rows.map(x => <tr key={x.g}><td>{lab(x.g)}</td><td className="note">{x.n}</td><td>{f2(x.range, 1)}</td><td style={heat(x.rangePct, mx)}>{f2(x.rangePct)}%</td><td>{f2(x.atr, 1)}</td><td className={x.ret >= 0 ? 'pos' : 'neg'}>{f2(x.ret, 3)}%</td><td>{P0(x.up)}</td></tr>)}</tbody></table></div> })}</div>
-        <p className="note">{L('«Ср. день» — средний дневной результат close-to-close; «Зелёных» — доля дней, закрывшихся выше открытия сессии. ATR — Wilder 14 по дневным барам выбранной сессии.', '"Avg day" is the mean close-to-close day; "Green" is the share of days closing above the session open. ATR is Wilder 14 on the selected session’s daily bars.')}</p>
-      </div>
-      {r.sessions && <div className="card"><h3>{L('Сессии: кто делает хай/лой дня и как снимают друг друга', 'Sessions: who makes the day high/low and how they take each other out')}</h3>
-        <p className="note">{L('Азия 18:00–02:00 · Лондон 02:00–08:00 · NY AM 08:00–12:00 · NY PM 12:00–17:00 (время NY).', 'Asia 18:00–02:00 · London 02:00–08:00 · NY AM 08:00–12:00 · NY PM 12:00–17:00 (NY time).')}</p>
-        <div className="tbl-wrap"><table className="ms-heat"><thead><tr><th></th><th>n</th>{r.sessions.names.flatMap(nm => [<th key={nm + 'h'}>{nm} {L('хай', 'hi')}</th>, <th key={nm + 'l'}>{nm} {L('лой', 'lo')}</th>])}</tr></thead>
-          <tbody>{[{ g: L('Все', 'All'), ...r.sessions, all: true }, ...r.sessions.by].map(row => <tr key={row.g} className={row.all ? 'ms-all' : ''}><td>{row.all ? row.g : gl(row.g)}</td><td className="note">{row.n}</td>
-            {row.dayHigh.flatMap((v, k) => [<td key={k + 'h'} style={heat(v, .5)}>{P0(v)}</td>, <td key={k + 'l'} style={heat(row.dayLow[k], .5)}>{P0(row.dayLow[k])}</td>])}</tr>)}</tbody></table></div>
-        <p className="note">{L('Доля дней, когда хай / лой дня поставлен в этой сессии.', 'Share of days whose high / low was made in that session.')}</p>
-        <div className="tbl-wrap"><table className="ms-heat"><thead><tr><th>{L('Сессия → снимает уровни сессии', 'Session → takes the levels of')}</th><th>{L('хай', 'high')}</th><th>{L('лой', 'low')}</th><th>{L('обе', 'both')}</th><th>{L('ни одну', 'neither')}</th><th>{L('первым снят хай', 'high taken first')}</th></tr></thead>
-          <tbody>{r.sessions.pairs.map(x => <tr key={x.a + x.b}><td><b>{x.b}</b> → {x.a}</td>{['takeHigh', 'takeLow', 'both', 'none', 'highFirst'].map(k => <td key={k} style={heat(x[k] || 0, 1)}>{P0(x[k])}</td>)}</tr>)}</tbody></table></div>
-      </div>}
-      {r.opens && <div className="card"><h3>{L('Уровни открытия: 18:00 · полночь · 08:30 · 09:30', 'Opening levels: 18:00 · midnight · 08:30 · 09:30')}</h3>
-        <div className="tbl-wrap"><table className="ms-heat"><thead><tr><th>{L('Уровень', 'Level')}</th><th>n</th><th className="ms-wrap">{L('день закрылся выше', 'day closed above')}</th><th className="ms-wrap">{L('касание после 10:00', 'touched after 10:00')}</th>
-          <th className="ms-wrap">{L('в 09:30 цена выше уровня', 'above the level at 09:30')}</th><th className="ms-wrap">{L('выше в 09:30 → вернулась к уровню', 'above at 09:30 → came back to it')}</th><th className="ms-wrap">{L('выше в 09:30 → закрылась выше', 'above at 09:30 → closed above')}</th>
-          <th className="ms-wrap">{L('ниже в 09:30 → вернулась к уровню', 'below at 09:30 → came back to it')}</th><th className="ms-wrap">{L('ниже в 09:30 → закрылась ниже', 'below at 09:30 → closed below')}</th></tr></thead>
-          <tbody>{r.opens.map(x => <tr key={x.level}><td><b>{x.level}</b></td><td className="note">{x.n}</td>{['closeAbove', 'touchAfter10', 'above930', 'above930Revisit', 'above930CloseAbove', 'below930Revisit', 'below930CloseBelow'].map(k => <td key={k} style={heat(x[k] || 0, 1)}>{P0(x[k])}</td>)}</tr>)}</tbody></table></div>
-        <div className="tbl-wrap"><table className="ms-heat"><thead><tr><th>{L('По группам: «выше в 09:30 → вернулась» / «ниже → вернулась»', 'By group: "above at 09:30 → came back" / "below → came back"')}</th>{r.opens.filter(x => x.level !== '09:30').map(x => <th key={x.level}>{x.level}</th>)}</tr></thead>
-          <tbody>{r.opensBy.map(row => <tr key={row.g}><td>{gl(row.g)}</td>{row.rows.filter(x => x.level !== '09:30').map(x => <td key={x.level}>{P0(x.above930Revisit)} / {P0(x.below930Revisit)}</td>)}</tr>)}</tbody></table></div>
-        <p className="note">{L('«Вернулась» — цена после 09:30 и до конца сессии хотя бы раз торговалась на уровне. Для 09:30 условные колонки не считаются: это сам момент открытия.', '"Came back" = after 09:30 and before the session end price traded at the level at least once. Conditional columns are skipped for 09:30 itself.')}</p>
-      </div>}
-      <div className="card"><h3>{L('Экстремумы часов', 'Hour extremes')} {r.extremes.map(e => hl(e.h)).join(' · ')} NY</h3>
-        <p className="note">{L('Берём хай и лой часового окна (например, 08:00–08:59) и смотрим остаток сессии после его закрытия.', 'Take the high and low of the hour (e.g. 08:00–08:59) and look at the rest of the session after it closes.')}</p>
-        <div className="tbl-wrap"><table className="ms-heat"><thead><tr><th>{L('Час', 'Hour')}</th><th>n</th>{XM.map(([k, l]) => <th key={k} className="ms-wrap">{l}</th>)}</tr></thead>
-          <tbody>{r.extremes.map(e => <tr key={e.h}><td><b>{hl(e.h)}:00</b></td><td className="note">{e.n}</td>{XM.map(([k]) => <td key={k} style={heat(e[k] || 0, 1)}>{P0(e[k])}</td>)}</tr>)}</tbody></table></div>
-        <div className="strat-row"><span className="note">{L('По группам:', 'By group:')}</span><select className="sel" value={xm} onChange={e => setXm(e.target.value)}>{XM.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
-        <div className="tbl-wrap"><table className="ms-heat"><thead><tr><th></th>{r.extremes.map(e => <th key={e.h}>{hl(e.h)}:00</th>)}</tr></thead>
-          <tbody>{(r.extremes[0]?.by || []).map((row, gi) => <tr key={row.g}><td>{gl(row.g)} <span className="note">{row.n}</span></td>{r.extremes.map(e => <td key={e.h} style={heat(e.by[gi]?.[xm] || 0, 1)}>{P0(e.by[gi]?.[xm])}</td>)}</tr>)}</tbody></table></div>
-        <p className="note">{L('Это частоты из истории, не прогноз. Меньше ~100 дней в группе — шумно. Хочешь проверить, есть ли на этом деньги — опиши правило, прогоню бэктестом.', 'These are historical frequencies, not a forecast. Under ~100 days in a group is noisy. To see if there is money in it, describe a rule and I will backtest it.')}</p>
-      </div>
-    </>}
-  </>
-}
 
 // ——— data: Dukascopy feed (server pulls it nightly; backfill on demand) ———
 const FEED_NAMES = { XAUUSD: L('Золото (спот)', 'Gold (spot)'), USA100: L('Nasdaq 100 (индекс, CFD — замена NQ)', 'Nasdaq 100 (index CFD — NQ stand-in)'), XAGUSD: L('Серебро (спот)', 'Silver (spot)'), USA500: L('S&P 500 (индекс, CFD — замена ES)', 'S&P 500 (index CFD — ES stand-in)') }
