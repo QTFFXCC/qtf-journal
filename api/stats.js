@@ -6,9 +6,9 @@ import { SB, KEY } from './_ai.js'
 
 export const config = { maxDuration: 60 }
 const OWNER = 'qtf52219@gmail.com'
-async function rpc(action, p) {
+async function rpc(action, p, retry = 1) {
   const r = await fetch(`${SB}/rest/v1/rpc/strat_feed`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' }, body: JSON.stringify({ p_secret: process.env.NOTIFY_SECRET, p_action: action, p }) })
-  if (!r.ok) throw new Error(`strat_feed ${action}: ${r.status} ${(await r.text()).slice(0, 160)}`)
+  if (!r.ok) { const t = await r.text(); if (retry && t.includes('57014')) return rpc(action, p, retry - 1); throw new Error(`strat_feed ${action}: ${r.status} ${t.slice(0, 160)}`) }
   return r.json()
 }
 async function isOwner(req) {

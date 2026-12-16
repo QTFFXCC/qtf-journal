@@ -435,6 +435,6 @@ export function seriesFromRows(rows, sym) {
   return S
 }
 
-// ranges of ≤ 6 months between two dates, fetched 3 at a time (keeps each DB call well under the statement timeout)
-export const halfYears = (from, to) => { const out = []; for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) for (const [a, b] of [['01-01', '06-30'], ['07-01', '12-31']]) { const f = `${y}-${a}`, t = `${y}-${b}`; if (t >= from && f <= to) out.push([f < from ? from : f, t > to ? to : t]) } return out }
+// quarters between two dates, fetched 3 at a time (keeps each DB call well under the statement timeout)
+export const halfYears = (from, to) => { const out = []; for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) for (const [a, b] of [['01-01', '03-31'], ['04-01', '06-30'], ['07-01', '09-30'], ['10-01', '12-31']]) { const f = `${y}-${a}`, t = `${y}-${b}`; if (t >= from && f <= to) out.push([f < from ? from : f, t > to ? to : t]) } return out }
 export async function pool(items, fn, n = 3) { const out = new Array(items.length); let k = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (k < items.length) { const i = k++; out[i] = await fn(items[i]) } })); return out }

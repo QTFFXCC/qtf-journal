@@ -2,10 +2,10 @@
 import { SB, KEY } from './_ai.js'
 import { DEFAULT_CFG, TEMPLATE, compile, dailyPnl, halfYears, marketStats, pool, report, seriesFromRows, sweep } from '../src/stratEngine.js'
 
-async function api(token, action, p = {}) {
+async function api(token, action, p = {}, retry = 1) {
   const r = await fetch(`${SB}/rest/v1/rpc/strat_api`, { method: 'POST', headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json' },
     body: JSON.stringify({ p_secret: process.env.NOTIFY_SECRET, p_token: token, p_action: action, p }) })
-  if (!r.ok) { console.error('strat_api', action, r.status, (await r.text()).slice(0, 200)); throw new Error('database call failed') }
+  if (!r.ok) { const t = await r.text(); if (retry && t.includes('57014')) return api(token, action, p, retry - 1); console.error('strat_api', action, r.status, t.slice(0, 200)); throw new Error('database call failed') }
   const j = await r.json(); if (j && j.error) throw Object.assign(new Error(j.error), { code: -32001 }); return j
 }
 export async function labEnabled(token) { try { await api(token, 'coverage'); return true } catch { return false } }
