@@ -249,7 +249,7 @@ export function verdict(all, oos, x2, rnd) {
     ['edge', all.pEdge != null && all.pEdge >= 0.95, `P(EV>0) ${all.pEdge == null ? '—' : (all.pEdge * 100).toFixed(1) + '%'} (want 95%+)`],
     ['oos', oos.n >= 20 && oos.evR > 0, `out-of-sample EV ${oos.evR.toFixed(2)}R on ${oos.n} trades`],
     ['costs', x2.evR > 0, `at 2× costs EV ${x2.evR.toFixed(2)}R`],
-    ['random', !rnd || rnd.evR < Math.max(0.05, all.evR / 3), rnd ? `on shuffled data EV ${rnd.evR.toFixed(2)}R (should be ≈0 or worse)` : 'shuffle test skipped'],
+    ['random', !rnd || (all.evR - rnd.evR >= 0.05 && rnd.evR <= all.evR / 2), rnd ? `real EV ${all.evR.toFixed(2)}R vs shuffled ${rnd.evR.toFixed(2)}R (real must beat shuffled by 0.05R+)` : 'shuffle test skipped'],
     ['dsr', all.dsr != null && all.dsr >= 0.95, `Sharpe ${all.sharpe.toFixed(2)} vs luck bar ${all.srBar.toFixed(2)} after ${all.attempts} variations`],
   ]
   const passed = c.filter(x => x[1]).length

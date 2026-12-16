@@ -24,16 +24,32 @@ function call(type, data = {}, transfer) {
   const id = ++seq; return new Promise((res, rej) => { pending.set(id, { res, rej }); worker.postMessage({ id, type, ...data }, transfer || []) })
 }
 
-async function fetchBars(sym, tf, from, to, onProgress) {
+// the API returns at most 1000 rows per request — page through
+async function selectAll(make) { const out = []; for (let i = 0; ; i += 1000) { const { data, error } = await make().range(i, i + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out } }
+// bars rarely change: keep each day's packed row in IndexedDB and only ask the database for days we do not have yet
+const idb = () => new Promise((res, rej) => { const r = indexedDB.open('qtf-strat', 1); r.onupgradeneeded = () => r.result.createObjectStore('bars'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error) })
+async function cacheGet(key) { try { const db = await idb(); return await new Promise(res => { const q = db.transaction('bars').objectStore('bars').get(key); q.onsuccess = () => res(q.result || null); q.onerror = () => res(null) }) } catch { return null } }
+async function cachePut(key, val) { try { const db = await idb(); db.transaction('bars', 'readwrite').objectStore('bars').put(val, key) } catch { /* private mode: no cache */ } }
+async function fetchRange(sym, tf, from, to, onRows) {
   const out = []
   for (;;) {
-    let q = sb.from('strat_bars').select('d,data').eq('sym', sym).eq('tf', tf).order('d').limit(120)
-    q = out.length ? q.gt('d', out[out.length - 1].d) : q.gte('d', from || '1900-01-01')
-    if (to) q = q.lte('d', to)
+    let q = sb.from('strat_bars').select('d,data').eq('sym', sym).eq('tf', tf).order('d').limit(150)
+    q = out.length ? q.gt('d', out[out.length - 1].d) : q.gte('d', from)
+    q = q.lte('d', to)
     const { data, error } = await q; if (error) throw error
-    out.push(...data); onProgress?.(out.length); if (data.length < 120) break
+    out.push(...data); onRows(data.length); if (data.length < 150) break
   }
   return out
+}
+async function fetchBars(sym, tf, from, to, onProgress) {
+  const meta = await selectAll(() => sb.from('strat_bars').select('d,n').eq('sym', sym).eq('tf', tf).gte('d', from || '1900-01-01').lte('d', to || '2999-12-31').order('d'))
+  if (!meta.length) return []
+  const sig = `${sym}|${tf}|${meta[0].d}|${meta[meta.length - 1].d}|${meta.length}|${meta.reduce((a, x) => a + x.n, 0)}`
+  const hit = await cacheGet(sig); if (hit) { onProgress?.(hit.length, true); return hit }
+  const years = [...new Set(meta.map(x => x.d.slice(0, 4)))]; let got = 0
+  const parts = await Promise.all(years.map(y => fetchRange(sym, tf, `${y}-01-01`, `${y}-12-31`, n => { got += n; onProgress?.(got) })))
+  const lo = from || '1900-01-01', hi = to || '2999-12-31', rows = parts.flat().filter(r => r.d >= lo && r.d <= hi)
+  cachePut(sig, rows); return rows
 }
 
 export default function Strategies({ settings, trades }) {
@@ -42,7 +58,7 @@ export default function Strategies({ settings, trades }) {
     const { data, error } = await sb.from('strategies').select('*').order('updated_at', { ascending: false })
     if (error) { setErr(error.message.includes('does not exist') ? L('Таблицы лаборатории ещё не созданы в базе.', 'The lab tables are not in the database yet.') : error.message); setList([]); return }
     setList(data)
-    const { data: c } = await sb.from('strat_bars').select('sym,tf,d,n').order('d').limit(20000)
+    const c = await selectAll(() => sb.from('strat_bars').select('sym,tf,d,n').order('d')).catch(() => [])
     const g = {}; (c || []).forEach(r => { const k = r.sym + '|' + r.tf; const x = g[k] ||= { sym: r.sym, tf: r.tf, from: r.d, to: r.d, days: 0, bars: 0 }; x.to = r.d; x.days++; x.bars += r.n })
     setCov(Object.values(g))
   }
@@ -120,7 +136,7 @@ function Lab({ s, cov, settings, trades, onSaved, onDeleted }) {
   const ensureBars = async () => {
     const key = `${f.sym}|${f.tf}|${f.cfg.from || ''}|${f.cfg.to || ''}`; if (loaded.current === key) return key
     setBusy(L('Загружаю бары…', 'Loading bars…'))
-    const rows = await fetchBars(f.sym, +f.tf, f.cfg.from, f.cfg.to, n => setBusy(L(`Загружаю бары… ${n} дней`, `Loading bars… ${n} days`)))
+    const rows = await fetchBars(f.sym, +f.tf, f.cfg.from, f.cfg.to, (n, cached) => setBusy(cached ? L(`Бары из кэша: ${n} дней`, `Bars from cache: ${n} days`) : L(`Загружаю бары… ${n} дней`, `Loading bars… ${n} days`)))
     if (!rows.length) throw new Error(L(`Нет баров ${f.sym} ${f.tf}m в этом диапазоне — загрузи во вкладке «Данные».`, `No ${f.sym} ${f.tf}m bars in this range — upload them in the Data tab.`))
     if (loaded.current) call('drop', { key: loaded.current })
     await call('load', { key, rows, sym: f.sym }); loaded.current = key; return key
@@ -182,7 +198,7 @@ function Lab({ s, cov, settings, trades, onSaved, onDeleted }) {
     </div>
     {res && <>
       <div className="card"><div className="strat-row"><h3>{L('Вердикт', 'Verdict')}: <span className={res.verdict.passed === 6 ? 'pos' : res.verdict.passed >= 4 ? '' : 'neg'}>{verdictText(res.verdict.label)}</span></h3><span className="note">{res.range[0]} → {res.range[1]} · {res.ms} ms</span></div>
-        <ul className="strat-checks">{res.verdict.checks.map(([k, ok, text]) => <li key={k} className={ok ? 'ok' : 'no'}><b>{ok ? '✓' : '✗'}</b> {checkName(k)} — {text}</li>)}</ul>
+        <ul className="strat-checks">{res.verdict.checks.map(([k, ok, text]) => <li key={k} className={ok ? 'ok' : 'no'}><b>{ok ? '✓' : '✗'}</b> {checkName(k)} — {checkText(k, res, text)}</li>)}</ul>
         <div className="strat-tiles">{[[L('Сделок', 'Trades'), a.n + (a.skipped ? ` (+${a.skipped} ${L('пропущено', 'skipped')})` : '')], [L('Винрейт', 'Win rate'), f2(a.wr, 1) + '%'], ['EV', f2(a.evR) + 'R'], ['PF', f2(a.pf)], [L('Итог', 'Net'), money(a.net)], [L('Макс. просадка', 'Max DD'), money(a.maxDD) + ' · ' + f2(a.maxDDR, 1) + 'R'],
           ['Sharpe', f2(a.sharpe)], ['P(EV>0)', pct(a.pEdge)], [L('Серия минусов', 'Losing streak'), a.maxLoseStreak], [L('Сделок/день', 'Trades/day'), f2(a.perDay, 1)]].map(([k, v]) => <div key={k} className="strat-tile"><small>{k}</small><b>{v}</b></div>)}</div>
         {a.skipped > 0 && <p className="note">{L(`${a.skipped} сигналов пропущено: стоп слишком широкий для риска $${f.cfg.risk} даже на 1 контракт. Увеличь риск или возьми микро.`, `${a.skipped} signals skipped: the stop is too wide for $${f.cfg.risk} risk even at 1 contract. Raise the risk or use the micro.`)}</p>}
@@ -223,6 +239,10 @@ function Lab({ s, cov, settings, trades, onSaved, onDeleted }) {
   </>
 }
 const verdictText = l => ({ trust: L('можно доверять', 'trust'), 'promising — needs more proof': L('перспективно, нужно больше доказательств', 'promising — needs more proof'), 'do not trust yet': L('пока не доверять', 'do not trust yet') }[l] || l)
+const checkText = (k, r, fallback) => { if (!ru()) return fallback; const a = r.all, f = (x, d = 2) => x == null ? '—' : (+x).toFixed(d)
+  return ({ trades: `${a.n} сделок (нужно 100+)`, edge: `вероятность, что EV > 0: ${a.pEdge == null ? '—' : f(a.pEdge * 100, 1) + '%'} (нужно 95%+)`, oos: `на новых данных EV ${f(r.oos.evR)}R на ${r.oos.n} сделках`,
+    costs: `при ×2 издержках EV ${f(r.x2.evR)}R`, random: r.rnd ? `реальный EV ${f(a.evR)}R против ${f(r.rnd.evR)}R на перемешанных (нужен отрыв 0.05R+)` : 'тест пропущен',
+    dsr: `Sharpe ${f(a.sharpe)} против планки удачи ${f(a.srBar)} после ${a.attempts} вариантов` })[k] || fallback }
 const checkName = k => ({ trades: L('Выборка', 'Sample'), edge: L('Перевес', 'Edge'), oos: L('Новые данные', 'Unseen data'), costs: L('Издержки', 'Costs'), random: L('Тест на случайность', 'Random test'), dsr: L('Поправка на подгонку', 'Overfit bar') }[k] || k)
 
 // ——— data: ready-made sets (fetched straight from public GitHub repos at click time) ———
