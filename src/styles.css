@@ -1306,3 +1306,10 @@ button.vi:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .tbl-wrap{overflow-x:auto}
 .tag.st-live{border-color:var(--win);color:var(--win)}.tag.st-paper{border-color:#e8c26a;color:#e8c26a}.tag.st-killed{opacity:.5;text-decoration:line-through}
 .warnbox{color:#f5c46b;border-color:rgba(245,165,36,.3)}
+
+.ms-hours{display:flex;align-items:flex-end;gap:3px;height:190px;margin:12px 0 4px;overflow-x:auto;padding-bottom:30px}
+.ms-col{position:relative;flex:1 0 22px;display:flex;align-items:flex-end;justify-content:center;gap:2px;height:150px}
+.ms-bar{width:8px;border-radius:3px 3px 0 0}.ms-bar.hi{background:rgba(255,255,255,.85)}.ms-bar.lo{background:rgba(232,194,106,.75)}
+.ms-col small{position:absolute;bottom:-18px;font-size:10px;color:var(--mut)}.ms-col em{position:absolute;bottom:-30px;font-size:10px;font-style:normal}
+.ms-heat td,.ms-heat th{padding:5px 7px;font-size:12px;text-align:center;white-space:nowrap}.ms-heat td:first-child,.ms-heat th:first-child{text-align:left}
+.ms-heat th.ms-wrap{white-space:normal;min-width:90px;font-weight:500;color:var(--mut)}.ms-all td{font-weight:600}

@@ -296,3 +296,64 @@ function onBar(i, b, p, h, s, pos) {
   if (b.c[i] < lo) { s.done = b.day[i]; return { side: -1, stop: hi, target: b.c[i] - (hi - b.c[i]) * p.rr, tag: 'ORB short' } }
   return null
 }`
+
+// ——— market statistics: when the day's / week's extremes form, seasonality, ATR, and what happens to the 8/9/10 NY hour extremes ———
+// session 'full' = the futures day 18:00→17:00 NY; 'rth' = 09:30→16:00 NY. Groups: season | month | year | dow.
+export const SEASONS = ['Winter', 'Spring', 'Summer', 'Autumn']
+const seasonOf = m => [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0][m - 1]
+export function marketStats(S, { session = 'full', from = '', to = '', hours = [8, 9, 10], group = 'season' } = {}) {
+  const inSess = m => session === 'rth' ? m >= 570 && m < 960 : true
+  const days = []; let cur = null
+  for (let i = 0; i < S.n; i++) {
+    const d = S.days[S.day[i]]; if ((from && d < from) || (to && d > to)) continue
+    const m = S.min[i]; if (!inSess(m)) continue
+    if (!cur || cur.d !== d) { cur = { d, dow: S.dow[i], o: S.o[i], h: -Infinity, l: Infinity, hm: 0, lm: 0, c: 0, i0: i, i1: i }; days.push(cur) }
+    if (S.h[i] > cur.h) { cur.h = S.h[i]; cur.hm = m }
+    if (S.l[i] < cur.l) { cur.l = S.l[i]; cur.lm = m }
+    cur.c = S.c[i]; cur.i1 = i
+  }
+  const full = days.filter(x => x.i1 - x.i0 > (session === 'rth' ? 300 : 600))          // skip holidays / half days
+  const keyOf = d => { const mo = +d.d.slice(5, 7); return group === 'month' ? mo : group === 'year' ? +d.d.slice(0, 4) : group === 'dow' ? d.dow : seasonOf(mo) }
+  const hourIdx = m => (Math.floor(m / 60) + 24 - (session === 'rth' ? 0 : 18)) % 24     // full session starts at 18:00
+  const H = session === 'rth' ? [9, 10, 11, 12, 13, 14, 15] : [18, 19, 20, 21, 22, 23, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+  const hourRow = list => { const hi = {}, lo = {}; H.forEach(h => { hi[h] = 0; lo[h] = 0 }); list.forEach(d => { hi[Math.floor(d.hm / 60)]++; lo[Math.floor(d.lm / 60)]++ }); const n = list.length || 1
+    return { n: list.length, hi: H.map(h => hi[h] / n), lo: H.map(h => lo[h] / n) } }
+  const groups = [...new Set(full.map(keyOf))].sort((a, b) => a - b)
+  // daily ATR (Wilder, 14) over the chosen session's daily bars
+  let atr = null; full.forEach((d, k) => { const tr = k ? Math.max(d.h - d.l, Math.abs(d.h - full[k - 1].c), Math.abs(d.l - full[k - 1].c)) : d.h - d.l; atr = atr == null ? tr : (atr * 13 + tr) / 14; d.atr = atr; d.range = d.h - d.l; d.ret = k ? (d.c - full[k - 1].c) / full[k - 1].c : 0 })
+  const avg = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0
+  const season = list => ({ n: list.length, range: avg(list.map(d => d.range)), rangePct: avg(list.map(d => d.range / d.o * 100)), atr: avg(list.map(d => d.atr)), ret: avg(list.map(d => d.ret * 100)), up: list.filter(d => d.c > d.o).length / (list.length || 1) })
+  // weeks: Monday-based by trading date
+  const wk = d => { const t = Date.parse(d.d + 'T12:00:00Z'), dow = new Date(t).getUTCDay() || 7; return new Date(t - (dow - 1) * 86400000).toISOString().slice(0, 10) }
+  const weeks = []; let w = null
+  full.forEach(d => { const k = wk(d); if (!w || w.k !== k) { w = { k, days: [], d: d.d }; weeks.push(w) } w.days.push(d) })
+  const wdone = weeks.filter(x => x.days.length >= 4).map(x => { let hi = x.days[0], lo = x.days[0]; x.days.forEach(d => { if (d.h > hi.h) hi = d; if (d.l < lo.l) lo = d }); return { d: x.d, hiDow: hi.dow, loDow: lo.dow, range: hi.h - lo.l } })
+  const DOWS = [1, 2, 3, 4, 5], weekRow = list => { const n = list.length || 1; return { n: list.length, hi: DOWS.map(k => list.filter(x => x.hiDow === k).length / n), lo: DOWS.map(k => list.filter(x => x.loDow === k).length / n) } }
+  const wkKey = x => { const mo = +x.d.slice(5, 7); return group === 'month' ? mo : group === 'year' ? +x.d.slice(0, 4) : seasonOf(mo) }
+  // hour extremes: for NY hour Hh, its high/low vs the day, and whether price takes them out after the hour closes
+  const hourExt = (Hh, list) => { let n = 0, isHi = 0, isLo = 0, brH = 0, brL = 0, both = 0, none = 0, hiFirst = 0, revH = 0, revL = 0, onlyH = 0, onlyL = 0, closeAbove = 0
+    for (const d of list) { let hh = -Infinity, hl = Infinity, end = -1
+      for (let i = d.i0; i <= d.i1; i++) { const m = S.min[i]; if (m >= Hh * 60 && m < Hh * 60 + 60) { hh = Math.max(hh, S.h[i]); hl = Math.min(hl, S.l[i]); end = i } }
+      if (end < 0) continue; n++
+      if (hh >= d.h) isHi++; if (hl <= d.l) isLo++
+      let bh = -1, bl = -1
+      for (let i = end + 1; i <= d.i1; i++) { if (bh < 0 && S.h[i] > hh) bh = i; if (bl < 0 && S.l[i] < hl) bl = i; if (bh >= 0 && bl >= 0) break }
+      if (bh >= 0) brH++; if (bl >= 0) brL++; if (bh >= 0 && bl >= 0) both++; if (bh < 0 && bl < 0) none++
+      if (bh >= 0 && (bl < 0 || bh < bl)) hiFirst++
+      if (bh >= 0 && bl < 0) { onlyH++; if (d.c < hh) revH++ }                     // took the high, never the low, closed back below it
+      if (bl >= 0 && bh < 0) { onlyL++; if (d.c > hl) revL++ }
+      if (d.c > hh) closeAbove++ }
+    const p = x => n ? x / n : 0
+    return { h: Hh, n, dayHigh: p(isHi), dayLow: p(isLo), takeHigh: p(brH), takeLow: p(brL), both: p(both), none: p(none), highFirst: brH + brL - both ? hiFirst / (n - none || 1) : 0,
+      onlyHighCloseBack: onlyH ? revH / onlyH : null, onlyLowCloseBack: onlyL ? revL / onlyL : null, closeAboveHigh: p(closeAbove) } }
+  const sym = group === 'season' ? SEASONS : null
+  return {
+    session, days: full.length, weeks: wdone.length, from: full[0]?.d, to: full[full.length - 1]?.d, hoursAxis: H,
+    hour: hourRow(full), hourBy: groups.map(g => ({ g: sym ? sym[g] : g, ...hourRow(full.filter(d => keyOf(d) === g)) })),
+    week: weekRow(wdone), weekBy: [...new Set(wdone.map(wkKey))].sort((a, b) => a - b).map(g => ({ g: sym ? sym[g] : g, ...weekRow(wdone.filter(x => wkKey(x) === g)) })),
+    season: season(full), seasonBy: groups.map(g => ({ g: sym ? sym[g] : g, ...season(full.filter(d => keyOf(d) === g)) })),
+    months: Array.from({ length: 12 }, (_, k) => ({ g: k + 1, ...season(full.filter(d => +d.d.slice(5, 7) === k + 1)) })),
+    years: [...new Set(full.map(d => +d.d.slice(0, 4)))].map(y => ({ g: y, ...season(full.filter(d => +d.d.slice(0, 4) === y)) })),
+    extremes: hours.map(h => ({ ...hourExt(h, full), by: groups.map(g => ({ g: sym ? sym[g] : g, ...hourExt(h, full.filter(d => keyOf(d) === g)) })) })),
+  }
+}

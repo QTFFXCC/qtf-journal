@@ -1,5 +1,5 @@
 // Runs the strategy lab off the main thread: decode bars, backtest, sweep, prop Monte Carlo.
-import { compile, parseCSV, packDays, report, series, sweep, unpackDays, dayBlocks, dailyPnl } from './stratEngine'
+import { marketStats, compile, parseCSV, packDays, report, series, sweep, unpackDays, dayBlocks, dailyPnl } from './stratEngine'
 import { migrate, simulate } from './simEngine'
 
 const cache = new Map()   // key → series
@@ -25,6 +25,8 @@ self.onmessage = e => {
       const c = migrate({ ...e.data.config, source: 'journal', eScale: e.data.scale || 1, fScale: e.data.scale || 1 })
       const r = simulate(c, e.data.blocks, { sims: 3000 })
       out = { pPass: r.pPass, pBlow: r.pBlow, pPayout: r.pPayout, pPayGivenPass: r.pPayGivenPass, avgDays: r.avgDays, evAttempt: r.evAttempt, avgPayout: r.avgPayout, daysToPayout: r.daysToPayout, costPerPayout: r.costPerPayout, fee: c.fee }
+    } else if (type === 'mstats') {
+      const S = cache.get(e.data.key); if (!S) throw new Error('load bars first'); out = marketStats(S, e.data.opts)
     } else if (type === 'drop') { cache.delete(e.data.key); out = true }
     self.postMessage({ id, ok: true, out })
   } catch (err) { self.postMessage({ id, ok: false, err: String(err && err.message || err) }) }
