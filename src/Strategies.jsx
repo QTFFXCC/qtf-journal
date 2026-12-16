@@ -165,7 +165,7 @@ function Lab({ s, cov, settings, trades, onSaved, onDeleted }) {
   const live = useMemo(() => { if (!f.setup) return null; const ts = journalRows({ trades }).filter(t => t.code === f.setup || t.setup === f.setup).filter(t => t.r != null && !t.backtest)
     return ts.length ? { n: ts.length, evR: ts.reduce((a, t) => a + t.r, 0) / ts.length, wr: ts.filter(t => t.r > 0).length / ts.length * 100 } : { n: 0 } }, [f.setup, trades])
   const del = async () => { if (!confirm(L(`Удалить «${s.name}»? Код и результаты пропадут.`, `Delete "${s.name}"? Code and results will be gone.`))) return; await sb.from('strategies').delete().eq('id', s.id); onDeleted() }
-  const syms = [...new Set([...cov.map(c => c.sym), 'NQ', 'MNQ', 'GC', 'MGC', 'XAUUSD'])], tfs = [...new Set([...cov.filter(c => c.sym === f.sym).map(c => c.tf), 1, 5])]
+  const syms = [...new Set([...cov.map(c => c.sym), 'NQ', 'MNQ', 'GC', 'MGC', 'XAUUSD', 'USA100'])], tfs = [...new Set([...cov.filter(c => c.sym === f.sym).map(c => c.tf), 1, 5])]
   const a = res?.all
   return <>
     <div className="card"><div className="strat-row"><input className="inp strat-name" value={f.name} onChange={e => set('name', e.target.value)} />
@@ -175,7 +175,7 @@ function Lab({ s, cov, settings, trades, onSaved, onDeleted }) {
       <div className="strat-grid">
         <label>{L('Инструмент', 'Instrument')}<select className="sel" value={f.sym} onChange={e => set('sym', e.target.value)}>{syms.map(x => <option key={x}>{x}</option>)}</select></label>
         <label>{L('Таймфрейм, мин', 'Timeframe, min')}<select className="sel" value={f.tf} onChange={e => set('tf', +e.target.value)}>{tfs.map(x => <option key={x} value={x}>{x}</option>)}</select></label>
-        <label>{L('Контракт для размера', 'Contract for sizing')}<select className="sel" value={f.cfg.contract || ''} onChange={e => setC('contract', e.target.value)}><option value="">{f.sym}</option>{Object.keys(SYMS).filter(k => k !== f.sym && SYMS[k].tick === SYMS[f.sym]?.tick).map(k => <option key={k}>{k}</option>)}</select></label>
+        <label>{L('Контракт для размера', 'Contract for sizing')}<select className="sel" value={f.cfg.contract || ''} onChange={e => setC('contract', e.target.value)}><option value="">{f.sym}</option>{Object.keys(SYMS).filter(k => k !== f.sym && (SYMS[k].tick === SYMS[f.sym]?.tick || SYMS[f.sym]?.like?.includes(k))).map(k => <option key={k}>{k}</option>)}</select></label>
         <label>{L('Размер', 'Sizing')}<select className="sel" value={f.cfg.sizing} onChange={e => setC('sizing', e.target.value)}><option value="risk">{L('риск $ на сделку', '$ risk per trade')}</option><option value="fixed">{L('фикс. контрактов', 'fixed contracts')}</option></select></label>
         {f.cfg.sizing === 'risk' ? <label>{L('Риск на сделку, $', 'Risk per trade, $')}<input className="inp" type="number" value={f.cfg.risk} onChange={e => setC('risk', +e.target.value)} /></label>
           : <label>{L('Контрактов', 'Contracts')}<input className="inp" type="number" value={f.cfg.qty} onChange={e => setC('qty', +e.target.value)} /></label>}
@@ -249,6 +249,32 @@ const checkName = k => ({ trades: L('Выборка', 'Sample'), edge: L('Пер
 const GH = 'https://raw.githubusercontent.com/tiumbj/M1_XAUUSD/f72f8fe278f88258123347b0c4ca893573ec67a9/'
 const PRESETS = [{ id: 'xau', sym: 'XAUUSD', zone: 'NY', stamp: 'open', label: 'XAUUSD M1 (spot gold, HistData via GitHub tiumbj/M1_XAUUSD)', years: [2009, 2010, 2012, 2014, 2015, 2016, 2017, 2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025], pick: [2022, 2023, 2024, 2025], url: y => `${GH}DAT_MT_XAUUSD_M1_${y}.csv` }]
 
+// ——— data: Dukascopy feed (server pulls it nightly; backfill on demand) ———
+const FEED_NAMES = { XAUUSD: L('Золото (спот)', 'Gold (spot)'), USA100: L('Nasdaq 100 (индекс, CFD — замена NQ)', 'Nasdaq 100 (index CFD — NQ stand-in)'), XAGUSD: L('Серебро (спот)', 'Silver (spot)'), USA500: L('S&P 500 (индекс, CFD — замена ES)', 'S&P 500 (index CFD — ES stand-in)') }
+const feedCall = async (method, body, q = '') => { const { data } = await sb.auth.getSession()
+  const r = await fetch('/api/feed' + q, { method, headers: { authorization: 'Bearer ' + (data.session?.access_token || ''), 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined })
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'HTTP ' + r.status); return j }
+function Feed({ onDone }) {
+  const [st, setSt] = useState(null), [sym, setSym] = useState('USA100'), [from, setFrom] = useState('2019-01-01'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
+  const yday = new Date(Date.now() - 86400000).toISOString().slice(0, 10)
+  const load = () => feedCall('GET', null, '?status=1').then(setSt).catch(e => setMsg('✗ ' + e.message))
+  useEffect(() => { load() }, [])
+  const pick = k => { setSym(k); const last = st?.last?.[k]; setFrom(last ? new Date(Date.parse(last) + 86400000).toISOString().slice(0, 10) : '2019-01-01') }
+  const run = async () => { setBusy(true); let f = from, days = 0
+    try { while (f && f <= yday) { setMsg(L(`${sym}: качаю с ${f}… (сохранено ${days} дней)`, `${sym}: fetching from ${f}… (${days} days saved)`)); const r = await feedCall('POST', { sym, from: f, to: yday }); days += r.days; f = r.next }
+      setMsg(L(`Готово: ${sym} — ${days} дней`, `Done: ${sym} — ${days} days`)); load(); onDone() } catch (e) { setMsg(L(`✗ ${e.message}. Сохранено ${days} дней — запусти ещё раз, продолжит.`, `✗ ${e.message}. ${days} days saved — run again to continue.`)) } finally { setBusy(false) } }
+  return <div className="card"><h3>{L('Автообновление: Dukascopy', 'Auto-update: Dukascopy')}</h3>
+    <p className="note">{L('Бесплатные минутки без ключа. Сервер сам докачивает вчерашний день каждую ночь (23:30 UTC) для золота, серебра и Nasdaq 100. Историю докачай кнопкой ниже — по месяцу за шаг.', 'Free 1-minute bars, no key. The server appends yesterday every night (23:30 UTC) for gold, silver and Nasdaq 100. Backfill history below — one month per step.')}</p>
+    {st && <table className="strat-cmp"><thead><tr><th>{L('Поток', 'Feed')}</th><th>{L('Последний день', 'Last day')}</th><th>{L('Каждую ночь', 'Nightly')}</th></tr></thead>
+      <tbody>{st.feeds.map(k => <tr key={k} className="hover" style={{ cursor: 'pointer' }} onClick={() => pick(k)}><td><b>{k}</b> <span className="note">{FEED_NAMES[k]}</span></td><td>{st.last[k] || '—'}</td><td>{st.auto.includes(k) ? '✓' : '—'}</td></tr>)}</tbody></table>}
+    <div className="strat-row"><select className="sel" value={sym} onChange={e => pick(e.target.value)}>{Object.keys(FEED_NAMES).map(k => <option key={k} value={k}>{k}</option>)}</select>
+      <label className="note">{L('с', 'from')} <input className="inp" type="date" value={from} onChange={e => setFrom(e.target.value)} /></label><span className="note">{L('по вчера', 'to yesterday')}</span>
+      <button className="btn primary" disabled={busy} onClick={run}>{L('Докачать', 'Backfill')}</button></div>
+    {msg && <p className="note">{msg}</p>}
+    <p className="note">{L('USA100 — это CFD на индекс Nasdaq 100, а не фьючерс NQ: уровень цены чуть другой, объёма нет. Для идей и большинства тестов годится; в настройках стратегии выбери «Контракт для размера» = NQ или MNQ.', 'USA100 is a CFD on the Nasdaq 100 index, not the NQ future: price level differs slightly, no volume. Good for ideas and most tests; set "Contract for sizing" to NQ or MNQ.')}</p>
+  </div>
+}
+
 // ——— data: CSV upload and coverage ———
 function Data({ cov, onDone }) {
   const [sym, setSym] = useState('NQ'), [zone, setZone] = useState('NY'), [stamp, setStamp] = useState('open'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false)
@@ -274,6 +300,7 @@ function Data({ cov, onDone }) {
     } catch (e) { setMsg('✗ ' + e.message) } finally { setBusy(false) } }
   const drop = async c => { if (!confirm(L(`Удалить все бары ${c.sym} ${c.tf}m?`, `Delete all ${c.sym} ${c.tf}m bars?`))) return; await sb.from('strat_bars').delete().eq('sym', c.sym).eq('tf', c.tf); onDone() }
   return <>
+    <Feed onDone={onDone} />
     <div className="card"><h3>{L('Готовые данные', 'Ready-made data')}</h3>
       {PRESETS.map(p => <div key={p.id}><p className="note">{p.label}. {L('Нажми годы и «Загрузить» — файлы скачаются прямо с GitHub (~24 МБ за год) и сохранятся в твою лабораторию. Минутки 24/5, время Нью-Йорка, без объёма.', 'Pick years and press Load — files come straight from GitHub (~24 MB a year) into your lab. 1-minute bars 24/5, New York time, no volume.')}</p>
         <div className="strat-row">{p.years.map(y => { const on = years[p.id].includes(y), have = cov.some(c => c.sym === p.sym && c.from <= `${y}-12-31` && c.to >= `${y}-01-01`)

@@ -7,7 +7,7 @@
 export const SYMS = {
   NQ: { pv: 20, tick: 0.25, fee: 4.2 }, MNQ: { pv: 2, tick: 0.25, fee: 1.4 }, ES: { pv: 50, tick: 0.25, fee: 4.2 }, MES: { pv: 5, tick: 0.25, fee: 1.4 },
   GC: { pv: 100, tick: 0.1, fee: 4.6 }, MGC: { pv: 10, tick: 0.1, fee: 1.6 }, SI: { pv: 5000, tick: 0.005, fee: 4.6 }, SIL: { pv: 1000, tick: 0.005, fee: 1.6 },
-  XAUUSD: { pv: 100, tick: 0.01, fee: 0, step: 0.01 }, XAGUSD: { pv: 5000, tick: 0.001, fee: 0, step: 0.01 },
+  XAUUSD: { pv: 100, tick: 0.01, fee: 0, step: 0.01 }, USA100: { pv: 20, tick: 0.001, fee: 4.2, like: ['NQ', 'MNQ'] }, USA500: { pv: 50, tick: 0.001, fee: 4.2, like: ['ES', 'MES'] }, XAGUSD: { pv: 5000, tick: 0.001, fee: 0, step: 0.01 },
 }
 export const specOf = s => SYMS[s] || { pv: 1, tick: 0.01, fee: 0 }
 export const DEFAULT_CFG = { contract: '', risk: 500, sizing: 'risk', qty: 1, fee: null, slip: 1, flat: '16:55', maxPerDay: 3, isSplit: 0.7, from: '', to: '' }
@@ -143,7 +143,7 @@ export function compile(code) {
 
 // ——— the backtest ———
 export function backtest(S, strat, params = {}, cfg = {}, sym = 'NQ') {
-  cfg = { ...DEFAULT_CFG, ...cfg }; const sp = specOf(cfg.contract || sym), pv = sp.pv, tk = specOf(sym).tick, fee = (cfg.fee ?? sp.fee) * (cfg.costMult || 1), slip = (cfg.slip || 0) * tk * (cfg.costMult || 1)
+  cfg = { ...DEFAULT_CFG, ...cfg }; const sp = specOf(cfg.contract || sym), pv = sp.pv, tk = specOf(sym).tick, fee = (cfg.fee ?? sp.fee) * (cfg.costMult || 1), slip = (cfg.slip || 0) * Math.max(tk, sp.tick) * (cfg.costMult || 1)
   const p = { ...(strat.params || {}), ...params }, st = strat.init ? strat.init(S, p, H) || {} : {}
   const flat = cfg.flat ? toMin(cfg.flat) : -1, fromI = cfg.from ? S.days.findIndex(d => d >= cfg.from) : 0, toD = cfg.to || '9999'
   const trades = []; let pos = null, order = null, dayN = 0, curDay = -1, skipped = 0
