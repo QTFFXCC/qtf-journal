@@ -13,7 +13,7 @@ const hl = h => String(h).padStart(2, '0')
 const SEASON = () => ({ Winter: L('Зима', 'Winter'), Spring: L('Весна', 'Spring'), Summer: L('Лето', 'Summer'), Autumn: L('Осень', 'Autumn') })
 const MONTHS = () => ru() ? ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек'] : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const DOW = () => ru() ? ['Вс', 'Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-const NAMES = () => ({ USA100: L('Nasdaq 100 (≈NQ)', 'Nasdaq 100 (≈NQ)'), XAUUSD: L('Золото', 'Gold'), XAGUSD: L('Серебро', 'Silver'), USA500: 'S&P 500 (≈ES)' })
+const NAMES = () => ({ NQ: 'NQ', GC: 'GC', SI: 'SI', USA100: L('Nasdaq 100 (≈NQ)', 'Nasdaq 100 (≈NQ)'), XAUUSD: L('Золото', 'Gold'), XAGUSD: L('Серебро', 'Silver'), USA500: 'S&P 500 (≈ES)' })
 const periodLabel = p => p === 'all' ? L('Вся история', 'All history') : p === '3m' ? L('3 месяца', '3 months') : p === '1m' ? L('Месяц', 'Month') : p
 const GROUPS = () => ({ season: L('Сезоны', 'Seasons'), month: L('Месяцы', 'Months'), year: L('Годы', 'Years'), dow: L('Дни недели', 'Weekdays') })
 const SESS = () => ({ Asia: L('Азия', 'Asia'), London: L('Лондон', 'London'), 'NY AM': 'NY AM', 'NY PM': 'NY PM' })
@@ -32,10 +32,10 @@ export default function MarketStats({ owner = false }) {
       .then(({ data, error }) => { if (!alive) return; if (error) setErr(error.message); setSnap(data || false); if (data && !data.data[group]) setGroup(Object.keys(data.data)[0]) })
     return () => { alive = false } }, [sym, session, period])
   const recompute = async (only) => { setErr('')
-    try { const { data } = await sb.auth.getSession(), list0 = only ? [only] : ['USA100', 'XAUUSD', 'XAGUSD']
+    try { const { data } = await sb.auth.getSession(), list0 = only ? [only] : ['USA100', 'XAUUSD', 'XAGUSD', 'NQ', 'GC', 'SI']
       for (const x of list0) { setBusy(L(`Пересчитываю ${x} на сервере… (до минуты)`, `Recomputing ${x} on the server… (up to a minute)`))
         const r = await fetch('/api/stats', { method: 'POST', headers: { authorization: 'Bearer ' + (data.session?.access_token || ''), 'content-type': 'application/json' }, body: JSON.stringify({ sym: x }) })
-        const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(`${x}: ${j.error || 'HTTP ' + r.status}`) }
+        const j = await r.json().catch(() => ({})); if (!r.ok && !/no bars/.test(j.error || '')) throw new Error(`${x}: ${j.error || 'HTTP ' + r.status}`) }
       await loadList(); const p = period; setPeriod('__'); setTimeout(() => setPeriod(p), 0) } catch (e) { setErr(e.message) } finally { setBusy('') } }
 
   const syms = useMemo(() => [...new Set((list || []).map(x => x.sym))], [list])

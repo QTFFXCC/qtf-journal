@@ -1,8 +1,32 @@
 {
   "crons": [
-    { "path": "/api/feed?cron=1", "schedule": "30 23 * * *" },
-    { "path": "/api/stats?cron=1&sym=XAUUSD", "schedule": "20 1 * * *" },
-    { "path": "/api/stats?cron=1&sym=USA100", "schedule": "20 2 * * *" },
-    { "path": "/api/stats?cron=1&sym=XAGUSD", "schedule": "20 3 * * *" }
+    {
+      "path": "/api/feed?cron=1",
+      "schedule": "30 23 * * *"
+    },
+    {
+      "path": "/api/stats?cron=1&sym=XAUUSD",
+      "schedule": "20 1 * * *"
+    },
+    {
+      "path": "/api/stats?cron=1&sym=USA100",
+      "schedule": "20 2 * * *"
+    },
+    {
+      "path": "/api/stats?cron=1&sym=XAGUSD",
+      "schedule": "20 3 * * *"
+    },
+    {
+      "path": "/api/stats?cron=1&sym=NQ",
+      "schedule": "20 4 * * *"
+    },
+    {
+      "path": "/api/stats?cron=1&sym=GC",
+      "schedule": "20 5 * * *"
+    },
+    {
+      "path": "/api/stats?cron=1&sym=SI",
+      "schedule": "20 6 * * *"
+    }
   ]
 }

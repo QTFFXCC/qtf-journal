@@ -50,7 +50,7 @@ export async function runLab(token, name, a) {
       const S = await loadSeries(token, s, cfg), r = report(S, compile(s.code), { ...(s.params || {}), ...(a.params || {}) }, cfg, s.sym, s.attempts || 1)
       const sum = { all: strip(r.all), is: r.is, oos: r.oos, x2: r.x2, rnd: r.rnd }
       if (!a.params) await api(token, 'result', { id: s.id, last: { at: new Date().toISOString(), range: r.range, cut: r.cut, all: { ...sum.all, byHour: undefined, byDow: undefined, byExit: undefined, bySide: undefined }, oos: r.oos, x2: r.x2, rnd: r.rnd, verdict: { label: r.verdict.label, passed: r.verdict.passed }, daily: dailyPnl(r.trades), cfg, by: 'claude' } })
-      return r3({ strategy: s.name, sym: s.sym, tf: s.tf, range: r.range, outOfSampleFrom: r.cut, variationsTried: s.attempts, verdict: r.verdict, ...sum,
+      return r3({ strategy: s.name, sym: s.sym, tf: s.tf, range: r.range, barsHaveVolume: r.hasVolume, outOfSampleFrom: r.cut, variationsTried: s.attempts, verdict: r.verdict, ...sum,
         lastTrades: r.trades.slice(-25).map(t => ({ day: t.day, nyMin: t.min, side: t.side, entry: t.entry, stop: t.stop, target: t.target, exit: t.exit, qty: t.qty, r: t.r, pnl: t.pnl, why: t.why })), saved: !a.params })
     }
     case 'market_stats': {

@@ -111,8 +111,10 @@ export function series(bars) {
     S.min[i] = dt.getUTCHours() * 60 + dt.getUTCMinutes(); S.dow[i] = new Date(ny + 6 * 3600000).getUTCDay()
     const d = ymd(ny + 6 * 3600000); if (d !== pd) { S.days.push(d); S.first[i] = 1; if (i) S.last[i - 1] = 1; pd = d } S.day[i] = S.days.length - 1 }
   if (n) S.last[n - 1] = 1
+  S.hasVolume = volShare(S)
   return S
 }
+const volShare = S => { let k = 0; for (let i = 0; i < S.n; i++) if (S.v[i] > 0) k++; return S.n > 0 && k / S.n > 0.5 }
 const F = n => new Float64Array(n).fill(NaN)
 export const H = {
   sma(x, len) { const o = F(x.length); let s = 0; for (let i = 0; i < x.length; i++) { s += x[i]; if (i >= len) s -= x[i - len]; if (i >= len - 1) o[i] = s / len } return o },
@@ -122,7 +124,20 @@ export const H = {
     if (i <= len) { g += up / len; l += dn / len } else { g = (g * (len - 1) + up) / len; l = (l * (len - 1) + dn) / len } if (i >= len) o[i] = l === 0 ? 100 : 100 - 100 / (1 + g / l) } return o },
   highest(x, len) { const o = F(x.length); for (let i = len - 1; i < x.length; i++) { let m = -Infinity; for (let j = i - len + 1; j <= i; j++) if (x[j] > m) m = x[j]; o[i] = m } return o },
   lowest(x, len) { const o = F(x.length); for (let i = len - 1; i < x.length; i++) { let m = Infinity; for (let j = i - len + 1; j <= i; j++) if (x[j] < m) m = x[j]; o[i] = m } return o },
-  vwap(b) { const o = F(b.n); let pv = 0, vv = 0; for (let i = 0; i < b.n; i++) { if (b.first[i]) { pv = 0; vv = 0 } const tp = (b.h[i] + b.l[i] + b.c[i]) / 3, v = b.v[i] || 1; pv += tp * v; vv += v; o[i] = pv / vv } return o },
+  // VWAP with an anchor: 'session' (18:00 NY, default) | 'rth' or '09:30' or any 'HH:MM' (NY, value is NaN before the anchor each day) | 'week'.
+  // Returns the VWAP series with bands attached: .up1 .dn1 .up2 .dn2 .up3 .dn3 (volume-weighted σ). Without volume in the bars it is a TWAP (b.hasVolume false).
+  vwap(b, opt = {}) { const a = typeof opt === 'string' ? opt : opt.anchor || 'session', o = F(b.n), sd = F(b.n), am = a === 'rth' ? 570 : /^\d\d?:\d\d$/.test(a) ? toMin(a) : -1
+    let pv = 0, vv = 0, p2 = 0, on = a === 'session' || a === 'week', lastDow = -1
+    for (let i = 0; i < b.n; i++) {
+      if (a === 'session' && b.first[i]) { pv = vv = p2 = 0 }
+      else if (a === 'week' && b.first[i] && (b.dow[i] === 1 || b.dow[i] < lastDow)) { pv = vv = p2 = 0 }
+      else if (am >= 0) { if (b.first[i]) { on = false; pv = vv = p2 = 0 } if (!on && (b.min[i] + 360) % 1440 >= (am + 360) % 1440) on = true }   // minutes since the 18:00 session start
+      if (b.first[i]) lastDow = b.dow[i]
+      if (!on) continue
+      const tp = (b.h[i] + b.l[i] + b.c[i]) / 3, v = b.hasVolume ? b.v[i] : 1; pv += tp * v; vv += v; p2 += tp * tp * v
+      if (vv > 0) { o[i] = pv / vv; sd[i] = Math.sqrt(Math.max(0, p2 / vv - o[i] * o[i])) } }
+    for (const k of [1, 2, 3]) { const u = F(b.n), d = F(b.n); for (let i = 0; i < b.n; i++) { u[i] = o[i] + k * sd[i]; d[i] = o[i] - k * sd[i] } o['up' + k] = u; o['dn' + k] = d }
+    o.sd = sd; return o },
   // high/low of a NY time window inside each trading day (e.g. opening range 09:30–09:45); value known only after the window closes
   range(b, from, to) { const f = toMin(from), t = toMin(to), hi = F(b.n), lo = F(b.n); let h = -Infinity, l = Infinity, done = false, has = false
     for (let i = 0; i < b.n; i++) { if (b.first[i]) { h = -Infinity; l = Infinity; done = false; has = false }
@@ -241,7 +256,7 @@ export function report(S, strat, params, cfg, sym, attempts = 1) {
   const x2 = stats(backtest(S, strat, params, { ...cfg, costMult: 2 }, sym), ds, attempts)
   let rnd = null; try { const R = shuffled(S); rnd = stats(backtest(R, strat, params, cfg, sym), ds, attempts) } catch { /* strategy may depend on real timestamps only */ }
   const strip = s => s && { ...s, curve: undefined, byHour: undefined, byDow: undefined, byMonth: undefined, byExit: undefined, bySide: undefined }
-  return { all, is: strip(is), oos: strip(oos), x2: strip(x2), rnd: strip(rnd), cut, range: [ds[0], ds[ds.length - 1]], trades: tr, verdict: verdict(all, oos, x2, rnd) }
+  return { all, is: strip(is), oos: strip(oos), x2: strip(x2), rnd: strip(rnd), cut, range: [ds[0], ds[ds.length - 1]], trades: tr, verdict: verdict(all, oos, x2, rnd), hasVolume: !!S.hasVolume }
 }
 export function verdict(all, oos, x2, rnd) {
   const c = [
@@ -280,7 +295,8 @@ export const TEMPLATE = `// Opening-range breakout on NQ — a teaching template
 //   { side: 1 | -1, stop, target?, limit?, stopEntry?, expire?, maxBars?, tag? }
 // While in a position you may return { exit: true } or move { stop, target }.
 // b = bars (b.o b.h b.l b.c b.v, b.min = NY minute of day, b.dow, b.first/b.last = session edges)
-// h = helpers: sma ema atr rsi highest lowest vwap range(b,'09:30','09:45') prevDay between toMin
+// h = helpers: sma ema atr rsi highest lowest range(b,'09:30','09:45') prevDay between toMin
+//     vwap(b, { anchor: 'session' | 'rth' | '09:30' | 'week' }) → series with bands .up1 .dn1 .up2 .dn2 .up3 .dn3 (real VWAP needs volume in the bars)
 const params = { orStart: '09:30', orEnd: '09:45', rr: 2, lastEntry: '11:00', minRange: 10 }
 
 function init(b, p, h) {
@@ -432,6 +448,7 @@ export function seriesFromRows(rows, sym) {
     }
   }
   if (n) S.last[n - 1] = 1
+  S.hasVolume = volShare(S)
   return S
 }
 
