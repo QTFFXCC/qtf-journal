@@ -339,3 +339,5 @@ tr.row[aria-expanded="true"] .chev { transform: rotate(180deg); color: var(--ink
 #rankings .block__head { display: grid; grid-template-columns: 1fr; }
 #rankings .tools { justify-content: flex-start; }
 .total--ltd { color: var(--muted); background: var(--panel-2); border-color: var(--line-2); font-weight: 600; }
+#rankings .block__head > * { min-width: 0; }
+@media (max-width: 760px) { #rankings .tools > * { flex: 1 1 100%; width: 100%; min-width: 0; } #rankings .tools .seg { flex: 0 1 auto; } }
