@@ -33,11 +33,18 @@ const L = (en, ru) => ({ en, ru })
 
 export const FIRMS = [
   {
-    id: 'ftmo', name: 'FTMO', site: 'https://ftmo.com', founded: 2015, hq: L('Prague, Czech Republic', 'Прага, Чехия'),
+    id: 'ftmo', name: 'FTMO', site: 'https://ftmo.com', domain: 'ftmo.com',
+    // pages the rules robot reads every 6 hours (api/watch.js); a change shows on /changes after two checks agree
+    watch: [
+      { label: 'Trading objectives', url: 'https://ftmo.com/en/trading-objectives/' },
+      { label: 'FAQ', url: 'https://ftmo.com/en/faq/' },
+      { label: 'Futures', url: 'https://ftmo.com/en/futures/' },
+      { label: 'Terms and conditions', url: 'https://ftmo.com/en/terms-and-conditions/' },
+    ], founded: 2015, hq: L('Prague, Czech Republic', 'Прага, Чехия'),
     record: L('Since 2015 · $650M+ paid (firm figure) · Trustpilot 4.8', 'С 2015 · $650M+ выплат (по данным фирмы) · Trustpilot 4.8'),
     programs: [
       {
-        id: 'ftmo-cfd', market: 'cfd', name: 'FTMO Challenge', models: L('2-Step, 1-Step', '2-Step, 1-Step'),
+        id: 'ftmo-cfd', short: { price: '€540 · 100K', split: '80–90%' }, market: 'cfd', name: 'FTMO Challenge', models: L('2-Step, 1-Step', '2-Step, 1-Step'),
         price: L('€540 for 100K (2-Step), refunded with the first payout', '€540 за 100K (2-Step), возвращается с первой выплатой'),
         rules: L('2-Step: 10% then 5% target, 5% daily and 10% max loss, 4 trading days, no time limit. 1-Step: 10% target, 3% daily, 10% max, best-day rule.', '2-Step: цель 10%, затем 5%, дневной лимит 5% и общий 10%, 4 торговых дня, без лимита по времени. 1-Step: цель 10%, дневной 3%, общий 10%, правило лучшего дня.'),
         split: L('80% rising to 90% (2-Step); 90% (1-Step)', '80% с ростом до 90% (2-Step); 90% (1-Step)'),
@@ -54,7 +61,7 @@ export const FIRMS = [
         cons: [L('High price per account', 'Высокая цена за аккаунт'), L('80% split until scaling on 2-Step', '80% до скейлинга на 2-Step')],
       },
       {
-        id: 'ftmo-fut', market: 'futures', name: 'FTMO Futures', models: L('Growth, Pro', 'Growth, Pro'),
+        id: 'ftmo-fut', short: { price: '$169/mo · 100K', split: '90%' }, market: 'futures', name: 'FTMO Futures', models: L('Growth, Pro', 'Growth, Pro'),
         price: L('$169 a month for 100K Growth, no activation fee', '$169 в месяц за 100K Growth, без активации'),
         rules: L('EOD trailing drawdown, 40% (Growth) or 50% (Pro) consistency in the evaluation only, no overnight or weekend holds.', 'EOD trailing просадка, консистенция 40% (Growth) или 50% (Pro) только в оценке, без переноса через ночь и выходные.'),
         split: L('90%', '90%'),
@@ -74,11 +81,19 @@ export const FIRMS = [
     ],
   },
   {
-    id: 'fundednext', name: 'FundedNext', site: 'https://fundednext.com', founded: 2022, hq: L('UAE', 'ОАЭ'),
+    id: 'fundednext', name: 'FundedNext', site: 'https://fundednext.com', domain: 'fundednext.com',
+    watch: [
+      { label: 'CFD trading objectives', url: 'https://fundednext.com/general-rules/cfds/trading-objectives' },
+      { label: 'CFD challenges', url: 'https://fundednext.com/cfds' },
+      { label: 'Futures', url: 'https://fundednext.com/futures' },
+      { label: 'Rewards', url: 'https://fundednext.com/reward' },
+      { label: 'CFD challenge terms', url: 'https://fundednext.com/cfd-challenge-terms' },
+      { label: 'Futures challenge terms', url: 'https://fundednext.com/futures-challenge-terms' },
+    ], founded: 2022, hq: L('UAE', 'ОАЭ'),
     record: L('Since 2022 · $325M+ paid (firm figure) · Trustpilot 4.5', 'С 2022 · $325M+ выплат (по данным фирмы) · Trustpilot 4.5'),
     programs: [
       {
-        id: 'fn-cfd', market: 'cfd', name: 'Stellar', models: L('2-Step, 1-Step, Lite, Instant', '2-Step, 1-Step, Lite, Instant'),
+        id: 'fn-cfd', short: { price: '$529.99 · 100K', split: '80–95%' }, market: 'cfd', name: 'Stellar', models: L('2-Step, 1-Step, Lite, Instant', '2-Step, 1-Step, Lite, Instant'),
         price: L('$529.99 for 100K (2-Step)', '$529.99 за 100K (2-Step)'),
         rules: L('2-Step: 8% then 5% target, 5% daily and 10% max loss from the starting balance, no consistency rule, news and weekend holds allowed in the challenge.', '2-Step: цель 8%, затем 5%, дневной 5% и общий 10% от стартового баланса, нет правила консистенции, новости и выходные в челлендже разрешены.'),
         split: L('80% base, up to 95%; 15% of challenge profit paid as a reward', '80% базово, до 95%; 15% прибыли челленджа выплачивается как награда'),
@@ -95,7 +110,7 @@ export const FIRMS = [
         cons: [L('Payout denials reported, often over location or IP', 'Жалобы на отказы в выплатах, часто из-за локации или IP'), L('Short record, since 2022', 'Короткая история, с 2022')],
       },
       {
-        id: 'fn-fut', market: 'futures', name: 'FundedNext Futures', models: L('Rapid, Legacy, Bolt, Flex', 'Rapid, Legacy, Bolt, Flex'),
+        id: 'fn-fut', short: { price: '$249.99 · 100K', split: '80–95%' }, market: 'futures', name: 'FundedNext Futures', models: L('Rapid, Legacy, Bolt, Flex', 'Rapid, Legacy, Bolt, Flex'),
         price: L('$159.99 for 50K, $249.99 for 100K (Legacy), one-time, no activation fee', '$159.99 за 50K, $249.99 за 100K (Legacy), разово, без активации'),
         rules: L('EOD trailing drawdown, no daily loss limit on the main models, 40% consistency in the challenge; Bolt closes after its 5th payout.', 'EOD trailing просадка, нет дневного лимита на основных моделях, консистенция 40% в челлендже; Bolt закрывается после 5-й выплаты.'),
         split: L('80% (Legacy) to 95% (Flex)', '80% (Legacy) до 95% (Flex)'),

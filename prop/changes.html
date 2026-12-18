@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prop firm rule changes — QTF Props</title>
+<meta name="description" content="Every change to prop firm rules, prices and terms, read from the firms' own pages every 6 hours: what was there before and what is there now.">
+<meta name="theme-color" content="#09090a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://prop.qprime.studio/changes">
+<meta property="og:title" content="Prop firm rule changes — QTF Props">
+<meta property="og:description" content="Rules, prices and terms read from the firms' own pages every 6 hours.">
+<meta property="og:image" content="https://prop.qprime.studio/share.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main" id="skip">Skip to content</a>
+<header class="top" id="top"></header>
+<main id="main">
+  <div class="wrap">
+    <section class="block" aria-labelledby="h1" style="padding-top:36px">
+      <span class="eyebrow"><i class="dot" aria-hidden="true"></i><span id="status">—</span></span>
+      <h1 id="h1" style="margin:12px 0 0;font-size:clamp(28px,3vw,38px);letter-spacing:-.03em;font-weight:600;line-height:1.1">Prop firm rule changes</h1>
+      <p class="hero__lede" id="lede"></p>
+      <div class="tools" style="margin-top:18px"><div class="seg" role="group" aria-label="Firm" id="firms"></div><div class="seg" role="group" aria-label="Kind" id="kinds"></div></div>
+    </section>
+    <section class="block" style="padding-top:0" aria-label="Changes"><div id="feed"></div></section>
+    <section class="block" aria-labelledby="watch-h">
+      <div class="block__head"><div><h2 id="watch-h">Pages we watch</h2><p id="watch-p"></p></div></div>
+      <div class="panel"><table class="tbl" id="watch"></table></div>
+    </section>
+  </div>
+</main>
+<footer class="foot" id="foot"></footer>
+<script type="module" src="changes.js"></script>
+</body>
+</html>

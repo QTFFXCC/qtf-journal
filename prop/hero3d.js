@@ -4,7 +4,7 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
-const TIER_COL = { S: 0xe8c26a, A: 0x86d3a6, B: 0x8fb2ff, C: 0xf0a35e, D: 0xf2555a }
+const TIER_COL = { S: 0xe8c26a, A: 0x4ad39a, B: 0x6aa6ff, C: 0xf29a4a, D: 0xf2555a }
 
 export function mountHero(el, items) {
   let renderer
