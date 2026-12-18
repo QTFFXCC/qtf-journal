@@ -12,7 +12,7 @@ useDict({
     avOk: 'Available in', avNo: 'Not available in', avQ: 'Countries not checked yet',
     ctryH: 'Countries', restrictedN: n => `Not available in ${n} countries:`, noRestr: 'No restricted countries listed.', ctryUnknown: 'Not checked yet. See the firm’s own terms before buying.', ctrySrc: 'Source',
     hq: 'Based in', est: 'Founded', refAcc: 'Reference account', maxSplit: 'Max split', rating: 'Rating', tierWhy: 'Why this tier', qtfTier: 'Tier set by QTF',
-    whyTier: k => `From the QTF tier ${k}: no full write-up for this program yet.`, whyPrice: (p, m) => `${p} — compared with other ${m} programs.`, whyRoi: v => `Funded capital × profit split per $1 of fee: about ${v}.`,
+    whyTier: k => `From the QTF tier ${k}: no full write-up for this program yet.`, whyPrice: (p, m) => `${p} — fee per $1K of account, compared with other ${m} programs.`, whyRoi: v => `Funded capital × profit split per $1 of fee: about ${v}.`,
     whyRev: (r, s, n) => `${r} on ${s}${n ? ` (${n} reviews)` : ''}.`, noData: 'No data yet.', partner: 'Disclosure: QTF is a Vest Markets partner.', more: n => `+${n} more`, less: 'Show less',
     wRoi: 'ROI: funded capital × split per $ of fee', wReviews: 'Reviews: trader ratings on PropFirmMatch or Trustpilot', derivedNote: 'For firms without a full write-up, payout record and rules follow the QTF tier; price, ROI and reviews come from their data.',
     h1: 'Prop firm rankings, <em>payouts first</em>',
@@ -42,7 +42,7 @@ useDict({
     avOk: 'Доступно:', avNo: 'Недоступно:', avQ: 'Страны ещё не проверены',
     ctryH: 'Страны', restrictedN: n => `Недоступно в ${n} странах:`, noRestr: 'Запрещённых стран не указано.', ctryUnknown: 'Ещё не проверено. Перед покупкой посмотрите условия на сайте фирмы.', ctrySrc: 'Источник',
     hq: 'Где', est: 'Основана', refAcc: 'Эталонный аккаунт', maxSplit: 'Макс. сплит', rating: 'Рейтинг', tierWhy: 'Почему такой тир', qtfTier: 'Тир поставлен QTF',
-    whyTier: k => `По тиру QTF ${k}: подробного разбора этой программы пока нет.`, whyPrice: (p, m) => `${p} — в сравнении с другими программами (${m}).`, whyRoi: v => `Капитал × сплит на $1 комиссии: около ${v}.`,
+    whyTier: k => `По тиру QTF ${k}: подробного разбора этой программы пока нет.`, whyPrice: (p, m) => `${p} — комиссия на $1K аккаунта в сравнении с другими программами (${m}).`, whyRoi: v => `Капитал × сплит на $1 комиссии: около ${v}.`,
     whyRev: (r, s, n) => `${r} на ${s}${n ? ` (${n} отзывов)` : ''}.`, noData: 'Данных пока нет.', partner: 'Раскрытие: QTF — партнёр Vest Markets.', more: n => `ещё ${n}`, less: 'Свернуть',
     wRoi: 'ROI: капитал × сплит на $ комиссии', wReviews: 'Отзывы: рейтинг трейдеров на PropFirmMatch или Trustpilot', derivedNote: 'У фирм без подробного разбора выплаты и правила следуют тиру QTF; цена, ROI и отзывы — из их данных.',
     h1: 'Рейтинг проп-фирм, <em>сначала выплаты</em>',
@@ -149,7 +149,7 @@ function detail(p) {
     ? [['models', p.models], ['price', p.price], ['split', p.split], ['payouts', p.payouts], ['rules', p.rules], ['costs', p.costs]].map(([k, v]) => [t(k), tx(v)])
     : [[t('hq'), p.hq], [t('est'), p.est], [t('refAcc'), p.ref ? `${p.ref.cur || '$'}${money(p.ref.price)} · ${p.ref.size}K` : null], [t('maxSplit'), p.split ? p.split + '%' : null], [t('rating'), p.rating != null ? `${p.rating} · ${p.ratingSrc}${p.reviews ? ` (${p.reviews})` : ''}` : null]].filter(x => x[1] != null)
   const flag = av === 'ok' ? `<span class="flag flag--ok">✓ ${esc(t('avOk'))} ${esc(cname(state.country))}</span>` : av === 'no' ? `<span class="flag flag--no">✕ ${esc(t('avNo'))} ${esc(cname(state.country))}</span>` : av === 'q' ? `<span class="flag flag--q">? ${esc(t('avQ'))}</span>` : ''
-  const ctry = p.restricted ? (p.restricted.length ? `<p class="ctry">${esc(t('restrictedN')(p.restricted.length))} ${p.restricted.map(cname).sort((a, b) => a.localeCompare(b, C.lang)).map(esc).join(', ')}${p.note ? '; ' + esc(p.note) : ''}</p><p class="derived">${esc(t('ctrySrc'))}: ${esc(p.countriesSrc || 'propfirmmatch.com')}</p>` : `<p class="ctry">${esc(t('noRestr'))}</p>`) : `<p class="ctry">${esc(t('ctryUnknown'))}</p>`
+  const ctry = p.restricted ? (p.restricted.length ? `<p class="ctry">${esc(t('restrictedN')(p.restricted.length))} ${p.restricted.map(cname).sort((a, b) => a.localeCompare(b, C.lang)).map(esc).join(', ')}${p.note ? '; ' + esc(p.note) : ''}</p><p class="derived">${esc(t('ctrySrc'))}: ${esc(p.countriesSrc || 'propfirmmatch.com')}</p>` : `<p class="ctry">${esc(t('noRestr'))}</p>`) : `<p class="ctry">${p.note ? esc(p.note) + '. ' : ''}${esc(t('ctryUnknown'))}</p>`
   return `<div class="dgrid">
     <div class="dcard"><h4>${esc(t('profH'))}</h4>${rose(p.id, crit(p), p.total, p.tier, { tier: t('tierL').toUpperCase(), hint: t('profHint') })}</div>
     <div class="dcard"><h4>${esc(t('factsH'))}</h4>${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : `<p class="ctry">${esc(t('noData'))}</p>`}

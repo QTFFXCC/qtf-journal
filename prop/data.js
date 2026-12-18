@@ -178,7 +178,7 @@ const pct = p => typeof p.split === 'number' ? p.split : p.splitPct
 export function programs() {
   if (cache) return cache
   const list = ALL_FIRMS.flatMap(f => f.programs.filter(p => p.offered !== false).map(p => ({ ...p, firm: f, scores: { ...(p.scores || {}) } })))
-  const priceS = spread(list, p => p.ref?.price, true)
+  const priceS = spread(list, p => p.ref?.price ? p.ref.price / p.ref.size : null, true)   // fee per $1K of account, so sizes compare
   const roiS = spread(list, p => p.ref?.price ? p.ref.size * 1000 * (pct(p) || 85) / 100 / p.ref.price : null, false)
   for (const p of list) {
     const base = TIER_BASE[p.qtfTier || 'B'], s = p.scores
