@@ -34,6 +34,9 @@
     },
     "api/logo.js": {
       "maxDuration": 20
+    },
+    "api/payouts.js": {
+      "maxDuration": 60
     }
   }
 }

@@ -1,5 +1,5 @@
 // QTF Props — the rule changes feed: newest first, grouped by day, filter by firm and kind.
-import { FIRMS } from './data.js'
+import { ALL_FIRMS as FIRMS } from './data.js'
 import * as C from './common.js'
 const { useDict, t, esc, logo, header, footer, robot, changes, changeHtml, dayLabel, fmtDate, startTracking } = C
 
@@ -7,15 +7,17 @@ useDict({
   en: { title: 'Prop firm rule changes', all: 'All firms', anyKind: 'Any change',
     lede: 'The robot reads each firm’s rules, pricing and terms pages every 6 hours. When the text changes and the next check agrees, the change lands here: the old line, the new line, and a link to the page.',
     status: n => `Watching ${n} pages`, last: 'last check', noneH: 'No rule changes yet', noneP: 'The first check stores each page as it is today. Changes appear after a later check finds different text and the one after agrees.',
-    watchH: 'Pages we watch', watchP: 'Each firm’s own pages. A firm’s list grows when it adds a page with rules.', thFirm: 'Firm', thPage: 'Page', thLink: 'Link', skip: 'Skip to content' },
+    watchH: 'Pages we watch', watchP: 'Each firm’s own pages: rules pages where we have them, otherwise the program’s home page, where prices and headline rules sit.', thFirm: 'Firm', thPage: 'Page', thLink: 'Link', skip: 'Skip to content' },
   ru: { title: 'Изменения правил проп-фирм', all: 'Все фирмы', anyKind: 'Любые',
     lede: 'Робот каждые 6 часов читает страницы правил, цен и условий каждой фирмы. Если текст изменился и следующая проверка это подтвердила, изменение появляется здесь: старая строка, новая строка и ссылка на страницу.',
     status: n => `Следим за ${n} страницами`, last: 'последняя проверка', noneH: 'Изменений пока нет', noneP: 'Первая проверка сохраняет каждую страницу как есть сегодня. Изменения появятся, когда следующая проверка найдёт другой текст, а ещё одна его подтвердит.',
-    watchH: 'Страницы под наблюдением', watchP: 'Собственные страницы фирм. Список растёт, когда фирма добавляет страницу с правилами.', thFirm: 'Фирма', thPage: 'Страница', thLink: 'Ссылка', skip: 'К содержанию' },
+    watchH: 'Страницы под наблюдением', watchP: 'Собственные страницы фирм: страницы правил, где они есть, иначе главная страница программы, где стоят цены и основные правила.', thFirm: 'Фирма', thPage: 'Страница', thLink: 'Ссылка', skip: 'К содержанию' },
 })
 
 const byName = Object.fromEntries(FIRMS.map(f => [f.name, f]))
-const pages = FIRMS.flatMap(f => (f.watch || []).map(w => ({ ...w, f })))
+const pages = (() => { const seen = new Set(), out = []
+  for (const f of FIRMS) for (const w of (f.watch?.length ? f.watch : f.programs.filter(p => p.site && p.offered !== false).map(p => ({ label: p.name, url: p.site })))) if (!seen.has(w.url)) { seen.add(w.url); out.push({ ...w, f }) }
+  return out })()
 const state = { firm: (location.hash.slice(1) && FIRMS.find(f => f.id === location.hash.slice(1))?.name) || 'all', kind: 'all' }
 let list = [], rb = null
 

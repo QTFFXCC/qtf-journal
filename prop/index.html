@@ -24,29 +24,37 @@
 
 <main id="main">
   <div class="wrap">
-    <section class="hero" aria-labelledby="h1">
-      <div>
-        <span class="eyebrow"><i class="dot" aria-hidden="true"></i><span id="updated">Checked 18 Dec 2026</span></span>
-        <h1 id="h1" data-i18n-html="h1">Prop firm rankings, <em>payouts first</em></h1>
-        <p class="hero__lede" data-i18n="lede">Every program scored on payout record, rules, price and trading costs, then placed in a tier from S to D. Rule changes are read from the firms' own pages every 6 hours.</p>
-        <dl class="kpis">
-          <div class="kpi"><dt data-i18n="kPrograms">Programs</dt><dd id="k-programs">70</dd></div>
-          <div class="kpi"><dt data-i18n="kFirms">Firms</dt><dd id="k-firms">58</dd></div>
-          <div class="kpi"><dt data-i18n="kPages">Pages watched</dt><dd id="k-pages">10</dd></div>
-          <div class="kpi"><dt data-i18n="kLast">Last check</dt><dd id="k-last">—</dd></div>
-        </dl>
-      </div>
-      <div class="hero3d" id="hero3d" role="img" aria-label="Tiers S to D as glass slabs, each program a lit bead on its tier" data-i18n-aria="heroAria">
+    <section class="hero2" aria-labelledby="h1">
+      <div class="hero2__scene hero3d" id="hero3d" role="img" aria-label="Tiers S to D as glass slabs, each program a lit bead on its tier" data-i18n-aria="heroAria">
         <svg class="hero3d__still" viewBox="0 0 600 520" aria-hidden="true">
           <g fill="none" stroke-width="1.5">
             <path d="M120 120 L330 70 L500 120 L290 170 Z" stroke="#e8c26a"/><path d="M120 200 L330 150 L500 200 L290 250 Z" stroke="#4ad39a"/>
             <path d="M120 280 L330 230 L500 280 L290 330 Z" stroke="#6aa6ff"/><path d="M120 360 L330 310 L500 360 L290 410 Z" stroke="#f29a4a"/>
             <path d="M120 440 L330 390 L500 440 L290 490 Z" stroke="#f2555a"/>
           </g>
-          <g font-family="Geist, sans-serif" font-weight="700" font-size="30"><text x="80" y="130" fill="#e8c26a">S</text><text x="80" y="210" fill="#4ad39a">A</text><text x="80" y="290" fill="#6aa6ff">B</text><text x="80" y="370" fill="#f29a4a">C</text><text x="80" y="450" fill="#f2555a">D</text></g>
         </svg>
-        <span class="hero3d__tag" aria-hidden="true">S · A · B · C · D</span>
       </div>
+      <div class="hero2__text">
+        <span class="eyebrow"><i class="dot" aria-hidden="true"></i><span id="updated">Checked 18 Dec 2026</span></span>
+        <h1 id="h1" data-i18n-html="h1">Prop firm rankings, <em>payouts first</em></h1>
+        <p class="hero__lede" data-i18n="lede">Every program scored on payout record, rules, price, ROI, reviews and costs, then placed in a tier from S to D.</p>
+        <form class="hsearch" id="hsearch" role="search">
+          <label class="sr-only" for="hq" data-i18n="search">Search a firm</label>
+          <input id="hq" type="search" autocomplete="off" placeholder="Find a firm: Topstep, FTMO, Breakout…" data-i18n-ph="hsearch">
+          <button class="btn btn--gold" type="submit" data-i18n="hgo">Show</button>
+        </form>
+        <dl class="hstats">
+          <div><dt data-i18n="kPrograms">Programs</dt><dd id="k-programs">70</dd></div>
+          <div><dt data-i18n="kFirms">Firms</dt><dd id="k-firms">58</dd></div>
+          <div><dt data-i18n="kPaid30">Paid on-chain, 30 days</dt><dd id="k-paid">—</dd></div>
+          <div><dt data-i18n="kLast">Rules checked</dt><dd id="k-last">—</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="picks" aria-labelledby="picks-h">
+      <h2 class="sr-only" id="picks-h" data-i18n="picksH">Top program in each market</h2>
+      <div class="picks__grid" id="picks"></div>
     </section>
 
     <section class="block" id="rankings" aria-labelledby="rank-h">

@@ -143,6 +143,7 @@ export const FIRMS = [
 const DETAILED = FIRMS
 for (const f of DETAILED) for (const p of f.programs) { const x = FACTS[p.id] || {}; Object.assign(p, { ...x, ...p, splitPct: x.split }) }
 export const ALL_FIRMS = [...DETAILED, ...CATALOG]
+export const CATALOG_FIRMS = CATALOG
 
 const lg = Math.log
 function spread(list, key, invert) {

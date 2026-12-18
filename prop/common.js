@@ -4,10 +4,10 @@ export const SB = 'https://nyyidbwfxzvfnxghgpdf.supabase.co'
 export const KEY = 'sb_publishable_xjeRDm_pFePNGbaGdzlh6w_y3K3YZpF'
 
 const COMMON = {
-  en: { skip: 'Skip to content', nRank: 'Rankings', nChanges: 'Rule changes', nMethod: 'Method', nJournal: 'Journal', lang: 'RU', langAria: 'Переключить на русский',
+  en: { skip: 'Skip to content', nRank: 'Rankings', nPayouts: 'Payouts', nChanges: 'Rule changes', nMethod: 'Method', nJournal: 'Journal', lang: 'RU', langAria: 'Переключить на русский',
     legal: 'Scores are opinion, not financial advice. Firm names and logos belong to their owners.', fRank: 'Rankings', fChanges: 'Rule changes', fMethod: 'Method',
     kChanged: 'Changed', kAdded: 'New rules', kRemoved: 'Removed', source: 'Source page', ago: 'ago', today: 'Today', yesterday: 'Yesterday' },
-  ru: { skip: 'К содержанию', nRank: 'Рейтинг', nChanges: 'Изменения правил', nMethod: 'Методика', nJournal: 'Журнал', lang: 'EN', langAria: 'Switch to English',
+  ru: { skip: 'К содержанию', nRank: 'Рейтинг', nPayouts: 'Выплаты', nChanges: 'Изменения правил', nMethod: 'Методика', nJournal: 'Журнал', lang: 'EN', langAria: 'Switch to English',
     legal: 'Оценки — мнение, а не финансовый совет. Названия и логотипы фирм принадлежат их владельцам.', fRank: 'Рейтинг', fChanges: 'Изменения правил', fMethod: 'Методика',
     kChanged: 'Изменено', kAdded: 'Новые правила', kRemoved: 'Удалено', source: 'Страница фирмы', ago: 'назад', today: 'Сегодня', yesterday: 'Вчера' },
 }
@@ -28,19 +28,32 @@ addEventListener('error', e => {
   if (img?.tagName === 'IMG' && img.dataset.initials) { const s = img.parentElement; s.classList.add('logo--txt'); s.textContent = img.dataset.initials }
 }, true)
 
+// the QTF mark, same as QTF Journal ("Stipple": a Q of dots, the tail one solid dot); the dots gather once per load
+let gathered = false
+export function mark(size = 28) {
+  const g = !gathered; gathered = true
+  const n = 20, r = 2.7, dots = Array.from({ length: n }, (_, i) => { const a = i / n * Math.PI * 2 - Math.PI / 2; return [30 + 17 * Math.cos(a), 30 + 17 * Math.sin(a), i] })
+  return `<svg class="qmark${g ? ' gather' : ''}" width="${size}" height="${size}" viewBox="0 0 64 64" aria-hidden="true">
+    <defs><linearGradient id="qm-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2a2d"/><stop offset="1" stop-color="#0b0b0c"/></linearGradient></defs>
+    <rect x=".5" y=".5" width="63" height="63" rx="16" fill="url(#qm-g)" stroke="rgba(255,255,255,.18)"/>
+    <g transform="translate(-1.5 -1.5) scale(1.05)">${dots.map(([x, y, i]) => `<circle cx="${x.toFixed(2)}" cy="${y.toFixed(2)}" r="${r}" fill="#f5f5f7" style="--i:${i};--dx:${(Math.cos(i * 2.4) * 22).toFixed(1)}px;--dy:${(Math.sin(i * 3.7) * 22).toFixed(1)}px"/>`).join('')}
+    <circle class="qmark__tail" cx="49" cy="49" r="6" fill="#f5f5f7"/></g></svg>`
+}
+
 export function header(active) {
   const el = document.getElementById('top'); if (!el) return
   const cur = k => active === k ? ' aria-current="page"' : ''
   el.innerHTML = `<div class="wrap top__bar">
-    <a class="brand" href="/"><span class="brand__mark" aria-hidden="true">Q</span>QTF Props <small>prop firm rankings</small></a>
+    <a class="brand" href="/" aria-label="QTF Props">${mark(28)}<span>QTF <b>Props</b></span></a>
     <nav class="top__nav" aria-label="Main">
       <a href="/"${cur('rank')} data-track="nav:rankings">${esc(t('nRank'))}</a>
+      <a href="/payouts"${cur('payouts')} data-track="nav:payouts">${esc(t('nPayouts'))}</a>
       <a href="/changes"${cur('changes')} data-track="nav:changes">${esc(t('nChanges'))}<span class="count" id="chg-count" hidden></span></a>
       <a href="/#method" data-track="nav:method">${esc(t('nMethod'))}</a>
     </nav>
     <div class="top__end">
-      <button class="btn btn--ghost" type="button" id="lang-btn" aria-label="${esc(t('langAria'))}" data-track="lang">${esc(t('lang'))}</button>
-      <a class="btn" href="https://journal.qprime.studio" data-track="out:journal">${esc(t('nJournal'))}</a>
+      <button class="chipx" type="button" id="lang-btn" aria-label="${esc(t('langAria'))}" data-track="lang">${esc(t('lang'))}</button>
+      <a class="chipx chipx--ink" href="https://journal.qprime.studio" data-track="out:journal">${esc(t('nJournal'))} <span aria-hidden="true">↗</span></a>
     </div></div>`
   el.querySelector('#lang-btn').onclick = () => { lang = lang === 'ru' ? 'en' : 'ru'; try { localStorage.setItem('qtf-props-lang', lang) } catch {}; document.dispatchEvent(new Event('qtf:lang')) }
   robot().then(r => { const c = document.getElementById('chg-count'); if (c && r?.changes30) { c.textContent = r.changes30; c.hidden = false } })
@@ -49,8 +62,8 @@ export function header(active) {
 export function footer() {
   const el = document.getElementById('foot'); if (!el) return
   el.innerHTML = `<div class="wrap foot__row">
-    <span>© 2026 QTF · ${esc(t('legal'))}</span>
-    <nav aria-label="Footer"><a href="/">${esc(t('fRank'))}</a><a href="/changes">${esc(t('fChanges'))}</a><a href="/#method">${esc(t('fMethod'))}</a><a href="https://journal.qprime.studio">QTF Journal</a></nav></div>`
+    <span class="foot__brand">${mark(20)}<span>© 2026 QTF · ${esc(t('legal'))}</span></span>
+    <nav aria-label="Footer"><a href="/">${esc(t('fRank'))}</a><a href="/payouts">${esc(t('nPayouts'))}</a><a href="/changes">${esc(t('fChanges'))}</a><a href="/#method">${esc(t('fMethod'))}</a><a href="https://journal.qprime.studio">QTF Journal</a></nav></div>`
 }
 
 const rest = (path, opt = {}) => fetch(SB + path, { ...opt, headers: { apikey: KEY, authorization: 'Bearer ' + KEY, 'content-type': 'application/json', ...(opt.headers || {}) } }).then(r => r.ok ? r.json() : null).catch(() => null)

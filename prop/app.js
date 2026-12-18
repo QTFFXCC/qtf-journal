@@ -7,7 +7,7 @@ import { rose, wireRose } from './profile.js'
 
 useDict({
   en: {
-    limited: 'Mostly from the QTF tier: price, ROI and reviews not collected yet.', cRoi: 'ROI', cReviews: 'Reviews', cCostsL: 'Costs', sTier: 'Tier, then score', profH: 'Score profile', profHint: 'Point at a criterion to see why it scored so.', tierL: 'tier',
+    limited: 'Mostly from the QTF tier: price, ROI and reviews not collected yet.', cRoi: 'ROI', cReviews: 'Reviews', cCostsL: 'Costs', hsearch: 'Find a firm: Topstep, FTMO, Breakout…', hgo: 'Show', riseLine: (v, n) => `Paid through Rise, 30 days: ${v} · ${n} payouts`, kPaid30: 'Paid on-chain, 30 days', picksH: 'Top program in each market', topIn: m => `Top in ${m}`, open: 'Open', sTier: 'Tier, then score', profH: 'Score profile', profHint: 'Point at a criterion to see why it scored so.', tierL: 'tier',
     country: 'Your country', anyCountry: 'Any country', search: 'Search a firm', hiddenN: n => `${n} more not available in your country.`, noMatch: 'Nothing matches the filters.',
     avOk: 'Available in', avNo: 'Not available in', avQ: 'Countries not checked yet',
     ctryH: 'Countries', restrictedN: n => `Not available in ${n} countries:`, noRestr: 'No restricted countries listed.', ctryUnknown: 'Not checked yet. See the firm’s own terms before buying.', ctrySrc: 'Source',
@@ -17,7 +17,7 @@ useDict({
     wRoi: 'ROI: funded capital × split per $ of fee', wReviews: 'Reviews: trader ratings on PropFirmMatch or Trustpilot', derivedNote: 'For firms without a full write-up, payout record and rules follow the QTF tier; price, ROI and reviews come from their data.',
     h1: 'Prop firm rankings, <em>payouts first</em>',
     lede: 'Every program scored on payout record, rules, price, ROI, reviews and trading costs, then placed in a tier from S to D. Rule changes are read from the firms’ own pages every 6 hours.',
-    kPrograms: 'Programs', kFirms: 'Firms', kPages: 'Pages watched', kLast: 'Last check', checkedOn: 'Prices and rules checked', heroAria: 'Tiers S to D as glass slabs, each program a lit bead on its tier',
+    kPrograms: 'Programs', kFirms: 'Firms', kPages: 'Pages watched', kLast: 'Rules checked', checkedOn: 'Prices and rules checked', heroAria: 'Tiers S to D as glass slabs, each program a lit bead on its tier',
     rankH: 'Rankings by program', rankP: 'Open a row for the reasons behind each score, the rules and the costs.', sortBy: 'Sort by', sTotal: 'Total score', all: 'All',
     cPayout: 'Payout record', cRules: 'Rules', cPrice: 'Price', cCosts: 'Costs', thFirm: 'Firm', thMarket: 'Market', thTier: 'Tier', thFrom: 'From', thSplit: 'Split', thScore: 'Score', thMore: 'Details', cap: 'Prop firm programs with their scores',
     whyH: 'Why these scores', factsH: 'Rules and costs', pcH: 'Strong and weak', models: 'Models', price: 'Price', rules: 'Rules', split: 'Profit split', payouts: 'Payouts', costs: 'Commission and spread',
@@ -37,7 +37,7 @@ useDict({
     q6: 'Which countries can buy?', a6: 'Pick your country above the table: programs that do not accept it are hidden. Lists come from propfirmmatch.com; where a firm is marked “not checked”, read its own terms first.',
   },
   ru: {
-    limited: 'В основном по тиру QTF: цена, ROI и отзывы ещё не собраны.', cRoi: 'ROI', cReviews: 'Отзывы', cCostsL: 'Издержки', sTier: 'Тир, затем балл', profH: 'Профиль баллов', profHint: 'Наведите на критерий, чтобы увидеть причину балла.', tierL: 'тир',
+    limited: 'В основном по тиру QTF: цена, ROI и отзывы ещё не собраны.', cRoi: 'ROI', cReviews: 'Отзывы', cCostsL: 'Издержки', hsearch: 'Найти фирму: Topstep, FTMO, Breakout…', hgo: 'Показать', riseLine: (v, n) => `Выплачено через Rise за 30 дней: ${v} · ${n} выплат`, kPaid30: 'Выплачено on-chain, 30 дней', picksH: 'Лучшая программа на каждом рынке', topIn: m => `Лучшее: ${m}`, open: 'Открыть', sTier: 'Тир, затем балл', profH: 'Профиль баллов', profHint: 'Наведите на критерий, чтобы увидеть причину балла.', tierL: 'тир',
     country: 'Ваша страна', anyCountry: 'Любая страна', search: 'Поиск фирмы', hiddenN: n => `Ещё ${n} недоступны в вашей стране.`, noMatch: 'Под фильтры ничего не подходит.',
     avOk: 'Доступно:', avNo: 'Недоступно:', avQ: 'Страны ещё не проверены',
     ctryH: 'Страны', restrictedN: n => `Недоступно в ${n} странах:`, noRestr: 'Запрещённых стран не указано.', ctryUnknown: 'Ещё не проверено. Перед покупкой посмотрите условия на сайте фирмы.', ctrySrc: 'Источник',
@@ -47,7 +47,7 @@ useDict({
     wRoi: 'ROI: капитал × сплит на $ комиссии', wReviews: 'Отзывы: рейтинг трейдеров на PropFirmMatch или Trustpilot', derivedNote: 'У фирм без подробного разбора выплаты и правила следуют тиру QTF; цена, ROI и отзывы — из их данных.',
     h1: 'Рейтинг проп-фирм, <em>сначала выплаты</em>',
     lede: 'Каждая программа получает баллы за выплаты, правила, цену, ROI, отзывы и издержки, затем тир от S до D. Изменения правил читаем со страниц самих фирм каждые 6 часов.',
-    kPrograms: 'Программ', kFirms: 'Фирм', kPages: 'Страниц под наблюдением', kLast: 'Последняя проверка', checkedOn: 'Цены и правила проверены', heroAria: 'Тиры от S до D стеклянными плитами, каждая программа — светящаяся точка на своём тире',
+    kPrograms: 'Программ', kFirms: 'Фирм', kPages: 'Страниц под наблюдением', kLast: 'Правила проверены', checkedOn: 'Цены и правила проверены', heroAria: 'Тиры от S до D стеклянными плитами, каждая программа — светящаяся точка на своём тире',
     rankH: 'Рейтинг программ', rankP: 'Откройте строку: причины каждого балла, правила и издержки.', sortBy: 'Сортировка', sTotal: 'Общий балл', all: 'Все',
     cPayout: 'Выплаты', cRules: 'Правила', cPrice: 'Цена', cCosts: 'Издержки', thFirm: 'Фирма', thMarket: 'Рынок', thTier: 'Тир', thFrom: 'От', thSplit: 'Сплит', thScore: 'Балл', thMore: 'Подробнее', cap: 'Программы проп-фирм и их баллы',
     whyH: 'Почему такие баллы', factsH: 'Правила и издержки', pcH: 'Сильное и слабое', models: 'Модели', price: 'Цена', rules: 'Правила', split: 'Сплит', payouts: 'Выплаты', costs: 'Комиссия и спред',
@@ -73,7 +73,7 @@ const ORDER = ['S', 'A', 'B', 'C', 'D']
 const LAB = { payout: 'cPayout', rules: 'cRules', price: 'cPrice', roi: 'cRoi', reviews: 'cReviews', costs: 'cCostsL' }
 const ISO = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS XK YE YT ZA ZM ZW'.split(' ')
 const state = { market: 'all', sort: 'tier', q: '', open: new Set(), tiersOpen: new Set(), country: (() => { try { return localStorage.getItem('qtf-props-ctry') || '' } catch { return '' } })() }
-let latest = []
+let latest = [], payouts = null
 
 const cname = code => { try { return new Intl.DisplayNames([C.lang], { type: 'region' }).of(code) || code } catch { return code } }
 const sc = v => v == null ? '<span class="dash">—</span>' : `<span class="sc" data-s="${tone(v)}"><b>${v}</b><i style="--v:${v}"></i></span>`
@@ -89,7 +89,6 @@ function renderStatic() {
   document.getElementById('updated').textContent = `${t('checkedOn')} ${fmtDate(CHECKED)}`
   document.getElementById('k-programs').textContent = P.length
   document.getElementById('k-firms').textContent = ALL_FIRMS.length
-  document.getElementById('k-pages').textContent = ALL_FIRMS.reduce((n, f) => n + (f.watch || []).length, 0)
   const sel = document.getElementById('ctry')
   const codes = ISO.map(c => [c, cname(c)]).sort((a, b) => a[1].localeCompare(b[1], C.lang))
   sel.innerHTML = `<option value="">${esc(t('anyCountry'))}</option>` + codes.map(([c, n]) => `<option value="${c}"${state.country === c ? ' selected' : ''}>${esc(n)}</option>`).join('')
@@ -149,12 +148,13 @@ function detail(p) {
     ? [['models', p.models], ['price', p.price], ['split', p.split], ['payouts', p.payouts], ['rules', p.rules], ['costs', p.costs]].map(([k, v]) => [t(k), tx(v)])
     : [[t('hq'), p.hq], [t('est'), p.est], [t('refAcc'), p.ref ? `${p.ref.cur || '$'}${money(p.ref.price)} · ${p.ref.size}K` : null], [t('maxSplit'), p.split ? p.split + '%' : null], [t('rating'), p.rating != null ? `${p.rating} · ${p.ratingSrc}${p.reviews ? ` (${p.reviews})` : ''}` : null]].filter(x => x[1] != null)
   const flag = av === 'ok' ? `<span class="flag flag--ok">✓ ${esc(t('avOk'))} ${esc(cname(state.country))}</span>` : av === 'no' ? `<span class="flag flag--no">✕ ${esc(t('avNo'))} ${esc(cname(state.country))}</span>` : av === 'q' ? `<span class="flag flag--q">? ${esc(t('avQ'))}</span>` : ''
-  const ctry = p.restricted ? (p.restricted.length ? `<p class="ctry">${esc(t('restrictedN')(p.restricted.length))} ${p.restricted.map(cname).sort((a, b) => a.localeCompare(b, C.lang)).map(esc).join(', ')}${p.note ? '; ' + esc(p.note) : ''}</p><p class="derived">${esc(t('ctrySrc'))}: ${esc(p.countriesSrc || 'propfirmmatch.com')}</p>` : `<p class="ctry">${esc(t('noRestr'))}</p>`) : `<p class="ctry">${p.note ? esc(p.note) + '. ' : ''}${esc(t('ctryUnknown'))}</p>`
+  const ctry = p.restricted ? (p.restricted.length ? `<p class="ctry">${esc(t('restrictedN')(p.restricted.length))} ${p.restricted.map(cname).sort((a, b) => a.localeCompare(b, C.lang)).map(esc).join(', ')}${p.note ? '; ' + esc(p.note) : ''}</p>` : `<p class="ctry">${esc(t('noRestr'))}</p>`) : `<p class="ctry">${p.note ? esc(p.note) + '. ' : ''}${esc(t('ctryUnknown'))}</p>`
   return `<div class="dgrid">
     <div class="dcard"><h4>${esc(t('profH'))}</h4>${rose(p.id, crit(p), p.total, p.tier, { tier: t('tierL').toUpperCase(), hint: t('profHint') })}</div>
     <div class="dcard"><h4>${esc(t('factsH'))}</h4>${facts.length ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : `<p class="ctry">${esc(t('noData'))}</p>`}
       ${p.tierWhy || p.qtfTier ? `<p class="override" style="margin:12px 0 0">${esc(t('qtfTier'))}: ${p.tier}${p.tierWhy ? ' — ' + esc(tx(p.tierWhy)) : ''}</p>` : ''}
-      ${p.derived?.length ? `<p class="derived">${esc(t('derivedNote'))}</p>` : ''}</div>
+      ${p.derived?.length ? `<p class="derived">${esc(t('derivedNote'))}</p>` : ''}
+      ${(() => { const x = payouts?.firms?.find(y => y.firm === f.id); return x ? `<p class="flag flag--ok" style="margin-top:12px">${esc(t('riseLine')('$' + Math.round(x.sum).toLocaleString('en-US'), x.n))}</p> <a class="derived" href="/payouts" style="display:block">${esc(t('nPayouts'))} →</a>` : '' })()}</div>
     <div class="dcard">
       ${p.pros ? `<h4>${esc(t('pcH'))}</h4><ul class="pc pc--pro">${p.pros.map(x => `<li>${esc(tx(x))}</li>`).join('')}</ul><ul class="pc pc--con" style="margin:10px 0 14px">${p.cons.map(x => `<li>${esc(tx(x))}</li>`).join('')}</ul>` : ''}
       <h4>${esc(t('ctryH'))}</h4>${flag}${ctry}
@@ -189,7 +189,17 @@ function renderMethod() {
   document.getElementById('faqlist').innerHTML = [1, 2, 3, 4, 5, 6].map(i => `<details><summary>${esc(t('q' + i))}</summary><p>${esc(t('a' + i))}</p></details>`).join('')
 }
 
-const all = () => { renderStatic(); renderTable(); renderTiers(); renderLatest(); renderMethod() }
+function renderPicks() {
+  document.getElementById('picks').innerHTML = Object.entries(MARKETS).map(([m, ml]) => {
+    const p = P.filter(x => x.market === m && !x.limited).sort((a, b) => (TIER_RANK[a.tier] - TIER_RANK[b.tier]) || b.total - a.total)[0]
+    if (!p) return ''
+    return `<a class="pick" href="#prog-${p.id}" data-goto="${p.id}" data-track="pick:${p.id}">
+      <span class="pick__m">${esc(t('topIn')(tx(ml)))}</span>
+      <span class="pick__row">${logo(p.firm)}<span class="pick__n"><b>${esc(p.firm.name)}</b><span>${esc(p.name)}</span></span>${tierB(p.tier)}<span class="total" data-s="${tone(p.total)}">${p.total}</span></span>
+      <span class="pick__f"><span>${esc(p.short?.price || '')}</span><span>${esc(p.short?.split ? t('maxSplit') + ' ' + p.short.split : '')}</span></span></a>`
+  }).join('')
+}
+const all = () => { renderStatic(); renderPicks(); renderTable(); renderTiers(); renderLatest(); renderMethod() }
 all()
 document.addEventListener('qtf:lang', all)
 
@@ -208,6 +218,17 @@ const toggle = id => {
 const tb = document.querySelector('#rank tbody')
 tb.addEventListener('click', e => { if (e.target.closest('a, .rose')) return; const r = e.target.closest('tr.row'); if (r) toggle(r.dataset.id) })
 tb.addEventListener('keydown', e => { const r = e.target.closest('tr.row'); if (r && e.target === r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(r.dataset.id) } })
+const goto = id => {
+  if (state.market !== 'all' || state.q || (state.country && avail(P.find(p => p.id === id)) === 'no')) { state.market = 'all'; state.q = ''; document.getElementById('q').value = ''; if (avail(P.find(p => p.id === id)) === 'no') { state.country = ''; document.getElementById('ctry').value = '' } renderTable() }
+  if (!state.open.has(id)) toggle(id)
+  document.getElementById('prog-' + id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+}
+document.getElementById('picks').addEventListener('click', e => { const a = e.target.closest('[data-goto]'); if (!a) return; e.preventDefault(); goto(a.dataset.goto) })
+document.getElementById('hsearch').addEventListener('submit', e => {
+  e.preventDefault(); const v = document.getElementById('hq').value.trim()
+  state.q = v; document.getElementById('q').value = v; renderTable(); C.track('filter', 'hsearch')
+  document.getElementById('rankings').scrollIntoView({ behavior: 'smooth', block: 'start' })
+})
 document.getElementById('tierlist').addEventListener('click', e => {
   const m = e.target.closest('.tmore'); if (m) { const k = m.dataset.tier; state.tiersOpen.has(k) ? state.tiersOpen.delete(k) : state.tiersOpen.add(k); renderTiers(); return }
   const a = e.target.closest('[data-goto]'); if (!a) return
@@ -218,6 +239,8 @@ document.getElementById('tierlist').addEventListener('click', e => {
 
 robot().then(r => { if (r?.last) document.getElementById('k-last').innerHTML = `${new Date(r.last).toLocaleTimeString(C.lang === 'ru' ? 'ru-RU' : 'en-GB', { hour: '2-digit', minute: '2-digit' })}<small>${esc(fmtDate(r.last, { day: 'numeric', month: 'short' }))}</small>` })
 changes(20).then(x => { latest = x; renderLatest() })
+fetch(`${C.SB}/rest/v1/rpc/prop_payout_stats`, { method: 'POST', headers: { apikey: C.KEY, authorization: 'Bearer ' + C.KEY, 'content-type': 'application/json' }, body: '{"p_days":30}' })
+  .then(r => r.ok ? r.json() : null).then(d => { payouts = d; if (d?.total?.n) document.getElementById('k-paid').textContent = '$' + Math.round(d.total.sum).toLocaleString('en-US') }).catch(() => {})
 startTracking()
 // a shared link to a program opens it
 const h = location.hash.match(/^#prog-(.+)$/); if (h && P.find(p => p.id === h[1])) { toggle(h[1]); requestAnimationFrame(() => document.getElementById('prog-' + h[1])?.scrollIntoView({ block: 'start' })) }

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Prop firm payout tracker — QTF Props</title>
+<meta name="description" content="Prop firm payouts read from the blockchain: what each firm paid through Rise on Arbitrum in the last 24 hours, 7 days, 30 days and since tracking began.">
+<meta name="theme-color" content="#09090a">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://prop.qprime.studio/payouts">
+<meta property="og:title" content="Prop firm payout tracker — QTF Props">
+<meta property="og:description" content="Payouts read from the blockchain, firm by firm.">
+<meta property="og:image" content="https://prop.qprime.studio/share.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+<a class="skip" href="#main" id="skip">Skip to content</a>
+<header class="top" id="top"></header>
+<main id="main">
+  <div class="ticker" id="ticker" aria-label="Latest payouts" hidden><div class="ticker__track" id="ticker-track"></div><button class="ticker__pause" type="button" id="ticker-pause" aria-label="Pause">❚❚</button></div>
+  <div class="wrap">
+    <section class="block" aria-labelledby="h1" style="padding-top:32px">
+      <span class="eyebrow"><i class="dot" aria-hidden="true"></i><span id="status">—</span></span>
+      <h1 id="h1" class="pg-h1">Prop firm payouts, read from the blockchain</h1>
+      <p class="hero__lede" id="lede"></p>
+      <dl class="kpis" id="pk"></dl>
+    </section>
+    <section class="block" style="padding-top:0" aria-labelledby="tbl-h">
+      <div class="block__head"><div><h2 id="tbl-h">By firm</h2><p id="tbl-p"></p></div>
+        <div class="tools"><div class="seg" role="group" aria-label="Range" id="range"></div><div class="seg" role="group" aria-label="Market" id="mk"></div></div></div>
+      <div class="panel" style="overflow-x:auto"><table class="tbl pay" id="pay"></table></div>
+    </section>
+    <section class="block" aria-labelledby="days-h">
+      <div class="block__head"><div><h2 id="days-h">Last 30 days</h2><p id="days-p"></p></div></div>
+      <div class="panel"><div class="chart" id="pchart"></div><div class="chart__axis" id="paxis"></div></div>
+    </section>
+    <section class="block" aria-labelledby="how-h">
+      <div class="block__head"><div><h2 id="how-h">How it works</h2></div></div>
+      <div class="two"><div class="panel" style="padding:16px"><p class="ctry" id="how1" style="max-height:none;font-size:14px"></p></div><div class="panel" style="padding:16px"><p class="ctry" id="how2" style="max-height:none;font-size:14px"></p></div></div>
+    </section>
+  </div>
+</main>
+<footer class="foot" id="foot"></footer>
+<script type="module" src="payouts.js"></script>
+</body>
+</html>

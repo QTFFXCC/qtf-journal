@@ -1,6 +1,7 @@
 // QTF Props admin: sign in with the QTF Journal account; prop_stats() answers only the admin role,
 // so the page shows nothing to anyone else even if they open it.
-import { SB, KEY, esc } from './common.js'
+import { SB, KEY, esc, mark } from './common.js'
+document.getElementById('adm-brand').insertAdjacentHTML('afterbegin', mark(28))
 
 const sb = window.supabase.createClient(SB, KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'qtf-props-admin' } })
 const $ = id => document.getElementById(id)
