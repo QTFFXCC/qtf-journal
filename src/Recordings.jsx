@@ -1,3 +1,4 @@
+import { safeUrl } from './safeUrl'
 import { useMemo, useState } from 'react'
 import { api } from './mentor'
 import { Thread } from './Thread'
@@ -30,7 +31,7 @@ export function embedOf(url, at = 0) {
 function Player({ url, at }) {
   const [on, setOn] = useState(false), e = embedOf(url, at)
   if (!url) return <div className="rec-noplayer note">No video link yet.</div>
-  if (!e) return <a className="btn sm" href={url} target="_blank" rel="noreferrer">Open the recording ↗</a>
+  if (!e) return safeUrl(url) ? <a className="btn sm" href={safeUrl(url)} target="_blank" rel="noreferrer">Open the recording ↗</a> : <div className="rec-noplayer note">No video link yet.</div>
   if (!on && !at) return <button className="rec-cover" onClick={() => setOn(true)} aria-label="Play the recording"><span className="rec-play">▶</span><small>{e.kind}</small></button>
   return <div className="rec-frame"><iframe key={e.src} src={e.src} title="Lesson recording" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowFullScreen /></div>
 }

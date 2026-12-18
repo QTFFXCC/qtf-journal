@@ -1,3 +1,4 @@
+import { safeUrl } from './safeUrl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sfx } from './sfx'
 import { api, useComments } from './mentor'
@@ -122,7 +123,7 @@ function HomeworkCard({ a, s, readOnly, onDone, trades = [], comments, rec, goRe
       {rec && <button className="linkbtn" onClick={goRec}>from lesson: {rec.title}</button>}</div>
     {a.body && <div className="hw-body">{linkify(a.body)}</div>}
     <HwImages paths={a.images} />
-    {a.url && <a className="btn sm drive" href={a.url} target="_blank" rel="noreferrer"><DriveIcon /> Materials</a>}
+    {safeUrl(a.url) && <a className="btn sm drive" href={safeUrl(a.url)} target="_blank" rel="noreferrer"><DriveIcon /> Materials</a>}
     <Steps a={a} s={s} readOnly={readOnly} onDone={onDone} />
     {(s.status === 'reviewed' || s.status === 'revision') && <div className={'hw-review ' + s.status}>
       <div className="hw-grade">{s.grade != null && <b>{s.grade}<small>/10</small></b>}<span>{s.status === 'reviewed' ? 'Mentor review' : 'Sent back for revision'}</span></div>
@@ -154,7 +155,7 @@ function LessonList({ lessons, done, onToggle, readOnly, manage }) {
       {list.map(l => <div key={l.id} className={'lesson' + (done?.has(l.id) ? ' done' : '')}>
         {done && <button className="check" disabled={readOnly} aria-label="Mark done" onClick={() => onToggle(l.id, !done.has(l.id))}>{done.has(l.id) ? '✓' : ''}</button>}
         <div className="lesson-t"><b>{l.title}</b>{l.body && <span>{l.body}</span>}</div>
-        {l.url && <a className="btn sm drive" href={l.url} target="_blank" rel="noreferrer"><DriveIcon /> Open</a>}
+        {safeUrl(l.url) && <a className="btn sm drive" href={safeUrl(l.url)} target="_blank" rel="noreferrer"><DriveIcon /> Open</a>}
         {manage && manage(l)}
       </div>)}
     </div> })}</div>
