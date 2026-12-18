@@ -102,6 +102,7 @@ export default function App() {
 }
 
 function Workspace({ j }) {
+  const student = !!j.user && !!j.profile && j.role === 'student'
   useSpotlight()
   const [tab, setTabS] = useState('dash'), [space, setSpace] = useState('trade'), last = useRef({ trade: 'dash', life: 'plan' })
   const setTab = k => { setTabS(k); if (LIFE_TABS.includes(k)) setSpace('life'); else if (!BOTH.includes(k)) setSpace('trade'); if (!BOTH.includes(k)) last.current[LIFE_TABS.includes(k) ? 'life' : 'trade'] = k }
