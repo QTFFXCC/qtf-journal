@@ -104,11 +104,10 @@ img { display: block; max-width: 100%; }
 
 /* logo cell: the logo alone, its name opens beside it on hover or focus */
 .firm { display: inline-flex; align-items: center; gap: 0; min-height: 36px; text-decoration: none; }
-.logo { flex: none; width: 34px; height: 34px; border-radius: 9px; background: #fff; display: grid; place-items: center; overflow: hidden; border: 1px solid rgba(255,255,255,.06); }
-.logo img { width: 100%; height: 100%; object-fit: contain; padding: 4px; }
+.logo { flex: none; width: 34px; height: 34px; border-radius: 8px; display: grid; place-items: center; overflow: hidden; }
+.logo img { width: 100%; height: 100%; object-fit: contain; }
 .logo--txt { background: var(--panel-3); color: var(--ink); font: 700 12px/1 var(--sans); }
 .logo--sm { width: 24px; height: 24px; border-radius: 6px; }
-.logo--sm img { padding: 2px; }
 .firm__name { display: inline-block; max-width: 0; opacity: 0; overflow: hidden; white-space: nowrap; font-weight: 600; transition: max-width .32s var(--ease), opacity .2s, margin .32s var(--ease); }
 .firm__prog { display: block; font-size: 12.5px; color: var(--muted); font-weight: 400; }
 tr.row:hover .firm__name, tr.row:focus-within .firm__name, tr.row[aria-expanded="true"] .firm__name, .firm:focus-visible .firm__name { max-width: 220px; opacity: 1; margin-left: 12px; }
