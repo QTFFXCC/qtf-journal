@@ -20,25 +20,31 @@ import { useComments, useLearning } from './mentor'
 import { AuthScreen, LegacyBanner, Splash } from './Auth'
 import { looksBacktest, money, parseDay, splitBacktest, stats, todayStr, ymd } from './utils'
 
-const Trades = lazy(() => import('./Trades'))
-const Analytics = lazy(() => import('./Analytics'))
-const Playbook = lazy(() => import('./Playbook'))
-const Methods = lazy(() => loadCourse().catch(e => ({ default: () => <div className="card" style={{ padding: 20 }}><p className="note">{e.message}</p><button className="btn" onClick={() => location.reload()}>Reload</button></div> })))
-const Services = lazy(() => import('./Services'))
-const Accounts = lazy(() => import('./Accounts'))
-const Data = lazy(() => import('./Data'))
-const Achievements = lazy(() => import('./Achievements'))
-const Journal = lazy(() => import('./Journal'))
-const Mentor = lazy(() => import('./Mentor'))
-const Share = lazy(() => import('./Share'))
-const Money = lazy(() => import('./Money'))
-const Habits = lazy(() => import('./Habits'))
-const Guide = lazy(() => import('./Guide'))
-const Planner = lazy(() => import('./Planner'))
-const Strategies = lazy(() => import('./Strategies'))
+// A tab's code that fails to load (usually an old page open across a deploy) reloads the page once instead of breaking.
+const lazyR = f => lazy(() => f().then(m => { try { sessionStorage.removeItem('qtf-reload') } catch {} return m }, e => {
+  let again = false; try { again = !sessionStorage.getItem('qtf-reload'); if (again) sessionStorage.setItem('qtf-reload', '1') } catch {}
+  if (again) { location.reload(); return new Promise(() => {}) }
+  throw e
+}))
+const Trades = lazyR(() => import('./Trades'))
+const Analytics = lazyR(() => import('./Analytics'))
+const Playbook = lazyR(() => import('./Playbook'))
+const Methods = lazyR(() => loadCourse().catch(e => ({ default: () => <div className="card" style={{ padding: 20 }}><p className="note">{e.message}</p><button className="btn" onClick={() => location.reload()}>Reload</button></div> })))
+const Services = lazyR(() => import('./Services'))
+const Accounts = lazyR(() => import('./Accounts'))
+const Data = lazyR(() => import('./Data'))
+const Achievements = lazyR(() => import('./Achievements'))
+const Journal = lazyR(() => import('./Journal'))
+const Mentor = lazyR(() => import('./Mentor'))
+const Share = lazyR(() => import('./Share'))
+const Money = lazyR(() => import('./Money'))
+const Habits = lazyR(() => import('./Habits'))
+const Guide = lazyR(() => import('./Guide'))
+const Planner = lazyR(() => import('./Planner'))
+const Strategies = lazyR(() => import('./Strategies'))
 const LAB_OWNER = 'qtf52219@gmail.com'
 const LIFE_TABS = ['plan', 'money', 'habits'], BOTH = ['data', 'guide']
-const StudentLearn = lazy(() => import('./Learn').then(m => ({ default: m.StudentLearn })))
+const StudentLearn = lazyR(() => import('./Learn').then(m => ({ default: m.StudentLearn })))
 
 const I = {
   services: 'M12 2v4M12 18v4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M2 12h4M18 12h4M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',

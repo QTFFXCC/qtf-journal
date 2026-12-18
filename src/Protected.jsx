@@ -1,24 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 
 // Course content for students: no selecting or copying, no printing, a faint watermark with the viewer's email,
-// and a debugger trap — while devtools are open the content is blurred. Fields (homework answers) stay editable.
+// Fields (homework answers) stay editable.
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c])
 
 export default function Protected({ on, email = '', id = '', children }) {
-  const [open, setOpen] = useState(false)
-  useEffect(() => {
-    if (!on) return
-    let t, alive = true
-    const tick = () => {
-      const a = performance.now()
-      // eslint-disable-next-line no-debugger
-      debugger                                     // a no-op unless devtools are open; then it pauses here
-      const paused = performance.now() - a > 120
-      if (alive) { setOpen(paused); t = setTimeout(tick, paused ? 400 : 1500) }
-    }
-    t = setTimeout(tick, 800)
-    return () => { alive = false; clearTimeout(t) }
-  }, [on])
+  const open = false
   const mark = useMemo(() => {
     if (!on) return null
     const txt = esc(`${email}${id ? ' · ' + id.slice(0, 8) : ''} · ${new Date().toISOString().slice(0, 10)}`)
