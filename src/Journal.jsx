@@ -5,6 +5,7 @@ import { motion } from 'framer-motion'
 import { C } from './theme'
 import { DEFAULT_RULES } from './risk'
 import { RulesEditor } from './Rules'
+import Protocol from './Protocol'
 import { setupCode } from './setup'
 import { fadeUp, Tile } from './ui'
 import { money, parseDay, todayStr, tone, ymd } from './utils'
@@ -23,8 +24,8 @@ export default function Journal(props) {
   const go = v => setSettings?.(s => ({ ...s, journalView: v }))
   if (readOnly) return <JournalDays {...props} />
   return <div>
-    <div className="seg pviews" role="tablist">{[['days', 'Days'], ['rules', 'Rules']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
-    {view === 'rules' ? <RulesEditor settings={settings} setSettings={setSettings} /> : <JournalDays {...props} />}
+    <div className="seg pviews" role="tablist">{[['days', 'Days'], ['rules', 'Rules'], ['protocol', 'Protocol']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
+    {view === 'rules' ? <RulesEditor settings={settings} setSettings={setSettings} /> : view === 'protocol' ? <Protocol trades={props.trades} settings={settings} setSettings={setSettings} /> : <JournalDays {...props} />}
   </div>
 }
 

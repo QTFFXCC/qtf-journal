@@ -10,7 +10,7 @@ const RU = {
   'Planner': 'Планер', 'Money': 'Деньги', 'Habits': 'Привычки', 'Trading': 'Трейдинг', 'Life': 'Жизнь', 'Home': 'Дом', 'Stats': 'Стат.', 'Wins': 'Победы',
   'Learn': 'Учёба', 'Settings': 'Настройки', 'Plan': 'План', 'Sim': 'Сим', 'Workspace': 'Пространство',
   'Overview of your performance': 'Обзор твоих результатов', 'Log, review and browse every trade': 'Записывай, разбирай и просматривай каждую сделку',
-  'Daily plan, rules checklist and review': 'План дня, чек-лист правил и разбор', 'Your setups: rules, examples and how each one actually performs': 'Твои сетапы: правила, примеры и как каждый реально работает',
+  'Daily plan, rules checklist and review': 'План дня, чек-лист правил и разбор', 'Protocol': 'Протокол', 'Your setups: rules, examples and how each one actually performs': 'Твои сетапы: правила, примеры и как каждый реально работает',
   'Risk-adjusted metrics, MAE/MFE, arguments and which setups work': 'Метрики с учётом риска, MAE/MFE, аргументы и какие сетапы работают',
   'Prop accounts, payouts, history — and the challenge simulator': 'Проп-аккаунты, выплаты, история — и симулятор челленджа', 'Economic calendar and trading tools': 'Экономический календарь и инструменты',
   'All-time payouts and certificate gallery': 'Все выплаты и галерея сертификатов', 'P&L, stats and payout cards for your socials': 'Карточки P&L, статистики и выплат для соцсетей',
@@ -495,6 +495,7 @@ Object.assign(RU, {
   'No daily limits yet. Set max trades, daily loss and loss streak in Journal → Rules — this panel checks them live.': 'Дневных лимитов пока нет. Задай макс. сделок, дневной убыток и серию убытков в Журнал → Правила — панель проверяет их в реальном времени.',
   'Today checks your daily limits live once you set them in Journal → Rules.': 'Панель «Сегодня» проверяет дневные лимиты в реальном времени, когда они заданы в Журнал → Правила.',
   'Journal → Rules: “My rules” is your daily checklist; risk rules are hard limits (trades/day, daily loss, loss streak) that warn you live. Commissions live in Trades → ⚙ Commissions.': 'Журнал → Правила: «Мои правила» — ежедневный чек-лист; правила риска — жёсткие лимиты (сделок в день, дневной убыток, серия убытков) с живыми предупреждениями. Комиссии — в Сделки → ⚙ Комиссии.',
+  'Journal → Protocol: when you break your system (tilt, buying accounts off-plan, trading when you shouldn’t…) pick the problem — cause, how it unfolds and what to do now, after and for good. “+ to rules” sends a fix into your checklist; log each case to see which outside factor costs you most.': 'Журнал → Протокол: когда нарушил систему (залудил, купил аккаунты вне плана, торговал, когда не надо…), выбери проблему — причина, как это происходит и что делать сейчас, после и навсегда. «+ в правила» отправляет решение в чек-лист; записывай каждый случай, чтобы видеть, какой внешний фактор стоит тебе больше всего.',
   'Middle of 300 replays:': 'Середина из 300 симуляций:', 'over the next 50 trades.': 'на следующих 50 сделках.', 'Equity · next 50 trades replayed': 'Эквити · следующие 50 сделок',
 })
 const PATTERNS2 = [
