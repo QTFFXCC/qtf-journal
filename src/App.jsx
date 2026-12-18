@@ -12,6 +12,7 @@ import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { useJournal } from './useCloud'
 import Protected from './Protected'
+import Catch from './Catch'
 import { startGuard } from './guard'
 import { loadCourse } from './course'
 import { splitPassedAccounts } from './utils'
@@ -178,7 +179,7 @@ function Workspace({ j }) {
             <select className="sel" style={{ width: 'auto' }} value={range.k} onChange={e => setRange({ ...range, k: e.target.value })}>{RANGES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>}
         </div>
         <LegacyBanner email={cloud.user.email} j={j} />
-        {<div key={tab}>
+        {<Catch key={tab}><div>
             <div className="app">{['dash', 'trades', 'journal'].includes(tab) && <RiskBar trades={liveTrades} accounts={accounts} settings={settings} goSettings={() => { setSettings(s => ({ ...s, journalView: 'rules' })); setTab('journal') }} />}<Suspense fallback={<div className="card empty">Loading…</div>}>
               {tab === 'dash' && <Dashboard {...props} go={setTab} />}
               {tab === 'trades' && <Trades {...props} allTrades={trades} />}
@@ -199,7 +200,7 @@ function Workspace({ j }) {
               {tab === 'guide' && <Guide trades={trades} accounts={accounts} days={days} settings={settings} expenses={j.expenses} habits={j.habits} plans={j.plans} go={setTab} />}
               {tab === 'data' && <Data {...props} trades={trades} certs={certs} setCerts={setCerts} />}
             </Suspense></div>
-          </div>}
+          </div></Catch>}
       </main>
     </div></MotionConfig>)
 }
