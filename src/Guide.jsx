@@ -23,7 +23,7 @@ const SECTIONS = [
   ['Journal & rules', [
     'Journal: write the plan before the session, tick your rules after it. Analytics then compares P&L on days you kept vs broke them.',
     'Journal → Rules: “My rules” is your daily checklist; risk rules are hard limits (trades/day, daily loss, loss streak) that warn you live. Commissions live in Trades → ⚙ Commissions.',
-    'Journal → Protocol: when you break your system (tilt, buying accounts off-plan, trading when you shouldn’t…) pick the problem — cause, how it unfolds and what to do now, after and for good. “+ to rules” sends a fix into your checklist; log each case to see which outside factor costs you most.',
+    'Journal → Protocol: when you break your system (tilt, euphoria, buying accounts off-plan, trading when you shouldn’t…) pick the problem — cause, how it unfolds and what to do now, after and for good. “+ to rules” sends a fix into your checklist; log each case to see which outside factor costs you most.',
   ]],
   ['Services · economic calendar', [
     'Trading → Services: the full week of economic news with forecast and previous values, filtered by currency and impact, in New York time or yours.',
