@@ -55,5 +55,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/course.js": {
+      "includeFiles": "course/**"
+    }
+  }
 }

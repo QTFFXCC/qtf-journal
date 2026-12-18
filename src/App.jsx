@@ -13,6 +13,7 @@ import RiskBar from './RiskBar'
 import { useJournal } from './useCloud'
 import Protected from './Protected'
 import { startGuard } from './guard'
+import { loadCourse } from './course'
 import { splitPassedAccounts } from './utils'
 import { useComments, useLearning } from './mentor'
 import { AuthScreen, LegacyBanner, Splash } from './Auth'
@@ -21,7 +22,7 @@ import { looksBacktest, money, parseDay, splitBacktest, stats, todayStr, ymd } f
 const Trades = lazy(() => import('./Trades'))
 const Analytics = lazy(() => import('./Analytics'))
 const Playbook = lazy(() => import('./Playbook'))
-const Methods = lazy(() => import('./Methods'))
+const Methods = lazy(() => loadCourse().catch(e => ({ default: () => <div className="card" style={{ padding: 20 }}><p className="note">{e.message}</p><button className="btn" onClick={() => location.reload()}>Reload</button></div> })))
 const Services = lazy(() => import('./Services'))
 const Accounts = lazy(() => import('./Accounts'))
 const Data = lazy(() => import('./Data'))
