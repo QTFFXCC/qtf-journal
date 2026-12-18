@@ -29,8 +29,9 @@ export function startTicker() {
   }, 250)
 }
 
-export function chime() {
+export function chime(soundOnly) {
   try { const a = new (window.AudioContext || window.webkitAudioContext)(); [0, .18, .36].forEach((t, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = [660, 880, 990][i]; g.gain.setValueAtTime(.0001, a.currentTime + t); g.gain.exponentialRampToValueAtTime(.2, a.currentTime + t + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + t + .5); o.connect(g).connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + .55) }) } catch {}
+  if (soundOnly) return
   try { if (Notification?.permission === 'granted') new Notification(timer.mode === 'focus' ? 'Focus session done' : 'Break over', { body: timer.mode === 'focus' ? 'Take a short break.' : 'Back to it.' }) } catch {}
 }
 

@@ -43,6 +43,7 @@ const SECTIONS = [
   ['Planner', [
     'Life → Planner holds tasks, a calendar, the Eisenhower matrix, goals, a focus timer and countdowns in one place.',
     'Quick add understands shortcuts: “!” important, “!!” important + urgent, “today”, “tomorrow”, a weekday like “fri”, or a date like “12/20”.',
+    'Times: write “tomorrow 8:00”, “at 14:30” or “9pm” and the task gets that time plus a reminder (15 min before by default). ⋯ on a task changes date, time and reminder. Reminders pop up while the journal is open and come by email when it’s closed.',
     'Matrix: drag tasks between quadrants (or use the small menu on phone). Spend most of your time in “Schedule” — important, not urgent.',
     'Goals: give a target (e.g. 10000 $) and update the number, or leave it empty and link tasks — progress comes from tasks done.',
     'Focus: 25/5 by default, every 4th break is long. Pick a task first so its time adds up. The timer keeps running while you use the rest of the app.',
@@ -53,7 +54,6 @@ const SECTIONS = [
     'Budgets: set a monthly limit per category; Month pace tells you where you’ll land at today’s spending rate.',
     'Recurring bills: add rent and subscriptions once, tick them off each month.',
     'Money and Habits are private — mentors never see them.',
-    'Data & settings → Email notifications → Life: a morning digest of tasks, countdowns, habits and unpaid bills.',
   ]],
   ['Habits', [
     'Add a habit and choose which weekdays it’s due. Tap the dots to check days in or out.',

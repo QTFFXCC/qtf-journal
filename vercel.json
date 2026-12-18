@@ -27,10 +27,6 @@
     {
       "path": "/api/stats?cron=1&sym=SI",
       "schedule": "20 6 * * *"
-    },
-    {
-      "path": "/api/life?cron=1",
-      "schedule": "0 2 * * *"
     }
   ]
 }

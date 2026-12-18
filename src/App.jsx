@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { applyInstruments } from './config'
 import { setSfx } from './sfx'
 import './focusTimer'
+import { syncReminders } from './taskReminders'
 import Music from './Music'
 import { MotionConfig } from 'framer-motion'
 import { Logo } from './ui'
@@ -106,6 +107,7 @@ function Workspace({ j }) {
   useEffect(() => { document.body.dataset.cards = settings.cards || 'clear' }, [settings.cards])
   useEffect(() => { document.body.dataset.font = settings.font || 'geist' }, [settings.font])
   useEffect(() => { setLang(settings.lang || 'en') }, [settings.lang])
+  useEffect(() => { if (Array.isArray(j.plans)) syncReminders(j.plans, settings) }, [j.plans, settings.taskMail])
   // migrate name-linked trades to account ids
   useEffect(() => {   // one-time: passed challenges tracked as one account become challenge + separate funded account
     const r = splitPassedAccounts(accounts, trades)
