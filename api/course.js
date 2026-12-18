@@ -8,6 +8,11 @@ const load = () => code ??= readFileSync(join(process.cwd(), 'course', 'methods.
 
 export default async function handler(req, res) {
   res.setHeader('cache-control', 'private, no-store'); res.setHeader('x-robots-tag', 'noindex')
+  if (req.method === 'POST' && req.query?.log) {   // browser errors from the app (clientlog.js): the error, the tab and the browser, no user data
+    let b = req.body; if (typeof b === 'string') { try { b = JSON.parse(b) } catch { b = {} } }
+    console.error('client error', JSON.stringify({ where: String(b?.where || '').slice(0, 40), msg: String(b?.msg || '').slice(0, 300), stack: String(b?.stack || '').slice(0, 1200), ua: String(req.headers['user-agent'] || '').slice(0, 160) }))
+    return res.status(204).end()
+  }
   if (req.method !== 'GET') return res.status(405).json({ error: 'GET only' })
   if (req.query?.probe) { try { return res.status(200).json({ ready: load().length > 1000 }) } catch { return res.status(200).json({ ready: false }) } }
   const tok = (req.headers.authorization || '').replace(/^Bearer\s+/i, '')
