@@ -11,6 +11,8 @@ import { setLang } from './i18n'
 import Dashboard from './Dashboard'
 import RiskBar from './RiskBar'
 import { useJournal } from './useCloud'
+import Protected from './Protected'
+import { startGuard } from './guard'
 import { splitPassedAccounts } from './utils'
 import { useComments, useLearning } from './mentor'
 import { AuthScreen, LegacyBanner, Splash } from './Auth'
@@ -83,6 +85,8 @@ function useSpotlight() {
 
 export default function App() {
   const j = useJournal()
+  const student = !!j.user && !!j.profile && j.role === 'student'
+  useEffect(() => student ? startGuard() : undefined, [student])
   if (j.session === undefined) return <Splash text="" />
   if (!j.session || j.recovery) return <AuthScreen auth={j.auth} recovery={j.recovery} />
   if (!j.loaded) return <Splash err={j.status.state === 'error' ? j.status.msg : ''} onRetry={() => location.reload()} onSignOut={j.auth.signOut} />
@@ -179,13 +183,13 @@ function Workspace({ j }) {
               {tab === 'trades' && <Trades {...props} allTrades={trades} />}
               {tab === 'journal' && <Journal {...props} />}
               {tab === 'play' && <Playbook {...props} uid={j.user.id} />}
-              {tab === 'methods' && <Methods settings={settings} setSettings={setSettings} />}
+              {tab === 'methods' && <Protected on={student} email={j.user.email} id={j.user.id}><Methods settings={settings} setSettings={setSettings} /></Protected>}
               {tab === 'an' && <Analytics {...props} go={setTab} />}
               {tab === 'strat' && tabs.some(t => t[0] === 'strat') && <Strategies settings={settings} trades={liveTrades} />}
               {tab === 'services' && <Services settings={settings} setSettings={setSettings} setPlans={j.setPlans} role={j.role} />}
               {tab === 'acc' && <Accounts {...props} trades={trades} />}
               {tab === 'ach' && <Achievements certs={certs} setCerts={setCerts} />}
-              {tab === 'fb' && <StudentLearn L={L} me={j.user.id} comments={comments} trades={trades} />}
+              {tab === 'fb' && <Protected on={student} email={j.user.email} id={j.user.id}><StudentLearn L={L} me={j.user.id} comments={comments} trades={trades} /></Protected>}
               {tab === 'mentor' && <Mentor me={j.user.id} profile={j.profile} />}
               {tab === 'share' && <Share trades={liveTrades} accounts={accounts} certs={certs} settings={settings} setSettings={setSettings} />}
               {tab === 'plan' && <Planner plans={j.plans} setPlans={j.setPlans} settings={settings} setSettings={setSettings} />}
