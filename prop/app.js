@@ -110,7 +110,7 @@ function renderTable() {
     .map(([k, l, n]) => `<button type="button" aria-pressed="${state.market === k}" data-m="${k}" data-track="filter:${k}">${esc(l)}<span class="n">${n}</span></button>`).join('')
   const list = sorted(), shown = list.filter(p => avail(p) !== 'no'), hidden = list.length - shown.length
   const tb = document.querySelector('#rank tbody')
-  if (!shown.length) { tb.innerHTML = `<tr><td colspan="13"><div class="empty"><b>${esc(t('noMatch'))}</b></div></td></tr>`; document.getElementById('hidden-note').hidden = true; return }
+  if (!shown.length) { tb.innerHTML = `<tr><td colspan="12"><div class="empty"><b>${esc(t('noMatch'))}</b></div></td></tr>`; document.getElementById('hidden-note').hidden = true; return }
   tb.innerHTML = shown.map((p, i) => {
     const open = state.open.has(p.id), f = p.firm, av = avail(p)
     return `<tr class="row" id="prog-${p.id}" tabindex="0" aria-expanded="${open}" aria-controls="d-${p.id}" data-id="${p.id}">
@@ -118,12 +118,12 @@ function renderTable() {
       <td class="c-firm"><span class="firm" title="${esc(f.name)} · ${esc(p.name)}">${logo(f)}<span class="firm__name">${esc(f.name)}<span class="firm__prog">${esc(p.name)}${av === 'q' ? ' · ?' : ''}</span></span></span></td>
       <td class="c-mkt"><span class="mkt">${esc(tx(MARKETS[p.market]))}</span></td>
       <td class="c-tier">${tierB(p.tier)}</td>
-      ${CRITERIA.map(k => `<td class="c-sc" data-label="${esc(t(LAB[k]))}">${sc(p.scores[k])}</td>`).join('')}
+      ${CRITERIA.filter(k => k !== 'costs').map(k => `<td class="c-sc" data-label="${esc(t(LAB[k]))}">${sc(p.scores[k])}</td>`).join('')}
       <td class="c-price" data-label="${esc(t('thFrom'))}"><span class="cell-sub num">${esc(p.short?.price || '—')}</span></td>
       <td class="r c-total"><span class="total${p.limited ? ' total--ltd' : ''}" data-s="${tone(p.total)}"${p.limited ? ` title="${esc(t('limited'))}"` : ''}>${p.limited ? '~' : ''}${p.total}</span></td>
       <td class="c-chev"><svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></td>
     </tr>
-    <tr class="detail" id="d-${p.id}"${open ? '' : ' hidden'}><td colspan="13">${open ? detail(p) : ''}</td></tr>`
+    <tr class="detail" id="d-${p.id}"${open ? '' : ' hidden'}><td colspan="12">${open ? detail(p) : ''}</td></tr>`
   }).join('')
   const hn = document.getElementById('hidden-note')
   hn.hidden = !hidden; hn.textContent = hidden ? t('hiddenN')(hidden) + ` (${cname(state.country)})` : ''

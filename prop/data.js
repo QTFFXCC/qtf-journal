@@ -164,6 +164,15 @@ const reviewScore = p => {
 }
 
 let cache
+// trading costs: futures $ per round turn on a mini, CFD $ per lot, perps % per trade
+const clamp = v => Math.max(35, Math.min(95, Math.round(v)))
+function costScore(p) {
+  if (p.market === 'futures' && p.comm != null) return clamp(97 - 15 * p.comm)
+  if (p.market === 'cfd' && p.comm != null) return clamp(95 - 4.6 * p.comm)
+  const pct = parseFloat(String(p.fee || '').replace(',', '.'))
+  if (p.market === 'perps' && pct > 0) return clamp(95 - 500 * pct)
+  return null
+}
 export const money = v => Number.isInteger(v) ? String(v) : v.toFixed(2)
 const pct = p => typeof p.split === 'number' ? p.split : p.splitPct
 export function programs() {
@@ -179,7 +188,7 @@ export function programs() {
     s.price = priceS(p) ?? s.price ?? null
     s.roi = roiS(p)
     s.reviews = reviewScore(p)
-    if (s.costs === undefined) s.costs = null
+    if (s.costs == null) s.costs = costScore(p)
     if (!p.short && p.ref) p.short = { price: `${p.ref.cur || '$'}${money(p.ref.price)} · ${p.ref.size}K` }
     if (p.short && !p.short.split && pct(p)) p.short.split = pct(p) + '%'
     if (!p.short && pct(p)) p.short = { split: pct(p) + '%' }
