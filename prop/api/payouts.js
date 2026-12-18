@@ -38,7 +38,7 @@ export default async function handler(req, res) {
     let start = cur[a.acct] ?? 0, added = 0, err = null
     try {
       for (let page = 0; page < 40 && Date.now() - t0 < 270000; page++) {
-        const rows = await transfers(a.acct, start, key); await sleep(260)
+        const rows = await transfers(a.acct, start, key); await sleep(400)
         const seen = {}, items = []
         let last = start
         for (const t of rows) {
