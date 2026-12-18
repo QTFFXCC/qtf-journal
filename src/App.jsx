@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { applyInstruments } from './config'
 import { setSfx } from './sfx'
+import './focusTimer'
 import Music from './Music'
 import { MotionConfig } from 'framer-motion'
 import { Logo } from './ui'

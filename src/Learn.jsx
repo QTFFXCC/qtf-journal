@@ -166,6 +166,7 @@ const TEMPLATES = [
   ['Weekly review', 'Weekly review', 'Go through every trade of the week in your journal.', ['Tag each trade by setup', 'Mark which ones were by plan', 'Write the one mistake you repeated most', 'Write one rule for next week']],
   ['Backtest 20 setups', 'Backtest 20 setups', 'Find 20 examples of the setup in history and log them as trades in the journal.', ['Find 20 examples', 'Log entry, stop and target for each', 'Calculate win rate and average R', 'Attach the trades to this homework']],
   ['Trade breakdown', 'Break down your best and worst trade', 'Pick your best and worst trade of the week.', ['Attach both trades', 'Screenshot of the entry for each', 'What you would do differently']],
+  ['Protocol case', 'Break down a mistake with the protocol', 'Open Journal → Protocol, pick the problem that happened this week and log it as a case. Turn on “Show my cases to my mentor” so I can comment.', ['Pick the problem and link the trades', 'Tick the outside factors that were there', 'Write the chain: trigger → thought → action → result', 'One rule you add — and send it to “My rules”']],
   ['Rules check', 'Write your trading rules', 'Write down your rules as you actually trade them today.', ['Risk per trade and daily stop', 'Which setups you trade and when', 'When you stop for the day']],
 ]
 export function MentorHomework({ L, students, me, prefill, clearPrefill }) {

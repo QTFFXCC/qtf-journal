@@ -11,6 +11,7 @@ import { money, plain, splitBacktest, stats, todayStr, ymd } from './utils'
 const Dashboard = lazy(() => import('./Dashboard'))
 const Trades = lazy(() => import('./Trades'))
 const Journal = lazy(() => import('./Journal'))
+const Protocol = lazy(() => import('./Protocol'))
 const Analytics = lazy(() => import('./Analytics'))
 const Accounts = lazy(() => import('./Accounts'))
 const Setups = lazy(() => import('./Setups'))
@@ -185,7 +186,7 @@ function Users({ people, me, onChange }) {
   </div>
 }
 
-const TABS = [['report', 'Report'], ['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['ach', 'Achievements'], ['fb', 'Mentoring']]
+const TABS = [['report', 'Report'], ['dash', 'Overview'], ['trades', 'Trades'], ['journal', 'Journal'], ['protocol', 'Protocol'], ['an', 'Analytics'], ['setups', 'Setups'], ['acc', 'Accounts'], ['ach', 'Achievements'], ['fb', 'Mentoring']]
 
 function StudentView({ p, mentor, me, L, onBack, students = [] }) {
   const [d, setD] = useState(null), [err, setErr] = useState(''), [tab, setTab] = useState('report')
@@ -222,6 +223,7 @@ function StudentView({ p, mentor, me, L, onBack, students = [] }) {
         {tab === 'dash' && <Dashboard {...props} />}
         {tab === 'trades' && <Trades {...props} allTrades={d.allTrades} />}
         {tab === 'journal' && <Journal {...props} />}
+        {tab === 'protocol' && <Protocol {...props} />}
         {tab === 'an' && <Analytics {...props} />}
         {tab === 'setups' && <Setups {...props} />}
         {tab === 'acc' && <Accounts {...props} />}
@@ -236,7 +238,7 @@ export function Feedback({ c, trades = [], coach }) {
   useEffect(() => { c.markRead() }, [c.list.length])
   const byTrade = Object.fromEntries(trades.map(t => [t.id, t]))
   const targeted = [...c.list].filter(m => m.target_type !== 'general').reverse()
-  const label = m => m.target_type === 'day' ? `Journal · ${m.target_id}` : m.target_type === 'hw' ? 'Homework' : m.target_type === 'rec' ? 'Lesson recording' : (t => t ? `Trade · ${t.date} ${t.instr} ${money(+t.pnl)}` : 'Trade (deleted)')(byTrade[m.target_id])
+  const label = m => m.target_type === 'day' ? `Journal · ${m.target_id}` : m.target_type === 'hw' ? 'Homework' : m.target_type === 'rec' ? 'Lesson recording' : m.target_type === 'case' ? 'Protocol case' : (t => t ? `Trade · ${t.date} ${t.instr} ${money(+t.pnl)}` : 'Trade (deleted)')(byTrade[m.target_id])
   return <div className="grid g2" style={{ alignItems: 'start' }}>
     <div className="card"><Thread c={c} type="general" title={coach ? 'General feedback' : 'Chat with your mentor'} placeholder={coach ? 'Overall feedback, homework, goals for next week…' : 'Ask your mentor anything…'} /></div>
     <div className="card"><div className="thread-h"><span>On trades and journal days</span><small>{targeted.length}</small></div>

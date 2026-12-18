@@ -5,11 +5,11 @@ import { MONTHS, money, todayStr } from './utils'
 export const BLOCKS = {
   kpis: 'Key numbers', equity: 'Equity · next 50 replayed', today: 'Today', calendar: 'Calendar',
   halfhour: 'P&L by half hour', scatter: 'Hold time × result', edge: 'Edge vs break-even',
-  weekday: 'By weekday', instrument: 'By instrument', setups: 'By theory + model', mistakes: 'Cost of mistakes',
+  weekday: 'By weekday', instrument: 'By instrument', setups: 'By theory + model', mistakes: 'Cost of mistakes', discipline: 'Cost of discipline',
 }
 export const DEFAULT_LAYOUT = [
   ['kpis', 12], ['equity', 8], ['today', 4], ['calendar', 7], ['halfhour', 5], ['scatter', 12], ['edge', 12],
-  ['weekday', 4], ['instrument', 4], ['setups', 4], ['mistakes', 12],
+  ['weekday', 4], ['instrument', 4], ['setups', 4], ['mistakes', 12], ['discipline', 6],
 ].map(([id, w]) => ({ id, w }))
 const WIDTHS = [[4, '⅓'], [5, '5/12'], [6, '½'], [7, '7/12'], [8, '⅔'], [12, 'Full']]
 

@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { C } from './theme'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { accOf, currentState, dow, groupSum, money, plain, stats, todayStr, WD } from './utils'
 import { Equity3D, Info, ResultScatter, StippleBars, VHead, replay } from './Viz'
 import { tipFor } from './help'
@@ -103,6 +103,7 @@ function Today({ trades, accounts, settings, go }) {
 
 export default function Dashboard({ trades, allTrades = trades, accounts = [], settings, setSettings, go }) {
   const s = stats(trades)
+  useEffect(() => { if (settings?.dashLayout && !settings.discAdded && !settings.dashLayout.some(b => b.id === 'discipline')) setSettings?.(x => ({ ...x, discAdded: true, dashLayout: [...x.dashLayout, { id: 'discipline', w: 6 }] })) }, [])
   // focus account: the open account you traded last
   const open = accounts.filter(isOpen)
   const lastT = [...allTrades].sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))).reverse().find(t => open.some(a => a.id === accOf(accounts, t)?.id))
@@ -159,6 +160,7 @@ export default function Dashboard({ trades, allTrades = trades, accounts = [], s
     weekday: () => <div className="card vcard"><VHead title="By weekday" /><StippleBars data={wd} /></div>,
     instrument: () => <div className="card vcard"><VHead title="By instrument" /><StippleBars data={instr} /></div>,
     setups: () => <div className="card vcard"><VHead title="By theory + model" /><StippleBars data={setups} /></div>,
+    discipline: () => <Discipline trades={allTrades} settings={settings} setSettings={setSettings} go={go} />,
     mistakes: () => mistakes.length ? (
       <div className="card vcard"><VHead title="Cost of mistakes" right={money(mistakes.reduce((a, m) => a + m.pnl, 0))} />
         <div className="grid g4">{mistakes.map(m => (
@@ -167,4 +169,25 @@ export default function Dashboard({ trades, allTrades = trades, accounts = [], s
             <small style={{ color: C.mut }}>{m.n} trades</small></div>))}</div></div>) : <div className="card vcard"><VHead title="Cost of mistakes" /><div className="note" style={{ padding: '14px 0 18px' }}>No mistakes tagged yet — tag them on trades to see what they cost.</div></div>,
   }
   return <Board blocks={blocks} settings={settings} setSettings={setSettings} />
+}
+
+// one number a month: what breaking your own system cost — trades tagged with a mistake, off-plan trades
+// and protocol cases that aren't linked to trades (linked ones are already counted through their trades)
+function Discipline({ trades, settings, setSettings, go }) {
+  const inc = settings?.incidents || [], now = new Date(), key = d => d.slice(0, 7)
+  const m0 = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`, pm = new Date(now.getFullYear(), now.getMonth() - 1, 1), m1 = `${pm.getFullYear()}-${String(pm.getMonth() + 1).padStart(2, '0')}`
+  const linked = new Set(inc.flatMap(c => c.trades || []))
+  const calc = m => { const ts = trades.filter(t => t.date && key(t.date) === m)
+    const mis = ts.filter(t => t.mistake && t.mistake !== 'None'), off = ts.filter(t => t.onPlan === 'no' && !(t.mistake && t.mistake !== 'None'))
+    const neg = l => Math.min(0, l.reduce((a, t) => a + (+t.pnl || 0), 0))
+    const cs = inc.filter(c => c.date && key(c.date) === m), csCost = -cs.filter(c => !(c.trades || []).length).reduce((a, c) => a + Math.abs(+c.cost || 0), 0)
+    const parts = [['Trades tagged with a mistake', neg(mis), mis.length], ['Off-plan trades', neg(off), off.length], ['Protocol cases (not linked to trades)', csCost, cs.length]]
+    return { total: parts.reduce((a, p) => a + p[1], 0), parts, cases: cs.length, n: mis.length + off.length } }
+  const a = calc(m0), b = calc(m1), last = inc.reduce((x, c) => c.date > x ? c.date : x, '')
+  const since = last ? Math.max(0, Math.round((new Date(todayStr()) - new Date(last)) / 864e5)) : null
+  return <div className="card vcard"><VHead title="Cost of discipline · this month" info="Losses from trades tagged with a mistake, off-plan trades and protocol cases. Linked cases are counted once, through their trades." right={b.total ? `last month ${money(b.total)}` : ''} />
+    <div className="disc"><b className={a.total < 0 ? 'neg' : ''}>{money(a.total)}</b>
+      <span>{a.total === 0 && !a.n && !a.cases ? 'Nothing broken this month.' : `${a.n} trades · ${a.cases} cases`}{since != null ? ` · ${since} days since the last case` : ''}</span></div>
+    <div className="disc-parts">{a.parts.map(([l, v, n]) => <div key={l}><span>{l}</span><small>{n}</small><b className={v < 0 ? 'neg' : ''}>{money(v)}</b></div>)}</div>
+    <div className="vfoot"><button className="btn sm" onClick={() => { setSettings?.(s => ({ ...s, journalView: 'protocol' })); go?.('journal') }}>Open the protocol</button></div></div>
 }

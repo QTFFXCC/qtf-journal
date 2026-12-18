@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { getLang } from './i18n'
 import { money, todayStr } from './utils'
 import { DEFAULT_RULES } from './risk'
+import { Thread } from './Thread'
 
 // Journal → Protocol: what to do when you break your own system. One card per problem:
 // 01 cause (inside you / outside — the external factors), 02 how it unfolds (the chain and its early signs),
@@ -113,14 +114,25 @@ const CORE = [
 ]
 
 const Arrow = () => <span className="pr-arrow" aria-hidden>→</span>
-const blank = id => ({ date: todayStr(), problem: id, trig: [], cost: '', what: '', change: '' })
+const blank = id => ({ date: todayStr(), problem: id, trig: [], trades: [], cost: '', what: '', change: '' })
+const addD = (d, n) => { const x = new Date(d + 'T12:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10) }
+export const reviewsDue = rules => rules.filter(r => r.from === 'protocol' && !r.reviewed && r.added && addD(r.added, 14) <= todayStr())
 
-export default function Protocol({ trades = [], settings, setSettings, readOnly }) {
+export default function Protocol({ trades = [], allTrades = trades, settings, setSettings, readOnly, comments }) {
   const [sel, setSel] = useState('tilt'), [form, setForm] = useState(null)
-  const p = BYID[sel], inc = settings?.incidents || []
+  const p = BYID[sel], inc = settings?.incidents || [], shared = !!settings?.shareCases
   const rules = settings?.rules?.length ? settings.rules : DEFAULT_RULES
   const has = t => rules.some(r => r.text.trim().toLowerCase() === t.trim().toLowerCase())
-  const addRule = t => setSettings?.(s => { const list = s.rules?.length ? s.rules : DEFAULT_RULES; return list.some(r => r.text === t) ? s : { ...s, rules: [...list, { id: 'r' + Date.now().toString(36), text: t }] } })
+  const addRule = (t, problem) => setSettings?.(s => { const list = s.rules?.length ? s.rules : DEFAULT_RULES; return list.some(r => r.text === t) ? s : { ...s, rules: [...list, { id: 'r' + Date.now().toString(36), text: t, from: 'protocol', problem, added: todayStr() }] } })
+  // rules added from the protocol come up for review 14 days later: did cases of that problem drop?
+  const due = reviewsDue(rules)
+  const caseCount = (problem, from, to) => inc.filter(c => c.problem === problem && c.date >= from && c.date < to).length
+  const review = (id, verdict) => setSettings?.(s => { const list = s.rules?.length ? s.rules : DEFAULT_RULES
+    return { ...s, rules: verdict === 'drop' ? list.filter(r => r.id !== id) : list.map(r => r.id === id ? { ...r, reviewed: verdict, reviewedAt: todayStr() } : r) } })
+  const dayTrades = form ? allTrades.filter(t => t.date === form.date).sort((a, b) => (a.time || '').localeCompare(b.time || '')) : []
+  const pickTrade = id => setForm(f => { const ids = (f.trades || []).includes(id) ? f.trades.filter(x => x !== id) : [...(f.trades || []), id]
+    const sum = allTrades.filter(t => ids.includes(t.id)).reduce((a, t) => a + (+t.pnl || 0), 0)
+    return { ...f, trades: ids, cost: ids.length ? String(Math.max(0, -sum).toFixed(0)) : f.cost } })
 
   // cost from your own trades tagged with the matching mistake
   const tagged = useMemo(() => { const m = {}; trades.forEach(t => { if (t.mistake && t.mistake !== 'None') { const x = (m[t.mistake] ||= { n: 0, pnl: 0 }); x.n++; x.pnl += +t.pnl || 0 } }); return m }, [trades])
@@ -135,16 +147,28 @@ export default function Protocol({ trades = [], settings, setSettings, readOnly 
 
   const save = () => { if (!form) return; const c = { ...form, id: form.id || 'i' + Date.now().toString(36), cost: Math.abs(+form.cost || 0) }
     setSettings?.(s => { const list = s.incidents || []; return { ...s, incidents: list.some(x => x.id === c.id) ? list.map(x => x.id === c.id ? c : x) : [c, ...list] } })
-    if (form.change?.trim() && form.addRule) addRule(form.change.trim()); setForm(null) }
+    if (form.change?.trim() && form.addRule) addRule(form.change.trim(), form.problem); setForm(null) }
   const del = id => setSettings?.(s => ({ ...s, incidents: (s.incidents || []).filter(x => x.id !== id) }))
 
   const tg = p.mistake && tagged[p.mistake]
+  if (readOnly && !shared) return <div className="card empty">{ru() ? 'Ученик пока не открыл свои случаи ментору (Журнал → Протокол → «Показывать мои случаи ментору»).' : 'This student hasn’t shared their protocol cases yet (Journal → Protocol → “Show my cases to my mentor”).'}</div>
   return <div className="pr">
     <div className="card pr-head">
       <h3>{ru() ? 'Протокол решения проблем' : 'Problem-solving protocol'}</h3>
       <p className="note">{ru() ? 'Ошибка — это симптом. Сначала причина (часто снаружи), потом механизм, потом правило, которое закрывает дыру. Выбери, что случилось.' : 'A mistake is a symptom. First the cause (often outside you), then the mechanism, then a rule that closes the hole. Pick what happened.'}</p>
       <div className="pr-core">{CORE.map(([t, d], i) => <div key={i} className="pr-step"><b>{i + 1}</b><div><strong>{tx(t)}</strong><small>{tx(d)}</small></div></div>)}</div>
     </div>
+
+    {!readOnly && due.length > 0 && <div className="card pr-review">
+      <h3>{ru() ? 'Проверка правил — прошло 2 недели' : 'Rule review — 2 weeks are up'}</h3>
+      {due.map(r => { const b = caseCount(r.problem, addD(r.added, -14), r.added), a = caseCount(r.problem, r.added, addD(r.added, 14)), pr = BYID[r.problem]
+        return <div key={r.id} className="pr-rv">
+          <div><b>«{r.text}»</b><small>{ru() ? 'добавлено' : 'added'} {r.added}{pr ? ` · ${tx(pr.name)}` : ''}</small>
+            <small>{ru() ? `Случаев за 14 дней до: ${b} · после: ${a}` : `Cases 14 days before: ${b} · after: ${a}`} — {a < b ? (ru() ? 'стало меньше' : 'fewer') : a === b && a === 0 ? (ru() ? 'случаев не было' : 'none either way') : (ru() ? 'не помогло' : 'no change')}</small></div>
+          <div className="pr-rv-b"><button className="btn sm" onClick={() => review(r.id, 'keep')}>{ru() ? 'Работает — оставить' : 'Works — keep'}</button>
+            <button className="btn sm" onClick={() => review(r.id, 'revise')}>{ru() ? 'Пересмотрю' : 'Will revise'}</button>
+            <button className="btn sm" onClick={() => review(r.id, 'drop')}>{ru() ? 'Убрать' : 'Remove'}</button></div></div> })}
+    </div>}
 
     <div className="pr-pick" role="tablist">{P.map(x => <button key={x.id} role="tab" aria-selected={sel === x.id} className={'pr-chip' + (sel === x.id ? ' on' : '')} onClick={() => setSel(x.id)}>
       <span>{tx(x.name)}</span>{st.byP[x.id] ? <small>{st.byP[x.id]}× {ru() ? 'в журнале' : 'logged'}</small> : null}</button>)}</div>
@@ -174,7 +198,7 @@ export default function Protocol({ trades = [], settings, setSettings, readOnly 
           <div className="pr-box"><small className="pr-lbl">{ru() ? 'После — разбор' : 'After — the review'}</small><ol>{p.after.map((x, i) => <li key={i}>{tx(x)}</li>)}</ol></div>
           <div className="pr-box"><small className="pr-lbl">{ru() ? 'Система — чтобы не повторилось' : 'System — so it doesn’t repeat'}</small>
             <ul className="pr-rules">{p.rules.map((x, i) => { const t = tx(x), on = has(t); return <li key={i}><span>{t}</span>
-              {!readOnly && <button className="btn sm" disabled={on} onClick={() => addRule(t)} title={ru() ? 'Добавить в чек-лист «Мои правила»' : 'Add to the “My rules” checklist'}>{on ? (ru() ? 'в правилах' : 'in rules') : (ru() ? '+ в правила' : '+ to rules')}</button>}</li> })}</ul></div>
+              {!readOnly && <button className="btn sm" disabled={on} onClick={() => addRule(t, p.id)} title={ru() ? 'Добавить в чек-лист «Мои правила»' : 'Add to the “My rules” checklist'}>{on ? (ru() ? 'в правилах' : 'in rules') : (ru() ? '+ в правила' : '+ to rules')}</button>}</li> })}</ul></div>
         </div></div></section>
     </div>
 
@@ -185,6 +209,9 @@ export default function Protocol({ trades = [], settings, setSettings, readOnly 
         <div><label>{ru() ? 'Проблема' : 'Problem'}</label><select className="inp" value={form.problem} onChange={e => setForm({ ...form, problem: e.target.value })}>{P.map(x => <option key={x.id} value={x.id}>{tx(x.name)}</option>)}</select></div>
         <div><label>{ru() ? 'Сколько стоило, $' : 'What it cost, $'}</label><input className="inp" inputMode="decimal" value={form.cost} onChange={e => setForm({ ...form, cost: e.target.value.replace(/[^\d.]/g, '') })} placeholder="0" /></div>
       </div>
+      {dayTrades.length > 0 && <><label className="pr-lbl">{ru() ? 'Сделки этого случая — стоимость посчитается сама' : 'Trades in this case — the cost adds up by itself'}</label>
+        <div className="pr-trades">{dayTrades.map(t => { const on = (form.trades || []).includes(t.id); return <button key={t.id} className={'pr-tr' + (on ? ' on' : '')} aria-pressed={on} onClick={() => pickTrade(t.id)}>
+          <span>{t.time || '—'}</span><span>{t.instr}{t.mistake && t.mistake !== 'None' ? ' · ' + t.mistake : ''}</span><b className={+t.pnl >= 0 ? 'win' : 'loss'}>{money(+t.pnl || 0)}</b></button> })}</div></>}
       <label className="pr-lbl">{ru() ? 'Что было снаружи и внутри — отметь всё, что подходит' : 'What was going on — tick all that fit'}</label>
       <div className="pr-trig">{[...new Set([...BYID[form.problem].trig, ...Object.keys(TRIG)])].map(k => { const on = form.trig.includes(k); return <button key={k} className={'pr-t' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setForm({ ...form, trig: on ? form.trig.filter(x => x !== k) : [...form.trig, k] })}>{tx(TRIG[k])}</button> })}</div>
       <div className="form" style={{ gridTemplateColumns: '1fr' }}>
@@ -196,7 +223,8 @@ export default function Protocol({ trades = [], settings, setSettings, readOnly 
     </div>}
 
     <div className="card">
-      <h3>{ru() ? 'Мои случаи' : 'My cases'}</h3>
+      <div className="pr-cases-h"><h3>{readOnly ? (ru() ? 'Случаи ученика' : 'Student’s cases') : (ru() ? 'Мои случаи' : 'My cases')}</h3>
+        {!readOnly && comments && <label className="pr-check" style={{ margin: 0 }}><input type="checkbox" checked={shared} onChange={e => setSettings?.(s => ({ ...s, shareCases: e.target.checked }))} /> {ru() ? 'Показывать мои случаи ментору' : 'Show my cases to my mentor'}</label>}</div>
       {!inc.length ? <p className="note">{ru() ? 'Пока пусто. Записывай каждый случай — через месяц станет видно, какая проблема и какой внешний фактор стоят тебе больше всего.' : 'Nothing yet. Log every case — in a month you’ll see which problem and which outside factor cost you the most.'}</p> : <>
         <div className="pr-stats">
           <div><small>{ru() ? 'Случаев' : 'Cases'}</small><b>{inc.length}</b></div>
@@ -209,8 +237,10 @@ export default function Protocol({ trades = [], settings, setSettings, readOnly 
           <div className="pr-item-h"><b>{c.date}</b><span>{tx(BYID[c.problem]?.name)}</span>{c.cost ? <span className="pr-cost">{money(-c.cost)}</span> : null}
             {!readOnly && <span className="pr-act"><button className="btn sm" onClick={() => setForm({ ...blank(c.problem), ...c })}>{ru() ? 'Изменить' : 'Edit'}</button><button className="btn sm" aria-label={ru() ? 'Удалить' : 'Delete'} onClick={() => del(c.id)}>×</button></span>}</div>
           {c.trig?.length ? <div className="pr-tags">{c.trig.map(t => <span key={t} className="tag">{tx(TRIG[t])}</span>)}</div> : null}
+          {c.trades?.length ? <small className="pr-linked">{c.trades.length} {ru() ? 'сделок привязано' : 'trades linked'}</small> : null}
           {c.what && <p>{c.what}</p>}
           {c.change && <p className="pr-change">→ {c.change}</p>}
+          {comments && shared && <Thread c={comments} type="case" id={c.id} compact title={readOnly ? (ru() ? 'Комментарий к случаю' : 'Comment on this case') : (ru() ? 'Ментор' : 'Mentor')} placeholder={readOnly ? (ru() ? 'Что заметить в этом случае?' : 'What should they notice here?') : (ru() ? 'Ответить ментору…' : 'Reply to your mentor…')} />}
         </div>)}</div></>}
     </div>
   </div>

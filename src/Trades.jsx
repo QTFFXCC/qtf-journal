@@ -178,6 +178,9 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
   const [t, setT] = useState({ tags: [], mae: '', mfe: '', maeR: '', mfeR: '', holdMin: '', fees: '', ...init, accountId: init.accountId || accounts.find(a => a.name === init.account)?.id || '' })
   const set = (k, v) => setT(p => ({ ...p, [k]: v }))
   const [addT, setAddT] = useState(false)
+  // R is required: typed, or worked out from entry / stop / P&L
+  const rEff = t.r !== '' && t.r != null && isFinite(+t.r) ? +t.r : calcR(t), needR = !readOnly && rEff == null
+  const riskDef = +(settings?.risk?.maxRisk || 0)
   const auto = () => {
     const gross = calcPnl(t); if (gross === null) return
     const fees = t.fees !== '' ? +t.fees : +((comm?.[t.instr] || 0) * (+t.qty || 1)).toFixed(2)
@@ -207,7 +210,9 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
         {accounts.some(a => !isOpenAcc(a)) && <optgroup label="Closed">{accounts.filter(a => !isOpenAcc(a)).map(a => <option key={a.id} value={a.id}>{a.name}</option>)}</optgroup>}</select>
 </> : <input className="inp" value={t.account} placeholder="Add accounts in Accounts tab" onChange={e => set('account', e.target.value)} />}</div>
       <div><label>Net P&L $ (after fees)</label><PnlField value={t.pnl} onChange={v => set('pnl', v)} /></div>
-      {pick('r', 'Result, R', [-1, -0.5, 0, 0.5, 1, 1.5, 2, 3])}
+      <div className={needR ? 'need-r' : ''}>{pick('r', 'Result, R — required', [-1, -0.5, 0, 0.5, 1, 1.5, 2, 3])}
+        {needR && <div className="need-r-msg">{riskDef > 0 && t.pnl !== '' ? <button type="button" className="btn sm" onClick={() => set('r', +(+t.pnl / riskDef).toFixed(2))}>= P&L ÷ ${riskDef} risk</button> : null}
+          <small>Enter R (or entry and stop in details) — without R the trade can’t be compared or reviewed.</small></div>}</div>
       {pick('maeR', 'MAE, R — went against you', [0.1, 0.25, 0.5, 0.75, 1])}
       {pick('mfeR', 'MFE, R — went in your favor', [0.25, 0.5, 0.75, 1, 1.5, 2, 3])}
       <div className="full"><label>Setup</label><SetupBuilder t={t} setT={setT} dims={dims} /></div>
@@ -239,7 +244,7 @@ function Form({ init, accounts, known, comm, dims, settings, setSettings, allTra
       {readOnly ? <button className="btn" onClick={onClose}>Close</button> : <>
       {!isNew && <button className="btn danger" onClick={() => confirm('Delete this trade?') && onDelete(t.id)}>Delete</button>}
       <button className="btn" onClick={onClose}>Cancel</button>
-      <button className="btn primary" onClick={() => onSave({ ...t, pnl: t.pnl === '' ? 0 : +t.pnl, fees: t.fees === '' ? '' : +t.fees, r: t.r === '' || t.r == null ? '' : +t.r, maeR: t.maeR === '' || t.maeR == null ? '' : Math.abs(+t.maeR), mfeR: t.mfeR === '' || t.mfeR == null ? '' : Math.abs(+t.mfeR) })}>Save</button></>}</div>
+      <button className="btn primary" disabled={needR} title={needR ? 'Enter the result in R first' : undefined} onClick={() => !needR && onSave({ ...t, pnl: t.pnl === '' ? 0 : +t.pnl, fees: t.fees === '' ? '' : +t.fees, r: rEff, maeR: t.maeR === '' || t.maeR == null ? '' : Math.abs(+t.maeR), mfeR: t.mfeR === '' || t.mfeR == null ? '' : Math.abs(+t.mfeR) })}>Save</button></>}</div>
   </>
 }
 

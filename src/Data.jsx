@@ -93,7 +93,8 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
                 {on && <div className="ntf-l">{[['comment', 'New comments'], ['assignment', 'New homework'], ['review', 'Homework reviewed'], ['recording', 'New lesson recordings'], ['submission', 'A student submitted homework (mentors)']].map(([k, l]) =>
                   <label key={k} className="bt-check"><input type="checkbox" checked={N[k] !== false} onChange={e => setN(k, e.target.checked)} /> {l}</label>)}</div>}
                 <div className="note" style={{ marginTop: 6 }}>Sent from notify@mail.qprime.studio to the email you sign in with.</div>
-                {on && <TestMail />}</div> })()}</div>
+                {on && <TestMail />}
+                <LifeMail settings={settings} setSettings={setSettings} /></div> })()}</div>
           <div><label>Sound effects</label>
             <div className="seg">{[[true, 'On'], [false, 'Off']].map(([v, l]) => <button key={l} className={(settings.sfx !== false) === v ? 'on' : ''} onClick={() => S('sfx', v)}>{l}</button>)}</div></div>
           <div><label>Language</label>
@@ -109,6 +110,18 @@ export default function Data({ trades, setTrades, accounts, setAccounts, days, s
       <div className="card"><h3>Danger zone</h3><p className="note">Delete all trades, accounts and journal days.</p>
         <button className="btn danger" onClick={() => confirm('Delete EVERYTHING? A backup downloads first.') && (backup(), setTrades([]), setAccounts([]), setDays([]))}>Wipe journal</button></div>
     </div>)
+}
+
+// Life — morning digest by email: tasks, countdowns, habits and unpaid bills, every day ≈ 07:00 Tashkent (02:00 UTC)
+function LifeMail({ settings, setSettings }) {
+  const M = settings.lifeMail || {}, [st, setSt] = useState('')
+  const set = on => setSettings(s => ({ ...s, lifeMail: { ...(s.lifeMail || {}), on, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Tashkent' } }))
+  const test = async () => { setSt('…'); try { const { sb } = await import('./cloud'); const { data } = await sb.auth.getSession()
+    const r = await fetch('/api/life', { method: 'POST', headers: { authorization: 'Bearer ' + (data.session?.access_token || '') } }); const j = await r.json().catch(() => ({}))
+    setSt(j.sent ? 'Sent — check your inbox.' : j.empty ? 'Nothing for today yet — add tasks, habits or bills first.' : 'Failed: ' + (j.error || r.status)) } catch (e) { setSt('Failed: ' + e.message) } }
+  return <div className="lifemail"><label className="bt-check"><input type="checkbox" checked={!!M.on} onChange={e => set(e.target.checked)} /> Life — morning digest: tasks, countdowns, habits and unpaid bills</label>
+    <div className="note">Every morning around 07:00 Tashkent (02:00 UTC). Nothing to show — no email.</div>
+    <div style={{ marginTop: 6, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><button type="button" className="btn sm" onClick={test}>Send me today’s digest</button>{st && <span className="note">{st}</span>}</div></div>
 }
 
 function TestMail() {

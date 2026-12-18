@@ -5,12 +5,13 @@ import { motion } from 'framer-motion'
 import { C } from './theme'
 import { DEFAULT_RULES } from './risk'
 import { RulesEditor } from './Rules'
-import Protocol from './Protocol'
+import Protocol, { reviewsDue } from './Protocol'
 import { setupCode } from './setup'
 import { fadeUp, Tile } from './ui'
 import { money, parseDay, todayStr, tone, ymd } from './utils'
 
 const BIAS = ['Long', 'Short', 'Neutral', 'No trade']
+const SLEEP = [[5, '≤5 h'], [6, '6 h'], [7, '7 h'], [8, '8 h'], [9, '9+ h']], PRESS = [[0, 'None'], [1, 'Some'], [2, 'High']]
 const fmtDay = d => parseDay(d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 
 function Scale({ value, onChange, label }) {
@@ -25,11 +26,11 @@ export default function Journal(props) {
   if (readOnly) return <JournalDays {...props} />
   return <div>
     <div className="seg pviews" role="tablist">{[['days', 'Days'], ['rules', 'Rules'], ['protocol', 'Protocol']].map(([k, l]) => <button key={k} role="tab" aria-selected={view === k} className={view === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}</div>
-    {view === 'rules' ? <RulesEditor settings={settings} setSettings={setSettings} /> : view === 'protocol' ? <Protocol trades={props.trades} settings={settings} setSettings={setSettings} /> : <JournalDays {...props} />}
+    {view === 'rules' ? <RulesEditor settings={settings} setSettings={setSettings} /> : view === 'protocol' ? <Protocol trades={props.trades} allTrades={props.allTrades} settings={settings} setSettings={setSettings} comments={props.comments} /> : <JournalDays {...props} />}
   </div>
 }
 
-function JournalDays({ trades, allTrades, days, setDays, settings, readOnly, comments }) {
+function JournalDays({ trades, allTrades, days, setDays, settings, setSettings, readOnly, comments }) {
   const rules = settings?.rules?.length ? settings.rules : DEFAULT_RULES
   const [sel, setSel] = useState(todayStr())
   const byDate = useMemo(() => { const m = {}; allTrades.forEach(t => { (m[t.date] ||= []).push(t) }); return m }, [allTrades])
@@ -54,8 +55,11 @@ function JournalDays({ trades, allTrades, days, setDays, settings, readOnly, com
   const withPlan = filled.filter(d => d.plan?.trim()), noPlan = filled.filter(d => !d.plan?.trim())
   const adherence = rules.map(r => ({ ...r, pct: filled.length ? filled.filter(d => d.rules?.[r.id]).length / filled.length * 100 : 0 }))
 
+  const due = readOnly ? [] : reviewsDue(rules)
   return (
     <div>
+      {due.length > 0 && <div className="card pr-due"><span>{due.length === 1 ? 'A rule from the protocol is due for its 2-week review' : `${due.length} rules from the protocol are due for their 2-week review`}</span>
+        <button className="btn sm" onClick={() => setSettings?.(s => ({ ...s, journalView: 'protocol' }))}>Review</button></div>}
       {filled.length > 0 && <div className="grid g4" style={{ marginBottom: 14 }}>
         <Tile i={0} label="Days journaled" value={filled.length} fmt={v => v.toFixed(0)} sub={`${allKept.length} with every rule kept`} />
         <Tile i={1} label="Avg P&L — all rules kept" value={avg(allKept)} fmt={v => money(v)} color={tone(avg(allKept))} sub={`${allKept.length} days`} />
@@ -74,6 +78,13 @@ function JournalDays({ trades, allTrades, days, setDays, settings, readOnly, com
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{fmtDay(sel)}{sel === todayStr() ? ' · today' : ''}</h2>
             <span className="note">{dayTrades.length} trades · <b className={tone(dayPnl)}>{money(dayPnl)}</b></span></div>
           <fieldset className="rofs" disabled={readOnly}><div className="form">
+            <div className="full checkin"><label>Pre-session check-in — 10 seconds, before the first trade</label>
+              <div className="ci-row">
+                <div><small>Sleep</small><div className="ci-opts">{SLEEP.map(([v, l]) => <button key={v} className={cur.sleep === v ? 'on' : ''} aria-pressed={cur.sleep === v} onClick={() => upd({ sleep: cur.sleep === v ? undefined : v })}>{l}</button>)}</div></div>
+                <div><small>Money pressure</small><div className="ci-opts">{PRESS.map(([v, l]) => <button key={v} className={cur.press === v ? 'on' : ''} aria-pressed={cur.press === v} onClick={() => upd({ press: cur.press === v ? undefined : v })}>{l}</button>)}</div></div>
+                <div><small>High-impact news in my window</small><div className="ci-opts">{[[0, 'No'], [1, 'Yes']].map(([v, l]) => <button key={v} className={cur.news === v ? 'on' : ''} aria-pressed={cur.news === v} onClick={() => upd({ news: cur.news === v ? undefined : v })}>{l}</button>)}</div></div>
+              </div>
+              <input className="inp" style={{ marginTop: 8 }} value={cur.outside || ''} onChange={e => upd({ outside: e.target.value })} placeholder="Anything outside trading weighing on you today? (optional)" aria-label="Outside factors" /></div>
             <div className="full"><label>Pre-session plan — bias, levels, which setups, max trades</label><textarea className="inp" rows="4" value={cur.plan} onChange={e => upd({ plan: e.target.value })} /></div>
             <div><label>Bias</label><div className="seg">{BIAS.map(b => <button key={b} style={{ background: cur.bias === b ? 'rgba(255,255,255,.14)' : undefined, color: cur.bias === b ? '#fff' : undefined }} onClick={() => upd({ bias: cur.bias === b ? '' : b })}>{b}</button>)}</div></div>
             <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap' }}><Scale label="Mood" value={cur.mood} onChange={v => upd({ mood: v })} /><Scale label="Focus" value={cur.focus} onChange={v => upd({ focus: v })} /></div>
@@ -92,9 +103,34 @@ function JournalDays({ trades, allTrades, days, setDays, settings, readOnly, com
           {comments && <Thread c={comments} type="day" id={sel} title={readOnly ? 'Feedback on this day' : 'Mentor feedback'} placeholder={readOnly ? 'Comment on their plan or review…' : 'Reply or ask your mentor…'} />}
         </motion.div>
       </div>
+      <CheckinStats days={days} byDate={byDate} incidents={settings?.incidents || []} />
       {filled.length > 0 && <motion.div className="card mt"><h3>Rule adherence</h3>
         <div style={{ display: 'grid', gap: 10 }}>{adherence.map(r => <div key={r.id}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13 }}><span>{r.text}</span><b>{r.pct.toFixed(0)}%</b></div>
           <div className="bar" style={{ height: 5, marginTop: 4 }}><div style={{ width: r.pct + '%', background: r.pct >= 80 ? C.win : r.pct >= 50 ? C.warn : C.loss }} /></div></div>)}</div></motion.div>}
     </div>)
+}
+
+// how your state before the session lines up with the result: sleep, money pressure, news, mood
+function CheckinStats({ days, byDate, incidents }) {
+  const rows = useMemo(() => {
+    const ds = days.filter(d => d.sleep != null || d.press != null || d.news != null || d.mood)
+    const caseN = {}; incidents.forEach(c => { caseN[c.date] = (caseN[c.date] || 0) + 1 })
+    const agg = list => { const tr = list.flatMap(d => byDate[d.id] || []), rs = tr.filter(t => t.r !== '' && t.r != null && isFinite(+t.r))
+      return { n: list.length, pnl: list.length ? list.reduce((a, d) => a + (byDate[d.id] || []).reduce((x, t) => x + (+t.pnl || 0), 0), 0) / list.length : 0, r: rs.length ? rs.reduce((a, t) => a + +t.r, 0) / rs.length : null, rn: rs.length, cases: list.reduce((a, d) => a + (caseN[d.id] || 0), 0) } }
+    const pair = (label, a, b, la, lb) => ({ label, a: { l: la, ...agg(ds.filter(a)) }, b: { l: lb, ...agg(ds.filter(b)) } })
+    return { n: ds.length, list: [
+      pair('Sleep', d => d.sleep != null && d.sleep < 7, d => d.sleep >= 7, 'under 7 h', '7 h +'),
+      pair('Money pressure', d => d.press >= 1, d => d.press === 0, 'some / high', 'none'),
+      pair('High-impact news', d => d.news === 1, d => d.news === 0, 'yes', 'no'),
+      pair('Mood', d => d.mood && d.mood <= 2, d => d.mood >= 4, '1–2', '4–5'),
+    ].filter(p => p.a.n || p.b.n) }
+  }, [days, byDate, incidents])
+  if (!rows.n) return null
+  const cell = x => <td><b className={tone(x.pnl)}>{x.n ? money(x.pnl) : '—'}</b><small>{x.n} d · {x.r == null ? '— R' : (x.r >= 0 ? '+' : '') + x.r.toFixed(2) + ' R'}{x.cases ? ` · ${x.cases} cases` : ''}</small></td>
+  return <motion.div className="card mt"><h3>Check-in vs results</h3>
+    <p className="note">Avg P&L per day and avg R per trade by how you started the day. Cases = protocol cases logged on those days. Under ~10 days per side is not conclusive.</p>
+    <div className="tscroll"><table className="ci-table"><thead><tr><th></th><th>Worse state</th><th>Better state</th></tr></thead>
+      <tbody>{rows.list.map(p => <tr key={p.label}><th>{p.label}<small>{`${p.a.l} vs ${p.b.l}`}</small></th>{cell(p.a)}{cell(p.b)}</tr>)}</tbody></table></div>
+  </motion.div>
 }

@@ -69,6 +69,7 @@ function Overview({ trades, accounts = [], settings }) {
           <Tile i={14} label="Expectancy — off plan" value={sf.expectancy} fmt={v => money(v)} color={sf.expectancy >= 0 ? 'pos' : 'neg'} sub={`${sf.winrate.toFixed(0)}% win · PF ${isFinite(sf.pf) ? sf.pf.toFixed(2) : '∞'}`} />
           <Tile i={15} label="Net P&L of off-plan trades" value={sf.total} fmt={v => money(v)} color={sf.total >= 0 ? 'pos' : 'neg'} sub="what deviating from the plan cost or made" />
         </div> })()}
+      <AfterStreak trades={trades} />
       <div className="grid g2 mt">
         <div className="card vcard"><VHead title="Drawdown (underwater)" right={a.under.length ? money(Math.min(...a.under.map(d => d.dd))) : ''} />
           <StippleLines series={[{ name: 'Drawdown', data: a.under.map(d => d.dd), main: true }]} labels={a.under.map(d => '#' + d.i)} height={240} /></div>
@@ -86,4 +87,21 @@ function Overview({ trades, accounts = [], settings }) {
         <div className="card vcard"><VHead title="P&L by hour · New York time" /><StippleBars data={hours} height={260} /></div>
       </div>
     </div>)
+}
+
+// the next trade after a run of wins or losses on the same day — tilt and euphoria show up here in numbers
+function AfterStreak({ trades }) {
+  const sorted = [...trades].filter(t => t.date).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
+  const B = [['first', 'First trade of the day'], ['w1', 'After 1 win'], ['w2', 'After 2+ wins in a row'], ['l1', 'After 1 loss'], ['l2', 'After 2+ losses in a row']], g = Object.fromEntries(B.map(([k]) => [k, []]))
+  let day = '', run = 0
+  for (const t of sorted) { if (t.date !== day) { day = t.date; run = 0 }
+    g[run === 0 ? 'first' : run === 1 ? 'w1' : run >= 2 ? 'w2' : run === -1 ? 'l1' : 'l2'].push(t)
+    const p = +t.pnl || 0; run = p > 0 ? (run > 0 ? run + 1 : 1) : p < 0 ? (run < 0 ? run - 1 : -1) : run }
+  const rows = B.map(([k, l]) => { const ts = g[k], st = stats(ts), rs = ts.filter(t => t.r !== '' && t.r != null && isFinite(+t.r)); return { k, l, n: ts.length, st, r: rs.length ? rs.reduce((a, t) => a + +t.r, 0) / rs.length : null } })
+  if (rows.filter(r => r.k !== 'first' && r.n).length === 0) return null
+  return <motion.div className="card mt"><h3>After a streak · same day</h3>
+    <p className="note">How the next trade does after wins or losses in a row on the same day. Worse results after 2+ losses point to tilt; after 2+ wins, to euphoria. Under ~20 trades in a row of the table is not conclusive.</p>
+    <div style={{ overflowX: 'auto' }}><table><thead><tr><th>Situation</th><th>Trades</th><th>Win rate</th><th>Avg R</th><th>Expect.</th><th>P&L</th></tr></thead><tbody>
+      {rows.map(r => <tr key={r.k} style={{ cursor: 'default' }}><td>{r.l}</td><td>{r.n}</td><td>{r.n ? r.st.winrate.toFixed(0) + '%' : '—'}</td><td className={tone(r.r || 0)}>{r.r == null ? '—' : r.r.toFixed(2)}</td><td className={tone(r.st.expectancy)}>{r.n ? money(r.st.expectancy) : '—'}</td><td className={tone(r.st.total)}>{r.n ? money(r.st.total) : '—'}</td></tr>)}
+    </tbody></table></div></motion.div>
 }

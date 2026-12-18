@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { sfx } from './sfx'
 import { MONTHS, todayStr, uid, ymd } from './utils'
 import { Info, StippleBars, VHead } from './Viz'
+import { startTicker, tick, timer } from './focusTimer'
 
 // Planner: one app for tasks, a calendar, the Eisenhower matrix, goals, a focus timer and countdowns.
 // Everything is one private collection; each item has a kind: task | goal | count | focus.
@@ -23,24 +24,6 @@ function parseQuick(text) {
   return { title: t.replace(/\s+/g, ' ').trim(), imp, urg, due }
 }
 
-// ——— focus timer: lives outside React so it keeps running while you switch pages ———
-const timer = { mode: 'focus', len: 25 * 60, left: 25 * 60, end: 0, running: false, taskId: '', subs: new Set() }
-const tick = () => timer.subs.forEach(f => f())
-let ticking = 0
-function startTicker(onDone) {
-  clearInterval(ticking)
-  ticking = setInterval(() => {
-    if (!timer.running) return
-    timer.left = Math.max(0, Math.round((timer.end - Date.now()) / 1000))
-    document.title = `${String(Math.floor(timer.left / 60)).padStart(2, '0')}:${String(timer.left % 60).padStart(2, '0')} · ${timer.mode === 'focus' ? 'Focus' : 'Break'}`
-    if (timer.left <= 0) { timer.running = false; document.title = 'QTF Journal'; onDone?.(); chime() }
-    tick()
-  }, 250)
-}
-function chime() {
-  try { const a = new (window.AudioContext || window.webkitAudioContext)(); [0, .18, .36].forEach((t, i) => { const o = a.createOscillator(), g = a.createGain(); o.frequency.value = [660, 880, 990][i]; g.gain.setValueAtTime(.0001, a.currentTime + t); g.gain.exponentialRampToValueAtTime(.2, a.currentTime + t + .02); g.gain.exponentialRampToValueAtTime(.0001, a.currentTime + t + .5); o.connect(g).connect(a.destination); o.start(a.currentTime + t); o.stop(a.currentTime + t + .55) }) } catch {}
-  try { if (Notification?.permission === 'granted') new Notification(timer.mode === 'focus' ? 'Focus session done' : 'Break over', { body: timer.mode === 'focus' ? 'Take a short break.' : 'Back to it.' }) } catch {}
-}
 function useTimer() { const [, f] = useState(0); useEffect(() => { const s = () => f(x => x + 1); timer.subs.add(s); return () => timer.subs.delete(s) }, []); return timer }
 
 export default function Planner({ plans = [], setPlans, settings, setSettings }) {
@@ -92,7 +75,7 @@ function TaskRow({ t, toggle, del, patch, goals, go, compact }) {
     <span className="ttitle">{t.title}{g && <small>↳ {g.title}</small>}</span>
     {!compact && t.imp && <i className="tb">I</i>}{!compact && t.urg && <i className="tb">U</i>}
     {t.due && <span className={'tdue' + (!t.done && t.due < today ? ' late' : '')}>{nice(t.due)}</span>}
-    {!compact && !t.done && <button className="lk-x" title="Focus on this" aria-label={'Focus on ' + t.title} onClick={() => { timer.taskId = t.id; go('focus') }}>◷</button>}
+    {!compact && !t.done && <button className="lk-x" title="Focus on this" aria-label={'Focus on ' + t.title} onClick={() => { timer.taskId = t.id; tick(); go('focus') }}>◷</button>}
     <button className="lk-x" aria-label={'Delete ' + t.title} onClick={() => del(t.id)}>×</button>
   </div>
 }
@@ -194,8 +177,14 @@ function Focus(C) {
   const { tasks, focus, put, settings, setSettings } = C, T = useTimer(), F = settings.focus || { focus: 25, short: 5, long: 15 }
   const setLen = (mode, min) => { if (T.running) return; T.mode = mode; T.len = T.left = min * 60; tick() }
   useEffect(() => { if (!T.running && T.left === T.len) { T.len = T.left = (F[T.mode] || 25) * 60; tick() } }, [F.focus, F.short, F.long])
-  const done = () => { if (T.mode === 'focus') { put({ id: uid(), kind: 'focus', date: todayStr(), at: new Date().toTimeString().slice(0, 5), minutes: Math.round(T.len / 60), taskId: T.taskId }); const n = focus.filter(f => f.date === todayStr()).length + 1; T.mode = n % 4 === 0 ? 'long' : 'short' } else T.mode = 'focus'; T.len = T.left = (F[T.mode] || 5) * 60; tick() }
-  const start = () => { if (T.left <= 0) T.left = T.len; T.end = Date.now() + T.left * 1000; T.running = true; startTicker(done); tick(); if (window.Notification?.permission === 'default') Notification.requestPermission().catch(() => {}) }
+  // one finished session (now, or one that ran out while the page was closed): log focus time, then move to the next phase
+  const complete = info => {
+    if (info.mode === 'focus') { put({ id: uid(), kind: 'focus', date: info.date || todayStr(), at: info.at || new Date().toTimeString().slice(0, 5), minutes: info.minutes, taskId: info.taskId }); const n = focus.filter(f => f.date === todayStr()).length + 1; T.mode = n % 4 === 0 ? 'long' : 'short' } else T.mode = 'focus'
+    T.pending = null; T.len = T.left = (F[T.mode] || 5) * 60; tick() }
+  const ref = useRef(complete); ref.current = complete
+  useEffect(() => { T.onDone = info => ref.current(info); if (T.pending) ref.current(T.pending) }, [])
+  const done = () => complete({ mode: T.mode, minutes: Math.round(T.len / 60), taskId: T.taskId })
+  const start = () => { if (T.left <= 0) T.left = T.len; T.end = Date.now() + T.left * 1000; T.running = true; startTicker(); tick(); if (window.Notification?.permission === 'default') Notification.requestPermission().catch(() => {}) }
   const pause = () => { T.running = false; T.left = Math.max(0, Math.round((T.end - Date.now()) / 1000)); document.title = 'QTF Journal'; tick() }
   const reset = () => { T.running = false; T.left = T.len; document.title = 'QTF Journal'; tick() }
   const mm = String(Math.floor(T.left / 60)).padStart(2, '0'), ss = String(T.left % 60).padStart(2, '0'), p = 1 - T.left / T.len

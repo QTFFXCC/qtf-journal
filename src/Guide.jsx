@@ -23,6 +23,7 @@ const SECTIONS = [
   ['Journal & rules', [
     'Journal: write the plan before the session, tick your rules after it. Analytics then compares P&L on days you kept vs broke them.',
     'Journal → Rules: “My rules” is your daily checklist; risk rules are hard limits (trades/day, daily loss, loss streak) that warn you live. Commissions live in Trades → ⚙ Commissions.',
+    'Journal: tick a 10-second check-in before the session (sleep, money pressure, news). “Check-in vs results” then shows how your state lines up with P&L and R.',
     'Journal → Protocol: when you break your system (tilt, euphoria, buying accounts off-plan, trading when you shouldn’t…) pick the problem — cause, how it unfolds and what to do now, after and for good. “+ to rules” sends a fix into your checklist; log each case to see which outside factor costs you most.',
   ]],
   ['Services · economic calendar', [
@@ -52,6 +53,7 @@ const SECTIONS = [
     'Budgets: set a monthly limit per category; Month pace tells you where you’ll land at today’s spending rate.',
     'Recurring bills: add rent and subscriptions once, tick them off each month.',
     'Money and Habits are private — mentors never see them.',
+    'Data & settings → Email notifications → Life: a morning digest of tasks, countdowns, habits and unpaid bills.',
   ]],
   ['Habits', [
     'Add a habit and choose which weekdays it’s due. Tap the dots to check days in or out.',
