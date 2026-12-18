@@ -1,23 +1,32 @@
 // QTF Props — the data. One firm, several programs (one per market: cfd | futures | perps).
-// Each program has four scores 0–100 (higher = better for the trader) and one line of reasoning per score.
-// To add a firm: copy a block, fill it, set `checked` to the day you read the firm's own pages.
-// To overrule the formula: `override: { tier: 'B', why: { en: '…', ru: '…' } }` on a program.
+// Six criteria 0–100 (higher = better for the trader). FTMO and FundedNext carry full write-ups here;
+// every other firm comes from catalog.js (facts from propfirmmatch.com and the firms' own sites).
+// The tier is QTF's own verdict (qtfTier); without one, the formula below sets it.
+import { CATALOG, FACTS } from './catalog.js'
 
 export const CHECKED = '2026-12-18'
 
-export const WEIGHTS = { payout: 0.40, rules: 0.25, price: 0.20, costs: 0.15 }
+export const WEIGHTS = { payout: 0.30, rules: 0.20, price: 0.15, roi: 0.15, reviews: 0.10, costs: 0.10 }
+export const CRITERIA = ['payout', 'rules', 'price', 'roi', 'reviews', 'costs']
 
 export const TIERS = {
-  S: { en: ['Trustworthy', 'Pays reliably for years, clear rules. The safe default.'], ru: ['Надёжные', 'Годами платит стабильно, правила понятные. Безопасный выбор.'] },
+  S: { en: ['Trustworthy', 'Pays reliably, clear rules. The safe default.'], ru: ['Надёжные', 'Стабильно платит, правила понятные. Безопасный выбор.'] },
   A: { en: ['Doing great', 'Pays and treats traders fairly, with a few trade-offs.'], ru: ['Хорошо работают', 'Платят и честны к трейдерам, есть компромиссы.'] },
   B: { en: ['Average or low', 'Works, but something weighs it down: rules, price, costs or a short record.'], ru: ['Средние или слабые', 'Работает, но что-то тянет вниз: правила, цена, издержки или короткая история.'] },
   C: { en: ['Worst rules, but pays', 'Payouts arrive, yet the rules are built to make you fail.'], ru: ['Худшие правила, но платят', 'Выплаты приходят, но правила сделаны так, чтобы вы слились.'] },
-  D: { en: ['Avoid', 'Documented unpaid payouts or a record of denying them. Do not buy.'], ru: ['Избегать', 'Задокументированные невыплаты или систематические отказы. Не покупать.'] },
+  D: { en: ['Avoid', 'In our view the risk of not being paid, or of unfair rules, is too high.'], ru: ['Избегать', 'По нашей оценке риск не получить выплату или нарваться на нечестные правила слишком высок.'] },
 }
 
-// tier from the scores: the payout record decides S and D, the rules decide C, the total decides the rest
-export function score(p) { return Math.round(Object.entries(WEIGHTS).reduce((a, [k, w]) => a + (p.scores[k] || 0) * w, 0)) }
+// payout record and rules for firms without a full write-up follow QTF's tier for them
+const TIER_BASE = { S: { payout: 92, rules: 72 }, A: { payout: 80, rules: 66 }, B: { payout: 66, rules: 58 }, C: { payout: 60, rules: 38 }, D: { payout: 25, rules: 45 } }
+
+export function score(p) {
+  let a = 0, w = 0
+  for (const [k, wt] of Object.entries(WEIGHTS)) { const v = p.scores[k]; if (v != null) { a += v * wt; w += wt } }
+  return w ? Math.round(a / w) : 0
+}
 export function tierOf(p) {
+  if (p.qtfTier) return p.qtfTier
   if (p.override?.tier) return p.override.tier
   const s = p.scores, t = score(p)
   if (s.payout < 35) return 'D'
@@ -44,7 +53,7 @@ export const FIRMS = [
     record: L('Since 2015 · $650M+ paid (firm figure) · Trustpilot 4.8', 'С 2015 · $650M+ выплат (по данным фирмы) · Trustpilot 4.8'),
     programs: [
       {
-        id: 'ftmo-cfd', short: { price: '€540 · 100K', split: '80–90%' }, market: 'cfd', name: 'FTMO Challenge', models: L('2-Step, 1-Step', '2-Step, 1-Step'),
+        id: 'ftmo-cfd', qtfTier: 'S', ref: { size: 100, price: 540, cur: '€' }, short: { price: '€540 · 100K', split: '80–90%' }, market: 'cfd', name: 'FTMO Challenge', models: L('2-Step, 1-Step', '2-Step, 1-Step'),
         price: L('€540 for 100K (2-Step), refunded with the first payout', '€540 за 100K (2-Step), возвращается с первой выплатой'),
         rules: L('2-Step: 10% then 5% target, 5% daily and 10% max loss, 4 trading days, no time limit. 1-Step: 10% target, 3% daily, 10% max, best-day rule.', '2-Step: цель 10%, затем 5%, дневной лимит 5% и общий 10%, 4 торговых дня, без лимита по времени. 1-Step: цель 10%, дневной 3%, общий 10%, правило лучшего дня.'),
         split: L('80% rising to 90% (2-Step); 90% (1-Step)', '80% с ростом до 90% (2-Step); 90% (1-Step)'),
@@ -61,7 +70,7 @@ export const FIRMS = [
         cons: [L('High price per account', 'Высокая цена за аккаунт'), L('80% split until scaling on 2-Step', '80% до скейлинга на 2-Step')],
       },
       {
-        id: 'ftmo-fut', short: { price: '$169/mo · 100K', split: '90%' }, market: 'futures', name: 'FTMO Futures', models: L('Growth, Pro', 'Growth, Pro'),
+        id: 'ftmo-fut', qtfTier: 'S', short: { price: '$169/mo · 100K', split: '90%' }, market: 'futures', name: 'FTMO Futures', models: L('Growth, Pro', 'Growth, Pro'),
         price: L('$169 a month for 100K Growth, no activation fee', '$169 в месяц за 100K Growth, без активации'),
         rules: L('EOD trailing drawdown, 40% (Growth) or 50% (Pro) consistency in the evaluation only, no overnight or weekend holds.', 'EOD trailing просадка, консистенция 40% (Growth) или 50% (Pro) только в оценке, без переноса через ночь и выходные.'),
         split: L('90%', '90%'),
@@ -93,7 +102,7 @@ export const FIRMS = [
     record: L('Since 2022 · $325M+ paid (firm figure) · Trustpilot 4.5', 'С 2022 · $325M+ выплат (по данным фирмы) · Trustpilot 4.5'),
     programs: [
       {
-        id: 'fn-cfd', short: { price: '$529.99 · 100K', split: '80–95%' }, market: 'cfd', name: 'Stellar', models: L('2-Step, 1-Step, Lite, Instant', '2-Step, 1-Step, Lite, Instant'),
+        id: 'fn-cfd', qtfTier: 'S', ref: { size: 100, price: 529.99 }, short: { price: '$529.99 · 100K', split: '80–95%' }, market: 'cfd', name: 'Stellar', models: L('2-Step, 1-Step, Lite, Instant', '2-Step, 1-Step, Lite, Instant'),
         price: L('$529.99 for 100K (2-Step)', '$529.99 за 100K (2-Step)'),
         rules: L('2-Step: 8% then 5% target, 5% daily and 10% max loss from the starting balance, no consistency rule, news and weekend holds allowed in the challenge.', '2-Step: цель 8%, затем 5%, дневной 5% и общий 10% от стартового баланса, нет правила консистенции, новости и выходные в челлендже разрешены.'),
         split: L('80% base, up to 95%; 15% of challenge profit paid as a reward', '80% базово, до 95%; 15% прибыли челленджа выплачивается как награда'),
@@ -110,7 +119,7 @@ export const FIRMS = [
         cons: [L('Payout denials reported, often over location or IP', 'Жалобы на отказы в выплатах, часто из-за локации или IP'), L('Short record, since 2022', 'Короткая история, с 2022')],
       },
       {
-        id: 'fn-fut', short: { price: '$249.99 · 100K', split: '80–95%' }, market: 'futures', name: 'FundedNext Futures', models: L('Rapid, Legacy, Bolt, Flex', 'Rapid, Legacy, Bolt, Flex'),
+        id: 'fn-fut', qtfTier: 'S', short: { price: '$249.99 · 100K', split: '80–95%' }, market: 'futures', name: 'FundedNext Futures', models: L('Rapid, Legacy, Bolt, Flex', 'Rapid, Legacy, Bolt, Flex'),
         price: L('$159.99 for 50K, $249.99 for 100K (Legacy), one-time, no activation fee', '$159.99 за 50K, $249.99 за 100K (Legacy), разово, без активации'),
         rules: L('EOD trailing drawdown, no daily loss limit on the main models, 40% consistency in the challenge; Bolt closes after its 5th payout.', 'EOD trailing просадка, нет дневного лимита на основных моделях, консистенция 40% в челлендже; Bolt закрывается после 5-й выплаты.'),
         split: L('80% (Legacy) to 95% (Flex)', '80% (Legacy) до 95% (Flex)'),
@@ -131,4 +140,54 @@ export const FIRMS = [
   },
 ]
 
-export const programs = () => FIRMS.flatMap(f => f.programs.filter(p => p.offered !== false).map(p => ({ ...p, firm: f, total: score(p), tier: tierOf(p) })))
+const DETAILED = FIRMS
+for (const f of DETAILED) for (const p of f.programs) { const x = FACTS[p.id] || {}; Object.assign(p, { ...x, ...p, splitPct: x.split }) }
+export const ALL_FIRMS = [...DETAILED, ...CATALOG]
+
+const lg = Math.log
+function spread(list, key, invert) {
+  // a market's values on a log scale: the best gets 95, the worst 35
+  const by = {}
+  for (const p of list) { const v = key(p); if (v > 0) (by[p.market] ||= []).push(v) }
+  return p => {
+    const v = key(p), arr = by[p.market]; if (!(v > 0) || !arr || arr.length < 2) return null
+    const lo = lg(Math.min(...arr)), hi = lg(Math.max(...arr)); if (hi === lo) return 70
+    const x = (lg(v) - lo) / (hi - lo)
+    return Math.round(35 + 60 * (invert ? 1 - x : x))
+  }
+}
+const reviewScore = p => {
+  if (p.rating == null) return null
+  let s = Math.max(0, Math.min(100, (p.rating - 3) / 2 * 100))
+  if (p.reviews != null && p.reviews < 30) s = 60 + (s - 60) * Math.max(0.3, p.reviews / 30)
+  return Math.round(s)
+}
+
+let cache
+export const money = v => Number.isInteger(v) ? String(v) : v.toFixed(2)
+const pct = p => typeof p.split === 'number' ? p.split : p.splitPct
+export function programs() {
+  if (cache) return cache
+  const list = ALL_FIRMS.flatMap(f => f.programs.filter(p => p.offered !== false).map(p => ({ ...p, firm: f, scores: { ...(p.scores || {}) } })))
+  const priceS = spread(list, p => p.ref?.price, true)
+  const roiS = spread(list, p => p.ref?.price ? p.ref.size * 1000 * (pct(p) || 85) / 100 / p.ref.price : null, false)
+  for (const p of list) {
+    const base = TIER_BASE[p.qtfTier || 'B'], s = p.scores
+    p.derived = []
+    if (s.payout == null) { s.payout = base.payout; p.derived.push('payout') }
+    if (s.rules == null) { s.rules = base.rules; p.derived.push('rules') }
+    s.price = priceS(p) ?? s.price ?? null
+    s.roi = roiS(p)
+    s.reviews = reviewScore(p)
+    if (s.costs === undefined) s.costs = null
+    if (!p.short && p.ref) p.short = { price: `${p.ref.cur || '$'}${money(p.ref.price)} · ${p.ref.size}K` }
+    if (p.short && !p.short.split && pct(p)) p.short.split = pct(p) + '%'
+    if (!p.short && pct(p)) p.short = { split: pct(p) + '%' }
+    p.dataN = ['price', 'roi', 'reviews', 'costs'].filter(k => s[k] != null).length
+    p.limited = p.derived.length > 0 && p.dataN < 2
+    p.total = score(p); p.tier = tierOf(p)
+  }
+  return (cache = list)
+}
+
+export const TIER_RANK = { S: 0, A: 1, B: 2, C: 3, D: 4 }

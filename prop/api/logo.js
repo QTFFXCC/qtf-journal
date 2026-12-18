@@ -1,6 +1,6 @@
 // A firm's own logo: the largest icon its home page declares (apple-touch-icon, icon), else the favicon service.
 // Only domains listed in data.js; cached at the edge for 30 days.
-import { FIRMS } from '../data.js'
+import { ALL_FIRMS as FIRMS } from '../data.js'
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
 const get = (url, ms = 8000) => { const ac = new AbortController(), t = setTimeout(() => ac.abort(), ms); return fetch(url, { signal: ac.signal, redirect: 'follow', headers: { 'user-agent': UA } }).finally(() => clearTimeout(t)) }

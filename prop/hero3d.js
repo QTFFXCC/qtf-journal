@@ -46,12 +46,16 @@ export function mountHero(el, items) {
   // beads: one per program on its tier, glowing in the tier colour
   const beads = []
   const byTier = {}; items.forEach(p => (byTier[p.tier] ||= []).push(p))
+  // beads in rows of up to 9 across each slab; one shared geometry, no per-bead lights (70 programs)
+  const bgeo = new THREE.SphereGeometry(0.13, 20, 12), mats = {}
   for (const s of slabs) (byTier[s.t] || []).forEach((p, k, arr) => {
-    const m = new THREE.Mesh(new THREE.SphereGeometry(0.2, 32, 16), new THREE.MeshStandardMaterial({ color: TIER_COL[s.t], emissive: TIER_COL[s.t], emissiveIntensity: 0.9, roughness: 0.3 }))
-    const x = (k - (arr.length - 1) / 2) * 1.25
-    m.position.set(x, s.y + 0.32, 0.1 * (k % 2 ? -1 : 1)); m.userData.base = m.position.y; m.userData.ph = Math.random() * 6; stack.add(m); beads.push(m)
-    const glow = new THREE.PointLight(TIER_COL[s.t], 2.2, 2.4); glow.position.copy(m.position); stack.add(glow)
+    const per = 9, rows = Math.ceil(arr.length / per), row = Math.floor(k / per), inRow = Math.min(per, arr.length - row * per), col = k % per
+    const m = new THREE.Mesh(bgeo, mats[s.t] ||= new THREE.MeshStandardMaterial({ color: TIER_COL[s.t], emissive: TIER_COL[s.t], emissiveIntensity: 1.1, roughness: 0.3 }))
+    m.position.set((col - (inRow - 1) / 2) * 0.5, s.y + 0.24, (row - (rows - 1) / 2) * 0.55)
+    m.userData.base = m.position.y; m.userData.ph = Math.random() * 6; stack.add(m); beads.push(m)
   })
+  for (const s of slabs) { const glow = new THREE.PointLight(TIER_COL[s.t], 3, 4); glow.position.set(0, s.y + 0.6, 0.4); stack.add(glow) }
+
 
   // dust
   const N = 900, pos = new Float32Array(N * 3), spd = new Float32Array(N)

@@ -30,8 +30,8 @@
         <h1 id="h1" data-i18n-html="h1">Prop firm rankings, <em>payouts first</em></h1>
         <p class="hero__lede" data-i18n="lede">Every program scored on payout record, rules, price and trading costs, then placed in a tier from S to D. Rule changes are read from the firms' own pages every 6 hours.</p>
         <dl class="kpis">
-          <div class="kpi"><dt data-i18n="kPrograms">Programs</dt><dd id="k-programs">4</dd></div>
-          <div class="kpi"><dt data-i18n="kFirms">Firms</dt><dd id="k-firms">2</dd></div>
+          <div class="kpi"><dt data-i18n="kPrograms">Programs</dt><dd id="k-programs">70</dd></div>
+          <div class="kpi"><dt data-i18n="kFirms">Firms</dt><dd id="k-firms">58</dd></div>
           <div class="kpi"><dt data-i18n="kPages">Pages watched</dt><dd id="k-pages">10</dd></div>
           <div class="kpi"><dt data-i18n="kLast">Last check</dt><dd id="k-last">—</dd></div>
         </dl>
@@ -53,14 +53,21 @@
       <div class="block__head">
         <div><h2 id="rank-h" data-i18n="rankH">Rankings by program</h2><p data-i18n="rankP">Open a row for the reasons behind each score, the rules and the costs.</p></div>
         <div class="tools">
+          <label class="sr-only" for="q" data-i18n="search">Search a firm</label>
+          <input class="search" id="q" type="search" autocomplete="off" placeholder="Search a firm" data-i18n-ph="search">
+          <label class="sr-only" for="ctry" data-i18n="country">Your country</label>
+          <select class="select" id="ctry"></select>
           <div class="seg" role="group" aria-label="Market" id="mkt"></div>
           <label class="sr-only" for="sort" data-i18n="sortBy">Sort by</label>
-          <select class="select" id="sort" data-track="sort">
+          <select class="select" id="sort">
+            <option value="tier" data-i18n="sTier">Tier, then score</option>
             <option value="total" data-i18n="sTotal">Total score</option>
             <option value="payout" data-i18n="cPayout">Payout record</option>
             <option value="rules" data-i18n="cRules">Rules</option>
             <option value="price" data-i18n="cPrice">Price</option>
-            <option value="costs" data-i18n="cCosts">Costs</option>
+            <option value="roi" data-i18n="cRoi">ROI</option>
+            <option value="reviews" data-i18n="cReviews">Reviews</option>
+            <option value="costs" data-i18n="cCostsL">Costs</option>
           </select>
         </div>
       </div>
@@ -69,11 +76,12 @@
           <caption class="sr-only" data-i18n="cap">Prop firm programs with their scores</caption>
           <thead><tr>
             <th scope="col">#</th><th scope="col" data-i18n="thFirm">Firm</th><th scope="col" data-i18n="thMarket">Market</th><th scope="col" data-i18n="thTier">Tier</th>
-            <th scope="col" data-i18n="cPayout">Payout record</th><th scope="col" data-i18n="cRules">Rules</th><th scope="col" data-i18n="cPrice">Price</th><th scope="col" data-i18n="cCosts">Costs</th>
-            <th scope="col" data-i18n="thFrom">From</th><th scope="col" data-i18n="thSplit">Split</th><th scope="col" class="r" data-i18n="thScore">Score</th><th scope="col"><span class="sr-only" data-i18n="thMore">Details</span></th>
+            <th scope="col" data-i18n="cPayout">Payout record</th><th scope="col" data-i18n="cRules">Rules</th><th scope="col" data-i18n="cPrice">Price</th><th scope="col" data-i18n="cRoi">ROI</th><th scope="col" data-i18n="cReviews">Reviews</th><th scope="col" data-i18n="cCostsL">Costs</th>
+            <th scope="col" data-i18n="thFrom">From</th><th scope="col" class="r" data-i18n="thScore">Score</th><th scope="col"><span class="sr-only" data-i18n="thMore">Details</span></th>
           </tr></thead>
           <tbody></tbody>
         </table>
+        <p class="hidden-note" id="hidden-note" hidden></p>
       </div>
     </section>
 
