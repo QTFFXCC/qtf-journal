@@ -10,6 +10,9 @@ export function mountHero(el, items) {
   let renderer
   try { renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'low-power' }) } catch { return null }
   if (!renderer.getContext()) return null
+  // a shader that fails to compile or link (a strict GPU) leaves the SVG still in place
+  let failed = false
+  renderer.debug.onShaderError = () => { failed = true }
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -70,7 +73,7 @@ export function mountHero(el, items) {
     renderer.render(scene, cam)
   }
   const loop = now => { draw(now); raf = requestAnimationFrame(loop) }
-  const start = () => { if (running || reduce) return; running = true; raf = requestAnimationFrame(loop) }
+  const start = () => { if (running || reduce || failed) return; running = true; raf = requestAnimationFrame(loop) }
   const stop = () => { running = false; cancelAnimationFrame(raf) }
   addEventListener('resize', resize); resize()
   el.addEventListener('pointermove', e => { const r = el.getBoundingClientRect(); tx = (e.clientX - r.left) / r.width - 0.5; ty = (e.clientY - r.top) / r.height - 0.5 })
@@ -78,6 +81,10 @@ export function mountHero(el, items) {
   new IntersectionObserver(([e]) => e.isIntersecting ? start() : stop()).observe(el)
   document.addEventListener('visibilitychange', () => document.hidden ? stop() : start())
   draw(performance.now())
+  const gl = renderer.getContext()
+  if (failed || gl.isContextLost() || gl.getError() === gl.INVALID_OPERATION) {
+    stop(); canvas.remove(); renderer.dispose(); return null
+  }
   el.classList.add('is-live')
   return { stop }
 }

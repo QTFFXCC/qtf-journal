@@ -1,0 +1,27 @@
+[
+ {
+  "check": "one-section",
+  "target": "div#tierlist > div.tier-row",
+  "reason": "Tier rows are the tier list itself: each row is a tier with its own colour edge, not a text band; this is a data page, not a marketing band."
+ },
+ {
+  "check": "shader-lint",
+  "target": "hero3d",
+  "reason": "The shaders are three.js r170's own built-in material shaders (vendored library), not page code; a compile failure now leaves the SVG still in place."
+ },
+ {
+  "check": "screen-height",
+  "target": "#firm-ftmo",
+  "reason": "On a phone one firm holds three program blocks with scores, facts and pros and cons stacked in one column; the section grows with its data instead of hiding it."
+ },
+ {
+  "check": "screen-height",
+  "target": "#firm-fundednext",
+  "reason": "On a phone one firm holds three program blocks with scores, facts and pros and cons stacked in one column; the section grows with its data instead of hiding it."
+ },
+ {
+  "check": "section-gaps",
+  "target": "section#firm-ftmo / section#firm-fundednext",
+  "reason": "Each firm is two screens and its program blocks differ in length with the firm's own data; padding them to equal length would add filler."
+ }
+]

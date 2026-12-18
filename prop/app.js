@@ -22,6 +22,8 @@ const DICT = {
     q2: 'Why is one firm in two tiers?', a2: 'Each market is its own program with its own rules and payout history. FTMO futures started in September 2026, so its record is months old.',
     q3: 'Can a tier change?', a3: 'Yes. Every firm is checked again when it changes rules or prices, and a tier set by hand always says why.',
     q4: 'Do firms pay to be listed?', a4: 'No. Links go straight to the firm’s own site; no tier is for sale.',
+    q5: 'Where do the numbers come from?', a5: 'From each firm’s own rules and pricing pages, read on the date shown on its block. Payout totals are the firms’ own figures.',
+    q6: 'Why are crypto perps empty?', a6: 'Neither FTMO nor FundedNext offers crypto perpetuals; both trade crypto only as CFDs. Perp firms come in a later update.',
     closeH: 'Pick a firm that pays', closeP: 'Four programs scored today, more firms added every month.',
     lede: 'Prop firm scores from a trader with 100+ payouts since 2020.', fCompare: 'Compare', fTable: 'Table', fScore: 'Scoring', fFaq: 'Questions',
     legal: 'Scores are opinion, not financial advice. Firm names belong to their owners.', checked: 'Checked',
@@ -45,6 +47,8 @@ const DICT = {
     q2: 'Почему одна фирма в двух тирах?', a2: 'Каждый рынок — отдельная программа со своими правилами и историей выплат. Фьючерсы FTMO стартовали в сентябре 2026, их история — несколько месяцев.',
     q3: 'Может ли тир измениться?', a3: 'Да. Фирму проверяем заново при каждой смене правил или цен, а у тира, поставленного вручную, всегда указана причина.',
     q4: 'Платят ли фирмы за место?', a4: 'Нет. Ссылки ведут на сайт фирмы напрямую; тиры не продаются.',
+    q5: 'Откуда цифры?', a5: 'Со страниц правил и цен самих фирм, прочитанных в дату, указанную в блоке фирмы. Суммы выплат — данные самих фирм.',
+    q6: 'Почему пусто в крипто-перпах?', a6: 'Ни FTMO, ни FundedNext не предлагают перпетуалы; крипта у обеих только как CFD. Перп-фирмы добавим в следующих обновлениях.',
     closeH: 'Выберите фирму, которая платит', closeP: 'Сегодня оценено четыре программы, новые фирмы добавляем каждый месяц.',
     lede: 'Оценки проп-фирм от трейдера со 100+ выплатами с 2020 года.', fCompare: 'Сравнение', fTable: 'Таблица', fScore: 'Методика', fFaq: 'Вопросы',
     legal: 'Оценки — мнение, а не финансовый совет. Названия фирм принадлежат их владельцам.', checked: 'Проверено',
@@ -72,7 +76,6 @@ function renderStatic() {
   document.querySelector('[data-lang-toggle-foot]').textContent = lang === 'ru' ? 'English' : 'Русский'
   document.getElementById('f-programs').textContent = P.length
   document.getElementById('f-firms').textContent = FIRMS.length
-  document.getElementById('mq').innerHTML = [t('cPayout'), t('cRules'), t('cPrice'), t('cCosts'), ...Object.values(MARKETS).map(tx), ...FIRMS.map(f => f.name)].map(w => `<li>${esc(w)}</li>`).join('')
 }
 
 function renderTiers() {
@@ -92,36 +95,44 @@ function renderCompare() {
   const rows = P.filter(p => state.market === 'all' || p.market === state.market)
     .sort((a, b) => (state.sort === 'total' ? b.total - a.total : b.scores[state.sort] - a.scores[state.sort]) || ORDER.indexOf(a.tier) - ORDER.indexOf(b.tier))
   document.querySelector('#cmp tbody').innerHTML = rows.length ? rows.map(p => `<tr>
-      <th scope="row"><a class="cmp-name" href="#prog-${p.id}"><b>${esc(p.firm.name)}</b><span>${esc(tx(MARKETS[p.market]))} · ${esc(p.name)}</span></a></th>
+      <th scope="row"><a class="cmp-name" href="#prog-${p.id}"><b>${esc(p.firm.name)}</b><span>${esc(tx(MARKETS[p.market]))} · ${esc(p.name)}</span><span>${esc(tx(p.price).split(',')[0])}</span></a></th>
       <td>${badge(p.tier)}</td>${CRIT.map(([k, l]) => `<td data-label="${esc(t(l))}" title="${esc(tx(p.why[k]))}">${meter(p.scores[k])}</td>`).join('')}<td class="cmp-total">${p.total}</td></tr>`).join('')
     : `<tr><td colspan="7" class="cmp-none">${esc(t('notOffered'))}</td></tr>`
 }
 
 function renderFirms() {
-  document.getElementById('firmlist').innerHTML = FIRMS.map(f => `<article class="firm" id="firm-${f.id}">
-    <header class="firm__head"><div class="firm__logo" aria-hidden="true">${esc(f.name.slice(0, 2))}</div>
-      <div><h3>${esc(f.name)}</h3><p class="firm__record">${esc(tx(f.record))} · ${esc(t('checked'))}: ${esc(date())}</p></div>
-      <a class="link firm__visit" href="${f.site}" rel="nofollow noopener" target="_blank">${esc(t('visit'))} ${esc(f.name)}</a></header>
+  // one section per firm, placed before the method section: a firm takes up to two screens, the list grows by sections
+  document.querySelectorAll('main > section.firm').forEach(n => n.remove())
+  const html = FIRMS.map((f, i) => `<section class="section firm" id="firm-${f.id}" aria-labelledby="firm-${f.id}-h" style="--h: 2">
+    <div class="wrap">
+    <div class="section-head firm__head">
+      ${i === 0 ? `<p class="t-label">${esc(t('firmsH'))} ${esc(t('firmsH2'))}</p>` : ''}
+      <h2 id="firm-${f.id}-h">${esc(f.name)}. <span class="muted">${esc(tx(f.record))}</span></h2>
+      <p class="firm__record">${esc(t('checked'))}: ${esc(date())}</p>
+    </div>
     <div class="firm__progs">${f.programs.map(p => {
       if (p.offered === false) return `<div class="prog prog--off" id="prog-${p.id}"><div class="prog__top"><span class="prog__market">${esc(tx(MARKETS[p.market]))}</span><span class="tier-badge" data-tier="none">—</span></div><p class="prog__note">${esc(tx(p.note))}</p></div>`
       const q = P.find(x => x.id === p.id)
       return `<div class="prog" id="prog-${p.id}" data-tier="${q.tier}">
         <div class="prog__top"><span class="prog__market">${esc(tx(MARKETS[p.market]))}</span>${badge(q.tier)}</div>
-        <h4>${esc(p.name)} <span class="prog__score">${q.total}<small>/100</small></span></h4>
+        <h3>${esc(p.name)} <span class="prog__score">${q.total}<small>/100</small></span></h3>
         ${p.override ? `<p class="prog__override">${esc(t('override'))}: ${esc(tx(p.override.why))}</p>` : ''}
         <div class="prog__meters">${CRIT.map(([k, l]) => `<div class="pm"><span>${esc(t(l))}</span>${meter(p.scores[k])}<small>${esc(tx(p.why[k]))}</small></div>`).join('')}</div>
         <dl class="prog__facts">${[['models', p.models], ['price', p.price], ['split', p.split], ['payouts', p.payouts], ['rules', p.rules], ['costs', p.costs]].map(([k, v]) => `<div><dt>${esc(t(k))}</dt><dd>${esc(tx(v))}</dd></div>`).join('')}</dl>
         <div class="prog__pc"><div><b>${esc(t('pros'))}</b><ul>${p.pros.map(x => `<li>${esc(tx(x))}</li>`).join('')}</ul></div><div><b>${esc(t('cons'))}</b><ul>${p.cons.map(x => `<li>${esc(tx(x))}</li>`).join('')}</ul></div></div>
+        <a class="btn btn--secondary prog__go" href="${f.site}" rel="nofollow noopener" target="_blank">${esc(t('visit'))} ${esc(f.name)}</a>
       </div>`
     }).join('')}</div>
-  </article>`).join('')
+    </div>
+  </section>`).join('')
+  document.getElementById('method').insertAdjacentHTML('beforebegin', html)
+  document.getElementById('nav-firms-link').href = '#firm-' + FIRMS[0].id
   document.getElementById('nav-firms').innerHTML = FIRMS.map(f => `<div class="menu-col span-3"><p class="t-label">${esc(f.name)}</p>${f.programs.filter(p => p.offered !== false).map(p => { const q = P.find(x => x.id === p.id); return `<a href="#prog-${p.id}">${esc(tx(MARKETS[p.market]))} · ${q.tier}<span>${esc(p.name)}, ${q.total}/100</span></a>` }).join('')}</div>`).join('')
 }
 
 function renderMethod() {
-  document.getElementById('weights').innerHTML = [['payout', 'wPayout'], ['rules', 'wRules'], ['price', 'wPrice'], ['costs', 'wCosts']].map(([k, l]) => `<li><span class="rows__name">${esc(t(l))}</span><span class="rows__value">${Math.round(WEIGHTS[k] * 100)}%</span></li>`).join('')
   document.getElementById('tierrules').innerHTML = ORDER.map(k => `<li><span class="rows__name">${badge(k)} ${esc(t('r' + k).slice(4))}</span><span class="rows__value">${esc((TIERS[k][lang] || TIERS[k].en)[0])}</span></li>`).join('')
-  document.getElementById('faqlist').innerHTML = [1, 2, 3, 4].map(i => `<div class="faq__item"><h3>${esc(t('q' + i))}</h3><p>${esc(t('a' + i))}</p></div>`).join('')
+  document.getElementById('faqlist').innerHTML = [1, 2, 4, 5, 6].map(i => `<div class="faq__item"><h3>${esc(t('q' + i))}</h3><p>${esc(t('a' + i))}</p></div>`).join('')
 }
 
 const all = () => { renderStatic(); renderTiers(); renderCompare(); renderFirms(); renderMethod() }
